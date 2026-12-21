@@ -1,0 +1,28 @@
+# Aplikasi Kramat Inget
+
+Aplikasi Android offline untuk petugas dalam mencatat dan mengingatkan **Tagihan** maupun **Kunjungan** anggota serta jadwal **Rembug**.
+
+## Fitur Utama
+- **100% Offline di Memori HP** — tidak memerlukan login cloud atau internet untuk penggunaan harian.
+- **Data Bawaan Siap Pakai** — 17 Desa, 152 Rembug, dan 4.110 Anggota sudah dimuat otomatis.
+- **Form Pengingat Simpel (4 Langkah)**:
+  1. Keperluan (`Tagihan` atau `Kunjungan`)
+  2. Rembug (dengan pencarian & filter Desa)
+  3. Anggota (otomatis terfilter sesuai Rembug yang dipilih)
+  4. Tanggal dan Jam
+- **Tab Histori Tagih** — mencatat riwayat tagihan dan kunjungan yang sudah selesai.
+- **Opsi Notifikasi Lengkap** — gaya **Singkat**, **Lengkap** (tombol cepat Selesai & Tunda), dan **Full Layar** (alarm layar penuh), pilihan suara (**Bawaan**, **Alarm**, **Nada Dering**, **Pilih di HP**, atau **Hening**), getar, layar kunci, serta durasi tunda (snooze).
+- **Sinkronisasi Manual & Backup** — dukung impor/ekspor CSV & file backup `.json` untuk berbagi database antar HP Admin dan HP petugas.
+
+## Cara Download APK dari GitHub
+1. Push / simpan proyek ini ke repositori GitHub Anda (lewat tombol **GitHub** di AI Studio).
+2. Buka repositori Anda di GitHub, lalu masuk ke tab **Actions**.
+3. Pilih workflow **Build APK Aplikasi Kramat Inget** (jika belum berjalan otomatis, klik **Run workflow**).
+4. Tunggu proses build selesai hingga berstatus centang hijau.
+5. Klik hasil build tersebut, gulir ke bagian **Artifacts**, lalu unduh **`Aplikasi-Kramat-Inget-APK`**.
+6. Ekstrak file `.zip`, pindahkan `app-debug.apk` ke HP Android, lalu install.
+
+## Catatan Penggunaan Pertama di HP
+- Pada halaman awal, tekan **Buat Akun** untuk membuat akun petugas lokal di HP.
+- Akses pengelolaan database tersedia lewat tombol **Masuk Admin** menggunakan PIN khusus Admin.
+- Buka tab **Data** (Admin) atau **Akun** (Umum) untuk mengaktifkan izin **Notifikasi** (serta izin **Tampil Full Layar** pada Android 14+ bila memilih gaya Full Layar), lalu coba lewat tombol tes notifikasi.
