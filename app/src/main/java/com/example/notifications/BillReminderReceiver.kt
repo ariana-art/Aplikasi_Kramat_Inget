@@ -1,0 +1,85 @@
+package com.example.notifications
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.NotificationManagerCompat
+import com.example.data.local.TagihKuDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+class BillReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED -> {
+                ReminderScheduler.ensureNotificationChannels(context)
+                return
+            }
+            ReminderScheduler.ACTION_MARK_DONE -> {
+                val notifId = intent.getIntExtra(ReminderScheduler.EXTRA_NOTIF_ID, -1)
+                val billId = intent.getStringExtra(ReminderScheduler.EXTRA_BILL_ID)
+                if (notifId != -1) {
+                    NotificationManagerCompat.from(context).cancel(notifId)
+                }
+                if (!billId.isNullOrBlank()) {
+                    ReminderScheduler.cancelBillReminder(context, billId)
+                    val pendingResult = goAsync()
+                    val appCtx = context.applicationContext
+                    CoroutineScope(Dispatchers.IO).launch {
+                        runCatching {
+                            TagihKuDatabase.getInstance(appCtx).dao()
+                                .markBillPaid(billId, System.currentTimeMillis())
+                        }
+                        pendingResult.finish()
+                    }
+                }
+                return
+            }
+            ReminderScheduler.ACTION_SNOOZE -> {
+                val notifId = intent.getIntExtra(ReminderScheduler.EXTRA_NOTIF_ID, -1)
+                if (notifId != -1) {
+                    NotificationManagerCompat.from(context).cancel(notifId)
+                }
+                val prefs = NotificationPrefsStore.ensureLoaded(context)
+                val billId = intent.getStringExtra(ReminderScheduler.EXTRA_BILL_ID)
+                val type = intent.getStringExtra(ReminderScheduler.EXTRA_TYPE) ?: ReminderScheduler.TYPE_BILL
+                val title = intent.getStringExtra(ReminderScheduler.EXTRA_TITLE) ?: "Pengingat Kramat Inget"
+                val message = intent.getStringExtra(ReminderScheduler.EXTRA_MESSAGE)
+                    ?: "Pengingat ditunda dari Aplikasi Kramat Inget."
+                ReminderScheduler.scheduleSnoozeReminder(
+                    context = context,
+                    billId = billId,
+                    type = type,
+                    title = title,
+                    message = message,
+                    delayMinutes = prefs.snoozeMinutes
+                )
+                return
+            }
+        }
+
+        val type = intent.getStringExtra(ReminderScheduler.EXTRA_TYPE) ?: ReminderScheduler.TYPE_BILL
+        val billId = intent.getStringExtra(ReminderScheduler.EXTRA_BILL_ID)
+        val title = intent.getStringExtra(ReminderScheduler.EXTRA_TITLE) ?: "Pengingat Kramat Inget"
+        val message = intent.getStringExtra(ReminderScheduler.EXTRA_MESSAGE)
+            ?: "Periksa Aplikasi Kramat Inget untuk jadwal tagihan & kunjungan terbaru."
+
+        val channelId = when (type) {
+            ReminderScheduler.TYPE_SUMMARY -> ReminderScheduler.CHANNEL_SUMMARY_ID
+            ReminderScheduler.TYPE_REMBUG -> ReminderScheduler.CHANNEL_REMBUG_ID
+            else -> ReminderScheduler.CHANNEL_BILLS_ID
+        }
+        val notifId = (billId ?: "$type:$title").hashCode() and 0x7FFFFFFF
+
+        ReminderScheduler.showNotification(
+            context = context,
+            notificationId = notifId,
+            channelId = channelId,
+            title = title,
+            message = message,
+            openBillId = billId,
+            type = type
+        )
+    }
+}

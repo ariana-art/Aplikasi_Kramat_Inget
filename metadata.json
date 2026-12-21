@@ -1,0 +1,6 @@
+{
+  "name": "Aplikasi Kramat Inget",
+  "description": "Aplikasi Kramat Inget: pengingat tagihan & kunjungan anggota offline dengan opsi suara, notifikasi singkat, lengkap, dan full layar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

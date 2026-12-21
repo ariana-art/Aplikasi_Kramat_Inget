@@ -1,0 +1,81 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Primary Emerald Ledger palette
+val EmeraldPrimary = Color(0xFF0B5D4B)
+val EmeraldOnPrimary = Color(0xFFFFFFFF)
+val EmeraldPrimaryContainer = Color(0xFFCDEFE4)
+val EmeraldOnPrimaryContainer = Color(0xFF032D23)
+
+// Secondary Warm Amber (Reminder Bell accent)
+val AmberSecondary = Color(0xFFB45309)
+val AmberAccent = Color(0xFFF59E0B)
+val AmberOnSecondary = Color(0xFFFFFFFF)
+val AmberSecondaryContainer = Color(0xFFFEF3C7)
+val AmberOnSecondaryContainer = Color(0xFF451A03)
+
+// Tertiary Slate Teal (Spreadsheet & Sync accent)
+val TealTertiary = Color(0xFF15616D)
+val TealOnTertiary = Color(0xFFFFFFFF)
+val TealTertiaryContainer = Color(0xFFCFEFF4)
+val TealOnTertiaryContainer = Color(0xFF052B31)
+
+// Semantic status tones
+val OverdueRed = Color(0xFFB91C1C)
+val OverdueRedContainer = Color(0xFFFEE2E2)
+val PaidGreen = Color(0xFF15803D)
+val PaidGreenContainer = Color(0xFFDCFCE7)
+val DueTodayAmber = Color(0xFFD97706)
+val DueTodayAmberContainer = Color(0xFFFEF3C7)
+val NeutralSlate = Color(0xFF475569)
+
+// Light surfaces (warm crisp mint-white)
+val LightBackground = Color(0xFFF3F7F5)
+val LightOnBackground = Color(0xFF11201B)
+val LightSurface = Color(0xFFF3F7F5)
+val LightOnSurface = Color(0xFF11201B)
+val LightSurfaceVariant = Color(0xFFDCE7E2)
+val LightOnSurfaceVariant = Color(0xFF41544D)
+val LightSurfaceContainerLowest = Color(0xFFFFFFFF)
+val LightSurfaceContainerLow = Color(0xFFEAF1EE)
+val LightSurfaceContainer = Color(0xFFE2ECE8)
+val LightSurfaceContainerHigh = Color(0xFFD8E4DF)
+val LightSurfaceContainerHighest = Color(0xFFCEDCD6)
+val LightOutline = Color(0xFF6B8077)
+val LightOutlineVariant = Color(0xFFC9D7D1)
+
+// Dark surfaces (deep forest obsidian)
+val DarkPrimary = Color(0xFF6ED9B8)
+val DarkOnPrimary = Color(0xFF00382B)
+val DarkPrimaryContainer = Color(0xFF005140)
+val DarkOnPrimaryContainer = Color(0xFFCDEFE4)
+
+val DarkSecondary = Color(0xFFFBBF24)
+val DarkOnSecondary = Color(0xFF451A03)
+val DarkSecondaryContainer = Color(0xFF78350F)
+val DarkOnSecondaryContainer = Color(0xFFFEF3C7)
+
+val DarkTertiary = Color(0xFF7DD3E1)
+val DarkOnTertiary = Color(0xFF00363E)
+val DarkTertiaryContainer = Color(0xFF004F5A)
+val DarkOnTertiaryContainer = Color(0xFFCFEFF4)
+
+val DarkBackground = Color(0xFF0D1613)
+val DarkOnBackground = Color(0xFFE0EAE5)
+val DarkSurface = Color(0xFF0D1613)
+val DarkOnSurface = Color(0xFFE0EAE5)
+val DarkSurfaceVariant = Color(0xFF283A33)
+val DarkOnSurfaceVariant = Color(0xFFB5C9C0)
+val DarkSurfaceContainerLowest = Color(0xFF080F0C)
+val DarkSurfaceContainerLow = Color(0xFF131F1B)
+val DarkSurfaceContainer = Color(0xFF182621)
+val DarkSurfaceContainerHigh = Color(0xFF21312B)
+val DarkSurfaceContainerHighest = Color(0xFF2B3D36)
+val DarkOutline = Color(0xFF7E948B)
+val DarkOutlineVariant = Color(0xFF33473F)
+
+val DarkError = Color(0xFFFCA5A5)
+val DarkErrorContainer = Color(0xFF7F1D1D)
+val DarkOnError = Color(0xFF450A0A)
+val DarkOnErrorContainer = Color(0xFFFEE2E2)

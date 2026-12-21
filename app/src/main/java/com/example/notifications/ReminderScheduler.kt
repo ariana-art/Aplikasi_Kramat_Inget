@@ -1,0 +1,575 @@
+package com.example.notifications
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.net.Uri
+import android.os.Build
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
+import com.example.R
+import com.example.data.model.Bill
+import com.example.data.model.BillStatus
+import com.example.data.model.Rembug
+import com.example.data.model.computeNextRembugMeetingMillis
+import com.example.data.model.formatRupiah
+import com.example.data.model.formatShortDate
+import com.example.data.model.sanitizePhoneForWhatsApp
+import java.net.URLEncoder
+import java.util.Calendar
+
+object ReminderScheduler {
+    const val CHANNEL_BILLS_ID = "kramat_inget_bill_reminders"
+    const val CHANNEL_SUMMARY_ID = "kramat_inget_daily_summary"
+    const val CHANNEL_REMBUG_ID = "kramat_inget_rembug_reminders"
+
+    const val ACTION_MARK_DONE = "com.example.kramatinget.ACTION_MARK_DONE"
+    const val ACTION_SNOOZE = "com.example.kramatinget.ACTION_SNOOZE"
+
+    const val EXTRA_TYPE = "extra_notif_type"
+    const val TYPE_BILL = "bill"
+    const val TYPE_SUMMARY = "summary"
+    const val TYPE_REMBUG = "rembug"
+
+    const val EXTRA_BILL_ID = "extra_bill_id"
+    const val EXTRA_TITLE = "extra_title"
+    const val EXTRA_MESSAGE = "extra_message"
+    const val EXTRA_OPEN_BILL_ID = "open_bill_id"
+    const val EXTRA_NOTIF_ID = "extra_notif_id"
+
+    private const val DAILY_SUMMARY_REQUEST_CODE = 900_001
+    private const val TAG = "ReminderScheduler"
+
+    fun resolveDynamicChannelId(baseChannelId: String, prefs: NotificationPrefs): String {
+        if (baseChannelId == CHANNEL_SUMMARY_ID) return CHANNEL_SUMMARY_ID
+        val soundKey = when (prefs.soundMode) {
+            NotificationSoundMode.CUSTOM -> "custom_${prefs.customSoundUri.hashCode() and 0xFFFF}"
+            else -> prefs.soundMode.name.lowercase()
+        }
+        val vibKey = if (prefs.vibrateEnabled) "v" else "nv"
+        val prioKey = if (prefs.headsUpEnabled || prefs.displayStyle == NotificationDisplayStyle.FULL_SCREEN) "hi" else "def"
+        return "${baseChannelId}_${soundKey}_${vibKey}_$prioKey"
+    }
+
+    fun ensureNotificationChannels(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val prefs = NotificationPrefsStore.ensureLoaded(context)
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+            // Summary channel
+            val summaryChannel = NotificationChannel(
+                CHANNEL_SUMMARY_ID,
+                context.getString(R.string.notif_channel_summary_name),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = context.getString(R.string.notif_channel_summary_desc)
+                enableVibration(prefs.vibrateEnabled)
+            }
+            manager.createNotificationChannel(summaryChannel)
+
+            // Dynamic bill & rembug channels reflecting current sound/vibrate/heads-up options
+            createConfiguredChannel(
+                context = context,
+                manager = manager,
+                channelId = resolveDynamicChannelId(CHANNEL_BILLS_ID, prefs),
+                channelName = context.getString(R.string.notif_channel_bills_name) + " (${prefs.soundMode.label})",
+                channelDesc = context.getString(R.string.notif_channel_bills_desc),
+                prefs = prefs
+            )
+            createConfiguredChannel(
+                context = context,
+                manager = manager,
+                channelId = resolveDynamicChannelId(CHANNEL_REMBUG_ID, prefs),
+                channelName = context.getString(R.string.notif_channel_rembug_name) + " (${prefs.soundMode.label})",
+                channelDesc = context.getString(R.string.notif_channel_rembug_desc),
+                prefs = prefs
+            )
+        }
+    }
+
+    private fun createConfiguredChannel(
+        context: Context,
+        manager: NotificationManager,
+        channelId: String,
+        channelName: String,
+        channelDesc: String,
+        prefs: NotificationPrefs
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val importance = if (prefs.headsUpEnabled || prefs.displayStyle == NotificationDisplayStyle.FULL_SCREEN) {
+                NotificationManager.IMPORTANCE_HIGH
+            } else {
+                NotificationManager.IMPORTANCE_DEFAULT
+            }
+            val channel = NotificationChannel(channelId, channelName, importance).apply {
+                description = channelDesc
+                enableVibration(prefs.vibrateEnabled)
+                if (prefs.vibrateEnabled) {
+                    vibrationPattern = longArrayOf(0L, 280L, 180L, 280L)
+                }
+                val soundUri = NotificationPrefsStore.resolveSoundUri(context, prefs)
+                if (soundUri == null) {
+                    setSound(null, null)
+                } else {
+                    val usage = if (prefs.soundMode == NotificationSoundMode.ALARM) {
+                        AudioAttributes.USAGE_ALARM
+                    } else {
+                        AudioAttributes.USAGE_NOTIFICATION
+                    }
+                    setSound(
+                        soundUri,
+                        AudioAttributes.Builder()
+                            .setUsage(usage)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                }
+                lockscreenVisibility = if (prefs.showOnLockScreen) {
+                    NotificationCompat.VISIBILITY_PUBLIC
+                } else {
+                    NotificationCompat.VISIBILITY_PRIVATE
+                }
+            }
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    fun scheduleBillReminder(context: Context, bill: Bill) {
+        ensureNotificationChannels(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val requestCode = bill.id.hashCode() and 0x7FFFFFFF
+
+        if (!bill.reminderEnabled || bill.parsedStatus == BillStatus.PAID || bill.reminderTimeMillis <= 0L) {
+            cancelBillReminder(context, bill.id)
+            return
+        }
+
+        val now = System.currentTimeMillis()
+        if (bill.reminderTimeMillis <= now) return
+
+        val purposeLabel = bill.parsedPurpose.label
+        val amountPart = if (bill.amount > 0L) " • ${formatRupiah(bill.amount)}" else ""
+        val villagePart = if (bill.village.isNotBlank()) " (${bill.village})" else ""
+        val intent = Intent(context, BillReminderReceiver::class.java).apply {
+            putExtra(EXTRA_TYPE, TYPE_BILL)
+            putExtra(EXTRA_BILL_ID, bill.id)
+            putExtra(EXTRA_TITLE, "Pengingat $purposeLabel: ${bill.memberName}")
+            putExtra(
+                EXTRA_MESSAGE,
+                "${bill.groupName}$villagePart$amountPart • Jadwal ${formatShortDate(bill.dueDateMillis)}"
+            )
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        scheduleCompat(alarmManager, bill.reminderTimeMillis, pendingIntent)
+    }
+
+    fun scheduleSnoozeReminder(
+        context: Context,
+        billId: String?,
+        type: String,
+        title: String,
+        message: String,
+        delayMinutes: Int
+    ) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val triggerAt = System.currentTimeMillis() + (delayMinutes.coerceIn(1, 120) * 60_000L)
+        val requestCode = ("snooze_${billId ?: title}").hashCode() and 0x7FFFFFFF
+        val intent = Intent(context, BillReminderReceiver::class.java).apply {
+            putExtra(EXTRA_TYPE, type)
+            if (!billId.isNullOrBlank()) putExtra(EXTRA_BILL_ID, billId)
+            putExtra(EXTRA_TITLE, title)
+            putExtra(EXTRA_MESSAGE, message)
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        scheduleCompat(alarmManager, triggerAt, pendingIntent)
+    }
+
+    fun cancelBillReminder(context: Context, billId: String) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val requestCode = billId.hashCode() and 0x7FFFFFFF
+        val intent = Intent(context, BillReminderReceiver::class.java)
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pendingIntent)
+    }
+
+    fun syncUpcomingBillAlarms(context: Context, bills: List<Bill>) {
+        val now = System.currentTimeMillis()
+        bills.take(80).forEach { bill ->
+            if (bill.reminderEnabled && bill.parsedStatus != BillStatus.PAID && bill.reminderTimeMillis > now) {
+                scheduleBillReminder(context, bill)
+            } else {
+                cancelBillReminder(context, bill.id)
+            }
+        }
+    }
+
+    fun scheduleRembugReminder(context: Context, rembug: Rembug) {
+        ensureNotificationChannels(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val requestCode = ("rmb_${rembug.id}").hashCode() and 0x7FFFFFFF
+        if (!rembug.reminderEnabled) {
+            cancelRembugReminder(context, rembug.id)
+            return
+        }
+        val meetingMillis = computeNextRembugMeetingMillis(rembug.meetingDay, rembug.meetingTime)
+        val triggerMillis = (meetingMillis - 3_600_000L).let {
+            if (it <= System.currentTimeMillis()) meetingMillis else it
+        }
+        val locationPart = if (rembug.location.isNotBlank()) " di ${rembug.location}" else ""
+        val intent = Intent(context, BillReminderReceiver::class.java).apply {
+            putExtra(EXTRA_TYPE, TYPE_REMBUG)
+            putExtra(EXTRA_TITLE, "Jadwal Rembug: ${rembug.name}")
+            putExtra(
+                EXTRA_MESSAGE,
+                "Hari ${rembug.meetingDay} pukul ${rembug.meetingTime}$locationPart. Pastikan tagihan anggota sudah siap."
+            )
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        scheduleCompat(alarmManager, triggerMillis, pendingIntent)
+    }
+
+    fun cancelRembugReminder(context: Context, rembugId: String) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val requestCode = ("rmb_$rembugId").hashCode() and 0x7FFFFFFF
+        val intent = Intent(context, BillReminderReceiver::class.java)
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(pendingIntent)
+    }
+
+    fun syncRembugAlarms(context: Context, rembugList: List<Rembug>) {
+        rembugList.take(40).forEach { rembug ->
+            if (rembug.reminderEnabled) scheduleRembugReminder(context, rembug)
+            else cancelRembugReminder(context, rembug.id)
+        }
+    }
+
+    fun scheduleDailySummary(
+        context: Context,
+        enabled: Boolean,
+        hour: Int,
+        minute: Int,
+        pendingCount: Int,
+        overdueCount: Int
+    ) {
+        ensureNotificationChannels(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, BillReminderReceiver::class.java).apply {
+            putExtra(EXTRA_TYPE, TYPE_SUMMARY)
+            putExtra(EXTRA_TITLE, "Ringkasan Harian Kramat Inget")
+            putExtra(
+                EXTRA_MESSAGE,
+                "Ada $pendingCount pengingat aktif ($overdueCount lewat tempo) yang siap ditindaklanjuti hari ini."
+            )
+        }
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            DAILY_SUMMARY_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        if (!enabled) {
+            alarmManager.cancel(pendingIntent)
+            return
+        }
+
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
+            set(Calendar.MINUTE, minute.coerceIn(0, 59))
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+
+        alarmManager.setInexactRepeating(
+            AlarmManager.RTC_WAKEUP,
+            cal.timeInMillis,
+            AlarmManager.INTERVAL_DAY,
+            pendingIntent
+        )
+    }
+
+    private fun scheduleCompat(
+        alarmManager: AlarmManager,
+        triggerAtMillis: Long,
+        pendingIntent: PendingIntent
+    ) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Exact alarm denied, falling back to setAndAllowWhileIdle", e)
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+        }
+    }
+
+    fun showNotification(
+        context: Context,
+        notificationId: Int,
+        channelId: String,
+        title: String,
+        message: String,
+        openBillId: String? = null,
+        type: String = TYPE_BILL,
+        forceStyle: NotificationDisplayStyle? = null
+    ): Boolean {
+        val prefs = NotificationPrefsStore.ensureLoaded(context)
+        ensureNotificationChannels(context)
+        if (!hasNotificationPermission(context)) return false
+
+        val style = forceStyle ?: prefs.displayStyle
+        val resolvedChannelId = resolveDynamicChannelId(channelId, prefs)
+
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (!openBillId.isNullOrBlank()) {
+                putExtra(EXTRA_OPEN_BILL_ID, openBillId)
+            }
+        }
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val priority = when {
+            style == NotificationDisplayStyle.FULL_SCREEN -> NotificationCompat.PRIORITY_MAX
+            channelId == CHANNEL_SUMMARY_ID -> NotificationCompat.PRIORITY_DEFAULT
+            prefs.headsUpEnabled -> NotificationCompat.PRIORITY_HIGH
+            else -> NotificationCompat.PRIORITY_DEFAULT
+        }
+
+        val builder = NotificationCompat.Builder(context, resolvedChannelId)
+            .setSmallIcon(R.drawable.ic_notif_bell)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setPriority(priority)
+            .setVisibility(
+                if (prefs.showOnLockScreen) NotificationCompat.VISIBILITY_PUBLIC
+                else NotificationCompat.VISIBILITY_PRIVATE
+            )
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+
+        // Sound compatibility for pre-Oreo devices (Oreo+ uses NotificationChannel)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            val uri = NotificationPrefsStore.resolveSoundUri(context, prefs)
+            builder.setSound(uri)
+            if (prefs.vibrateEnabled) {
+                builder.setVibrate(longArrayOf(0L, 280L, 180L, 280L))
+            }
+        }
+
+        when (style) {
+            NotificationDisplayStyle.SHORT -> {
+                // Compact single-line banner without extra buttons
+                builder.setSubText("Kramat Inget")
+            }
+            NotificationDisplayStyle.DETAILED -> {
+                builder.setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                addQuickActions(context, builder, notificationId, openBillId, type, title, message, prefs)
+            }
+            NotificationDisplayStyle.FULL_SCREEN -> {
+                builder.setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                builder.setCategory(NotificationCompat.CATEGORY_ALARM)
+                addQuickActions(context, builder, notificationId, openBillId, type, title, message, prefs)
+                val fullIntent = Intent(context, FullScreenReminderActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
+                    putExtra(FullScreenReminderActivity.EXTRA_NOTIF_ID, notificationId)
+                    putExtra(EXTRA_TYPE, type)
+                    putExtra(EXTRA_TITLE, title)
+                    putExtra(EXTRA_MESSAGE, message)
+                    if (!openBillId.isNullOrBlank()) putExtra(EXTRA_BILL_ID, openBillId)
+                }
+                val fullPendingIntent = PendingIntent.getActivity(
+                    context,
+                    notificationId + 10_000,
+                    fullIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                builder.setFullScreenIntent(fullPendingIntent, true)
+            }
+        }
+
+        return try {
+            NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+            true
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Notification permission missing", e)
+            false
+        }
+    }
+
+    private fun addQuickActions(
+        context: Context,
+        builder: NotificationCompat.Builder,
+        notificationId: Int,
+        billId: String?,
+        type: String,
+        title: String,
+        message: String,
+        prefs: NotificationPrefs
+    ) {
+        val snoozeIntent = Intent(context, BillReminderReceiver::class.java).apply {
+            action = ACTION_SNOOZE
+            putExtra(EXTRA_NOTIF_ID, notificationId)
+            putExtra(EXTRA_TYPE, type)
+            putExtra(EXTRA_TITLE, title)
+            putExtra(EXTRA_MESSAGE, message)
+            if (!billId.isNullOrBlank()) putExtra(EXTRA_BILL_ID, billId)
+        }
+        val snoozePending = PendingIntent.getBroadcast(
+            context,
+            notificationId + 20_000,
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        builder.addAction(R.drawable.ic_notif_bell, "Tunda ${prefs.snoozeMinutes} mnt", snoozePending)
+
+        if (!billId.isNullOrBlank()) {
+            val doneIntent = Intent(context, BillReminderReceiver::class.java).apply {
+                action = ACTION_MARK_DONE
+                putExtra(EXTRA_NOTIF_ID, notificationId)
+                putExtra(EXTRA_BILL_ID, billId)
+            }
+            val donePending = PendingIntent.getBroadcast(
+                context,
+                notificationId + 30_000,
+                doneIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(R.drawable.ic_notif_bell, "Selesai", donePending)
+        }
+    }
+
+    fun launchFullScreenPreview(context: Context, title: String = "Uji Coba Pengingat Full Layar") {
+        val intent = Intent(context, FullScreenReminderActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            putExtra(FullScreenReminderActivity.EXTRA_NOTIF_ID, 800_999)
+            putExtra(FullScreenReminderActivity.EXTRA_IS_PREVIEW, true)
+            putExtra(EXTRA_TYPE, TYPE_BILL)
+            putExtra(EXTRA_TITLE, title)
+            putExtra(
+                EXTRA_MESSAGE,
+                "Ini contoh tampilan notifikasi full layar Aplikasi Kramat Inget lengkap dengan suara, getar, dan tombol Tunda."
+            )
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun showTestNotification(context: Context, pendingCount: Int, rembugCount: Int): Boolean {
+        val message = "Notifikasi aktif! Memantau $pendingCount pengingat aktif dan $rembugCount jadwal rembug."
+        return showNotification(
+            context = context,
+            notificationId = 800_001,
+            channelId = CHANNEL_BILLS_ID,
+            title = "Uji Coba Aplikasi Kramat Inget",
+            message = message,
+            type = TYPE_BILL
+        )
+    }
+
+    fun showTestKunjunganNotification(context: Context): Boolean {
+        return showNotification(
+            context = context,
+            notificationId = 800_002,
+            channelId = CHANNEL_BILLS_ID,
+            title = "Uji Coba Kunjungan Anggota",
+            message = "Contoh pengingat kunjungan ke anggota rembug siap muncul sesuai tanggal dan jam yang dipilih.",
+            type = TYPE_BILL
+        )
+    }
+
+    fun showTestRembugNotification(context: Context, rembugName: String = "032.A/STRAWBERRY"): Boolean {
+        return showNotification(
+            context = context,
+            notificationId = 800_003,
+            channelId = CHANNEL_REMBUG_ID,
+            title = "Uji Coba Jadwal Rembug",
+            message = "Pengingat 1 jam sebelum pertemuan rembug $rembugName aktif dan siap berbunyi.",
+            type = TYPE_REMBUG
+        )
+    }
+
+    fun openWhatsAppReminder(context: Context, bill: Bill) {
+        val waPhone = sanitizePhoneForWhatsApp(bill.memberPhone)
+        val statusText = when (bill.effectiveStatus()) {
+            BillStatus.OVERDUE -> "telah melewati jatuh tempo pada ${formatShortDate(bill.dueDateMillis)}"
+            BillStatus.PENDING -> "akan jatuh tempo pada ${formatShortDate(bill.dueDateMillis)}"
+            BillStatus.PAID -> "telah selesai. Terima kasih"
+        }
+        val amountPart = if (bill.amount > 0L) " sebesar ${formatRupiah(bill.amount)}" else ""
+        val message = "Halo ${bill.memberName}, kami dari petugas Aplikasi Kramat Inget mengingatkan " +
+            "${bill.parsedPurpose.label.lowercase()}$amountPart yang $statusText. Terima kasih."
+        val encoded = URLEncoder.encode(message, "UTF-8")
+        val uri = if (waPhone.length >= 9) {
+            Uri.parse("https://wa.me/$waPhone?text=$encoded")
+        } else {
+            Uri.parse("smsto:?body=$encoded")
+        }
+        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun dialMember(context: Context, phone: String) {
+        val digits = phone.filter { it.isDigit() || it == '+' }
+        if (digits.isBlank()) return
+        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$digits")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+}

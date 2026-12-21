@@ -1,0 +1,586 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.model.Bill
+import com.example.data.model.BillStatus
+import com.example.data.model.SyncConfig
+import com.example.data.model.formatDateTime
+import com.example.data.model.formatRupiah
+import com.example.data.model.formatShortDate
+import com.example.ui.components.BillPurposeTag
+import com.example.ui.components.BillSourceTag
+import com.example.ui.components.BillStatusBadge
+import com.example.ui.components.CollectionProgressRing
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.dueCountdownLabel
+import com.example.ui.theme.DueTodayAmber
+import com.example.ui.theme.DueTodayAmberContainer
+import com.example.ui.theme.OverdueRed
+import com.example.ui.theme.OverdueRedContainer
+import com.example.ui.theme.PaidGreen
+
+@Composable
+fun AdminDashboardScreen(
+    displayName: String,
+    bills: List<Bill>,
+    memberCount: Int,
+    rembugCount: Int,
+    syncConfig: SyncConfig,
+    isSyncing: Boolean,
+    hasNotificationPermission: Boolean,
+    onRequestNotificationPermission: () -> Unit,
+    onUpdateDataClick: () -> Unit,
+    onSwitchAccountClick: () -> Unit,
+    onAddBillClick: () -> Unit,
+    onAddRembugClick: () -> Unit,
+    onImportSpreadsheetClick: () -> Unit,
+    onViewAllBillsClick: () -> Unit,
+    onBillClick: (Bill) -> Unit,
+    onMarkPaidClick: (Bill) -> Unit,
+    onWhatsAppClick: (Bill) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val summary = computeDashboardSummary(bills)
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Header with Admin Badge & Switch Account
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Halo, ${displayName.substringBefore(' ').ifBlank { "Admin" }}",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AdminPanelSettings,
+                                contentDescription = "Mode Admin",
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Mode Admin • Offline Database",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = onSwitchAccountClick,
+                    modifier = Modifier.testTag("switch_account_top_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.SwapHoriz,
+                        contentDescription = "Ganti Akun",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        // Update Data Bar
+        item {
+            UpdateDataCard(
+                syncConfig = syncConfig,
+                isSyncing = isSyncing,
+                onUpdateClick = onUpdateDataClick
+            )
+        }
+
+        if (!hasNotificationPermission) {
+            item {
+                NotificationPermissionCard(onRequestPermission = onRequestNotificationPermission)
+            }
+        }
+
+        // Hero Summary Card
+        item {
+            HeroSummaryCard(
+                summary = summary,
+                memberCount = memberCount,
+                rembugCount = rembugCount
+            )
+        }
+
+        // Quick Actions
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                QuickActionTile(
+                    icon = Icons.Filled.Add,
+                    label = "Buat\nPengingat",
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = onAddBillClick,
+                    modifier = Modifier.weight(1f).testTag("quick_add_bill_button")
+                )
+                QuickActionTile(
+                    icon = Icons.Filled.Groups,
+                    label = "Tambah\nRembug",
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    onClick = onAddRembugClick,
+                    modifier = Modifier.weight(1f).testTag("quick_add_rembug_button")
+                )
+                QuickActionTile(
+                    icon = Icons.Filled.UploadFile,
+                    label = "Impor &\nBackup",
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onClick = onImportSpreadsheetClick,
+                    modifier = Modifier.weight(1f).testTag("quick_import_sheet_button")
+                )
+            }
+        }
+
+        // Status KPI Tiles
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MiniMetricTile("Lewat Tempo", summary.overdueCount, OverdueRed, OverdueRedContainer, Icons.Filled.ErrorOutline, Modifier.weight(1f))
+                MiniMetricTile("Hari Ini", summary.todayCount, DueTodayAmber, DueTodayAmberContainer, Icons.Filled.NotificationsActive, Modifier.weight(1f))
+                MiniMetricTile("Lunas", summary.paidCount, PaidGreen, Color(0xFFDCFCE7), Icons.Filled.CheckCircle, Modifier.weight(1f))
+            }
+        }
+
+        item {
+            SectionHeader(
+                title = "Pengingat Terdekat",
+                subtitle = "Tagihan aktif yang perlu segera ditindaklanjuti",
+                actionLabel = if (bills.isNotEmpty()) "Lihat Semua" else null,
+                onAction = if (bills.isNotEmpty()) onViewAllBillsClick else null
+            )
+        }
+
+        if (summary.urgentBills.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    title = if (bills.isEmpty()) stringResource(R.string.empty_bills_title)
+                    else "Semua Tagihan Terkendali",
+                    description = if (bills.isEmpty()) stringResource(R.string.empty_bills_desc)
+                    else "Tidak ada tagihan aktif yang perlu ditagih saat ini.",
+                    actionLabel = if (bills.isEmpty()) "Tambah Tagihan Pertama" else null,
+                    onAction = if (bills.isEmpty()) onAddBillClick else null
+                )
+            }
+        } else {
+            items(summary.urgentBills, key = { it.id }) { bill ->
+                UrgentBillCard(
+                    bill = bill,
+                    showMarkPaid = true,
+                    onClick = { onBillClick(bill) },
+                    onMarkPaid = { onMarkPaidClick(bill) },
+                    onWhatsApp = { onWhatsAppClick(bill) }
+                )
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(72.dp)) }
+    }
+}
+
+@Composable
+fun UpdateDataCard(
+    syncConfig: SyncConfig,
+    isSyncing: Boolean,
+    onUpdateClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val sourceHint = if (syncConfig.spreadsheetUrl.isNotBlank()) "Tautan Google Sheets CSV aktif"
+    else "Database lokal HP (siap impor CSV/Backup)"
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Terakhir diperbarui: ${formatDateTime(syncConfig.lastSyncAtMillis)}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = sourceHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Button(
+                onClick = onUpdateClick,
+                enabled = !isSyncing,
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.testTag("update_data_button")
+            ) {
+                if (isSyncing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Update Data", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+            }
+        }
+    }
+}
+
+@Composable
+fun NotificationPermissionCard(onRequestPermission: () -> Unit) {
+    Surface(
+        color = DueTodayAmberContainer,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, DueTodayAmber.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(DueTodayAmber.copy(alpha = 0.16f))
+            ) {
+                Icon(Icons.Filled.NotificationsOff, contentDescription = "Notifikasi belum diizinkan", tint = DueTodayAmber)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Izin Notifikasi Belum Aktif", style = MaterialTheme.typography.titleSmall, color = Color(0xFF451A03))
+                Text("Aktifkan agar alarm tagihan & rembug muncul.", style = MaterialTheme.typography.bodySmall, color = Color(0xFF78350F))
+            }
+            Button(
+                onClick = onRequestPermission,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = DueTodayAmber, contentColor = Color.White),
+                modifier = Modifier.testTag("grant_notif_button")
+            ) {
+                Text("Aktifkan", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+data class DashboardSummary(
+    val totalOutstandingAmount: Long,
+    val totalCount: Int,
+    val paidCount: Int,
+    val overdueCount: Int,
+    val todayCount: Int,
+    val urgentBills: List<Bill>
+) {
+    val completionRatio: Float
+        get() = if (totalCount == 0) 0f else paidCount.toFloat() / totalCount.toFloat()
+}
+
+fun computeDashboardSummary(bills: List<Bill>): DashboardSummary {
+    val now = System.currentTimeMillis()
+    var outstanding = 0L
+    var paidCount = 0
+    var overdueCount = 0
+    var todayCount = 0
+    val active = mutableListOf<Bill>()
+    for (bill in bills) {
+        when (bill.effectiveStatus(now)) {
+            BillStatus.PAID -> paidCount++
+            BillStatus.OVERDUE -> {
+                overdueCount++; outstanding += bill.amount; active.add(bill)
+            }
+            BillStatus.PENDING -> {
+                if (bill.isDueToday(now)) todayCount++
+                outstanding += bill.amount; active.add(bill)
+            }
+        }
+    }
+    return DashboardSummary(outstanding, bills.size, paidCount, overdueCount, todayCount, active.sortedBy { it.dueDateMillis }.take(8))
+}
+
+@Composable
+fun HeroSummaryCard(
+    summary: DashboardSummary,
+    memberCount: Int,
+    rembugCount: Int
+) {
+    val gradient = Brush.linearGradient(
+        colors = listOf(Color(0xFF0B5D4B), Color(0xFF13735F), Color(0xFF15616D))
+    )
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = Color.Transparent,
+        tonalElevation = 4.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(modifier = Modifier.background(gradient).padding(20.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Total Belum Lunas",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = formatRupiah(summary.totalOutstandingAmount),
+                        style = MaterialTheme.typography.displayMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Filled.Schedule, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(14.dp))
+                            Text("$memberCount anggota", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.9f))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Filled.Groups, contentDescription = null, tint = Color(0xFF99F6E4), modifier = Modifier.size(14.dp))
+                            Text("$rembugCount rembug", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.9f))
+                        }
+                    }
+                }
+                CollectionProgressRing(progress = summary.completionRatio, size = 76.dp, strokeWidth = 8.dp) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("${(summary.completionRatio * 100).toInt()}%", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                        Text("Lunas", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionTile(
+    icon: ImageVector,
+    label: String,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(onClick = onClick, color = containerColor, shape = RoundedCornerShape(18.dp), modifier = modifier) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(icon, contentDescription = label.replace('\n', ' '), tint = contentColor, modifier = Modifier.size(22.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = contentColor,
+                minLines = 2,
+                maxLines = 2,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+fun MiniMetricTile(
+    label: String,
+    count: Int,
+    accent: Color,
+    bg: Color,
+    icon: ImageVector,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(bg)
+            ) {
+                Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(16.dp))
+            }
+            Text(count.toString(), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+fun UrgentBillCard(
+    bill: Bill,
+    showMarkPaid: Boolean,
+    onClick: () -> Unit,
+    onMarkPaid: () -> Unit,
+    onWhatsApp: () -> Unit
+) {
+    val effective = bill.effectiveStatus()
+    val isToday = bill.isDueToday()
+    val borderAccent = when {
+        effective == BillStatus.OVERDUE -> OverdueRed.copy(alpha = 0.35f)
+        isToday -> DueTodayAmber.copy(alpha = 0.4f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, borderAccent),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            bill.memberName,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        BillPurposeTag(purpose = bill.parsedPurpose)
+                    }
+                    val subtitleParts = listOfNotNull(
+                        bill.village.takeIf { it.isNotBlank() }?.let { "Desa $it" },
+                        bill.groupName.takeIf { it.isNotBlank() },
+                        dueCountdownLabel(bill)
+                    ).joinToString(" • ")
+                    Text(
+                        text = subtitleParts,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (effective == BillStatus.OVERDUE) OverdueRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                BillStatusBadge(status = effective, isDueToday = isToday)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (bill.amount > 0L) {
+                        Text(
+                            formatRupiah(bill.amount),
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "Jadwal: ${formatDateTime(bill.dueDateMillis)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        BillSourceTag(source = bill.parsedSource)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = onWhatsApp) { Text("WA", style = MaterialTheme.typography.labelMedium) }
+                    if (showMarkPaid) {
+                        Button(onClick = onMarkPaid, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                            Text("Selesai", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

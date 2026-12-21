@@ -1,0 +1,293 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil akun petugas/admin dan preferensi notifikasi pengingat serta URL spreadsheet.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID Firebase Auth pemilik profil."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nama tampilan petugas atau admin."
+        },
+        "email": {
+          "type": "string",
+          "description": "Alamat email akun Google."
+        },
+        "reminderHour": {
+          "type": "integer",
+          "description": "Jam notifikasi ringkasan harian (0-23)."
+        },
+        "reminderMinute": {
+          "type": "integer",
+          "description": "Menit notifikasi ringkasan harian (0-59)."
+        },
+        "remindDaysBefore": {
+          "type": "integer",
+          "description": "Berapa hari sebelum jatuh tempo pengingat diaktifkan (0-30)."
+        },
+        "dailySummaryEnabled": {
+          "type": "boolean",
+          "description": "Apakah notifikasi ringkasan harian petugas aktif."
+        },
+        "spreadsheetUrl": {
+          "type": "string",
+          "description": "URL Google Sheets / CSV opsional untuk sinkronisasi langsung."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan dokumen (gunakan FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir (gunakan FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "email",
+        "reminderHour",
+        "reminderMinute",
+        "remindDaysBefore",
+        "dailySummaryEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Data master anggota yang dapat diinput manual atau diimpor dari spreadsheet.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID pemilik ruang kerja database."
+        },
+        "memberCode": {
+          "type": "string",
+          "description": "Kode unik anggota (misal AGT-001)."
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Nama lengkap anggota."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Nomor telepon / WhatsApp anggota."
+        },
+        "groupName": {
+          "type": "string",
+          "description": "Kelompok, RT/RW, unit, atau wilayah anggota."
+        },
+        "address": {
+          "type": "string",
+          "description": "Alamat anggota."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Catatan tambahan petugas."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu dibuat (gunakan FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu diperbarui (gunakan FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "memberCode",
+        "fullName",
+        "phone",
+        "groupName",
+        "address",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Bill": {
+      "title": "Bill",
+      "description": "Catatan tagihan anggota beserta jadwal notifikasi pengingat petugas.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID pemilik ruang kerja database."
+        },
+        "memberId": {
+          "type": "string",
+          "description": "ID dokumen anggota terkait."
+        },
+        "memberCode": {
+          "type": "string",
+          "description": "Kode anggota (didenormalisasi)."
+        },
+        "memberName": {
+          "type": "string",
+          "description": "Nama anggota (didenormalisasi)."
+        },
+        "memberPhone": {
+          "type": "string",
+          "description": "Nomor WhatsApp/telepon anggota (didenormalisasi)."
+        },
+        "groupName": {
+          "type": "string",
+          "description": "Kelompok atau wilayah anggota (didenormalisasi)."
+        },
+        "title": {
+          "type": "string",
+          "description": "Judul tagihan (misal Iuran Bulanan Januari)."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Nominal tagihan dalam Rupiah."
+        },
+        "dueDateMillis": {
+          "type": "integer",
+          "description": "Epoch milidetik tanggal jatuh tempo."
+        },
+        "reminderTimeMillis": {
+          "type": "integer",
+          "description": "Epoch milidetik jadwal alarm notifikasi pengingat."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "PAID", "OVERDUE"],
+          "description": "Status pembayaran tagihan."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["MANUAL", "SPREADSHEET"],
+          "description": "Sumber input tagihan."
+        },
+        "reminderEnabled": {
+          "type": "boolean",
+          "description": "Apakah notifikasi alarm untuk tagihan ini aktif."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Catatan tagihan."
+        },
+        "paidAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pelunasan opsional (gunakan FieldValue.serverTimestamp())."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu dibuat (gunakan FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu diperbarui (gunakan FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "memberId",
+        "memberCode",
+        "memberName",
+        "memberPhone",
+        "groupName",
+        "title",
+        "amount",
+        "dueDateMillis",
+        "reminderTimeMillis",
+        "status",
+        "source",
+        "reminderEnabled",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncLog": {
+      "title": "SyncLog",
+      "description": "Riwayat impor, sinkronisasi URL Google Sheets, dan ekspor database CSV.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID pemilik ruang kerja database."
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["CSV_FILE", "SHEETS_URL", "CSV_PASTE", "CSV_EXPORT"],
+          "description": "Jenis sumber sinkronisasi."
+        },
+        "sourceName": {
+          "type": "string",
+          "description": "Nama berkas atau sumber URL ringkas."
+        },
+        "addedCount": {
+          "type": "integer",
+          "description": "Jumlah data baru yang ditambahkan."
+        },
+        "updatedCount": {
+          "type": "integer",
+          "description": "Jumlah data yang diperbarui."
+        },
+        "skippedCount": {
+          "type": "integer",
+          "description": "Jumlah baris yang dilewati karena tidak valid."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["SUCCESS", "FAILED"],
+          "description": "Status hasil sinkronisasi."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Ringkasan hasil proses."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu sinkronisasi (gunakan FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "sourceType",
+        "sourceName",
+        "addedCount",
+        "updatedCount",
+        "skippedCount",
+        "status",
+        "summary",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil akun petugas/admin beserta pengaturan pengingat dan URL spreadsheet."
+    },
+    "/users/{userId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Direktori anggota yang dikelola manual maupun via impor spreadsheet."
+    },
+    "/users/{userId}/bills/{billId}": {
+      "schema": { "$ref": "#/entities/Bill" },
+      "description": "Daftar tagihan anggota dan jadwal pengingat notifikasi petugas."
+    },
+    "/users/{userId}/sync_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SyncLog" },
+      "description": "Riwayat impor dan sinkronisasi database spreadsheet."
+    }
+  }
+}

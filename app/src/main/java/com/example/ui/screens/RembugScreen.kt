@@ -1,0 +1,660 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.model.Bill
+import com.example.data.model.BillStatus
+import com.example.data.model.INDONESIAN_DAYS
+import com.example.data.model.Member
+import com.example.data.model.Rembug
+import com.example.data.model.formatRupiah
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.TagihKuSearchBar
+
+@Composable
+fun RembugScreen(
+    rembugList: List<Rembug>,
+    members: List<Member>,
+    bills: List<Bill>,
+    isAdmin: Boolean,
+    onAddRembug: () -> Unit,
+    onEditRembug: (Rembug) -> Unit,
+    onDeleteRembug: (Rembug) -> Unit,
+    onToggleReminder: (Rembug, Boolean) -> Unit,
+    onDialMember: (String) -> Unit,
+    onAddMemberToRembug: (Rembug) -> Unit = {},
+    onCreateReminderForMember: (Member) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    var detailRembug by remember { mutableStateOf<Rembug?>(null) }
+    var deleteTarget by remember { mutableStateOf<Rembug?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedVillage by remember { mutableStateOf<String?>(null) }
+
+    val villages = remember(rembugList) {
+        rembugList.mapNotNull { it.village.trim().takeIf(String::isNotEmpty) }.distinct().sorted()
+    }
+
+    val memberCountByRembugKey = remember(members) {
+        members.groupingBy { "${it.village.trim().lowercase()}|${it.rembugName.trim().lowercase()}" }
+            .eachCount()
+    }
+
+    val filteredRembug = remember(rembugList, searchQuery, selectedVillage) {
+        val q = searchQuery.trim().lowercase()
+        rembugList.filter { r ->
+            val matchVillage = selectedVillage == null || r.village.equals(selectedVillage, ignoreCase = true)
+            val matchQuery = q.isEmpty() ||
+                r.name.lowercase().contains(q) ||
+                r.village.lowercase().contains(q) ||
+                r.code.lowercase().contains(q)
+            matchVillage && matchQuery
+        }.sortedWith(compareBy({ it.village.lowercase() }, { it.name.lowercase() }))
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+    ) {
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = "Desa, Rembug & Anggota",
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Text(
+            text = "${villages.size} desa • ${rembugList.size} rembug • ${members.size} anggota offline",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        TagihKuSearchBar(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            placeholder = "Cari desa atau nama rembug...",
+            modifier = Modifier.testTag("rembug_search_input")
+        )
+
+        if (villages.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedVillage == null,
+                    onClick = { selectedVillage = null },
+                    label = { Text("Semua (${rembugList.size})") }
+                )
+                villages.forEach { desa ->
+                    FilterChip(
+                        selected = selectedVillage == desa,
+                        onClick = { selectedVillage = if (selectedVillage == desa) null else desa },
+                        label = { Text(desa) }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        if (filteredRembug.isEmpty()) {
+            EmptyStateCard(
+                title = if (rembugList.isEmpty()) stringResource(R.string.empty_rembug_title) else "Tidak Ada Hasil",
+                description = if (rembugList.isEmpty()) stringResource(R.string.empty_rembug_desc)
+                else "Coba ubah filter desa atau kata kunci pencarian.",
+                actionLabel = if (isAdmin && rembugList.isEmpty()) "Tambah Rembug Pertama" else null,
+                onAction = if (isAdmin && rembugList.isEmpty()) onAddRembug else null,
+                showIllustration = rembugList.isEmpty()
+            )
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
+            ) {
+                items(filteredRembug, key = { it.id }) { r ->
+                    val memberCount = memberCountByRembugKey["${r.village.trim().lowercase()}|${r.name.trim().lowercase()}"] ?: 0
+                    val activeBills = bills.filter {
+                        it.groupName.equals(r.name, ignoreCase = true) &&
+                            (r.village.isBlank() || it.village.isBlank() || it.village.equals(r.village, ignoreCase = true)) &&
+                            it.effectiveStatus() != BillStatus.PAID
+                    }
+                    RembugCard(
+                        rembug = r,
+                        memberCount = memberCount,
+                        activeBillCount = activeBills.size,
+                        activeTotalAmount = activeBills.sumOf { it.amount },
+                        isAdmin = isAdmin,
+                        onClick = { detailRembug = r },
+                        onEdit = { onEditRembug(r) },
+                        onDelete = { deleteTarget = r },
+                        onToggleReminder = { enabled -> onToggleReminder(r, enabled) }
+                    )
+                }
+            }
+        }
+    }
+
+    detailRembug?.let { r ->
+        val rembugMembers = remember(r, members) {
+            members.filter { m ->
+                m.rembugId == r.id || (
+                    m.rembugName.equals(r.name, ignoreCase = true) &&
+                        (r.village.isBlank() || m.village.isBlank() || m.village.equals(r.village, ignoreCase = true))
+                    )
+            }.sortedBy { it.fullName.lowercase() }
+        }
+        RembugDetailSheet(
+            rembug = r,
+            members = rembugMembers,
+            isAdmin = isAdmin,
+            onDismiss = { detailRembug = null },
+            onDialMember = onDialMember,
+            onAddMember = {
+                detailRembug = null
+                onAddMemberToRembug(r)
+            },
+            onCreateReminder = { mbr ->
+                detailRembug = null
+                onCreateReminderForMember(mbr)
+            }
+        )
+    }
+
+    deleteTarget?.let { r ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Hapus Rembug?") },
+            text = { Text("Data rembug \"${r.name}\" akan dihapus dari database HP ini.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteRembug(r)
+                        deleteTarget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Hapus") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Batal") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun RembugCard(
+    rembug: Rembug,
+    memberCount: Int,
+    activeBillCount: Int,
+    activeTotalAmount: Long,
+    isAdmin: Boolean,
+    onClick: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onToggleReminder: (Boolean) -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.tertiaryContainer)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Groups,
+                        contentDescription = rembug.name,
+                        tint = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = rembug.name,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (rembug.village.isNotBlank()) {
+                            Icon(
+                                Icons.Filled.LocationOn,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "Desa ${rembug.village}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Text(
+                                text = "${rembug.meetingDay}, ${rembug.meetingTime}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+                IconButton(onClick = { onToggleReminder(!rembug.reminderEnabled) }) {
+                    Icon(
+                        imageVector = if (rembug.reminderEnabled) Icons.Filled.NotificationsActive
+                        else Icons.Filled.NotificationsOff,
+                        contentDescription = if (rembug.reminderEnabled) "Matikan alarm rembug"
+                        else "Aktifkan alarm rembug",
+                        tint = if (rembug.reminderEnabled) MaterialTheme.colorScheme.secondary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (rembug.location.isNotBlank() || rembug.leaderName.isNotBlank()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (rembug.leaderName.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("PJ: ${rembug.leaderName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${rembug.meetingDay}, ${rembug.meetingTime}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Filled.Group, contentDescription = null, modifier = Modifier.size(13.dp))
+                            Text("$memberCount anggota", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    if (activeBillCount > 0) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            val label = if (activeTotalAmount > 0L) "$activeBillCount aktif • ${formatRupiah(activeTotalAmount)}"
+                            else "$activeBillCount pengingat"
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (isAdmin) {
+                    Row {
+                        IconButton(onClick = onEdit) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Edit rembug", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = onDelete) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Hapus rembug", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RembugDetailSheet(
+    rembug: Rembug,
+    members: List<Member>,
+    isAdmin: Boolean,
+    onDismiss: () -> Unit,
+    onDialMember: (String) -> Unit,
+    onAddMember: () -> Unit,
+    onCreateReminder: (Member) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var memberSearch by remember { mutableStateOf("") }
+    val filteredMembers = remember(members, memberSearch) {
+        val q = memberSearch.trim().lowercase()
+        if (q.isEmpty()) members
+        else members.filter { it.fullName.lowercase().contains(q) || it.phone.contains(q) }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(rembug.name, style = MaterialTheme.typography.headlineSmall)
+                    val desaAndSchedule = listOfNotNull(
+                        rembug.village.takeIf { it.isNotBlank() }?.let { "Desa $it" },
+                        "${rembug.meetingDay}, ${rembug.meetingTime}"
+                    ).joinToString(" • ")
+                    Text(desaAndSchedule, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                if (isAdmin) {
+                    TextButton(onClick = onAddMember) {
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Anggota")
+                    }
+                }
+            }
+
+            TagihKuSearchBar(
+                query = memberSearch,
+                onQueryChange = { memberSearch = it },
+                placeholder = "Cari anggota di rembug ini (${members.size})..."
+            )
+
+            if (filteredMembers.isEmpty()) {
+                Text(
+                    "Belum ada anggota yang cocok.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                ) {
+                    items(filteredMembers, key = { it.id }) { m ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onCreateReminder(m) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(m.fullName, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        listOf(m.village, m.phone).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "Ketuk untuk buat pengingat" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (m.phone.isNotBlank()) {
+                                    IconButton(onClick = { onDialMember(m.phone) }) {
+                                        Icon(Icons.Filled.Call, contentDescription = "Telepon ${m.fullName}", tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                                IconButton(onClick = { onCreateReminder(m) }) {
+                                    Icon(Icons.Filled.Add, contentDescription = "Buat pengingat untuk ${m.fullName}", tint = MaterialTheme.colorScheme.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RembugFormBottomSheet(
+    editingRembug: Rembug?,
+    isBusy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (
+        existingId: String?,
+        code: String,
+        name: String,
+        village: String,
+        meetingDay: String,
+        meetingTime: String,
+        location: String,
+        leaderName: String,
+        notes: String,
+        reminderEnabled: Boolean
+    ) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var code by remember { mutableStateOf(editingRembug?.code.orEmpty()) }
+    var name by remember { mutableStateOf(editingRembug?.name.orEmpty()) }
+    var village by remember { mutableStateOf(editingRembug?.village.orEmpty()) }
+    var meetingDay by remember { mutableStateOf(editingRembug?.meetingDay ?: "Senin") }
+    var meetingTime by remember { mutableStateOf(editingRembug?.meetingTime ?: "09:00") }
+    var location by remember { mutableStateOf(editingRembug?.location.orEmpty()) }
+    var leaderName by remember { mutableStateOf(editingRembug?.leaderName.orEmpty()) }
+    var notes by remember { mutableStateOf(editingRembug?.notes.orEmpty()) }
+    var reminderEnabled by remember { mutableStateOf(editingRembug?.reminderEnabled ?: true) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = if (editingRembug == null) "Tambah Data Rembug" else "Edit Data Rembug",
+                style = MaterialTheme.typography.headlineSmall
+            )
+            OutlinedTextField(
+                value = village,
+                onValueChange = { village = it },
+                label = { Text("Desa") },
+                placeholder = { Text("Contoh: KRAMATWATU") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it },
+                    label = { Text("Kode") },
+                    placeholder = { Text("RMB-01") },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.35f)
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; error = null },
+                    label = { Text("Nama Rembug *") },
+                    singleLine = true,
+                    modifier = Modifier.weight(0.65f).testTag("rembug_name_input")
+                )
+            }
+            Text("Hari Pertemuan", style = MaterialTheme.typography.labelMedium)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                INDONESIAN_DAYS.forEach { day ->
+                    FilterChip(
+                        selected = meetingDay == day,
+                        onClick = { meetingDay = day },
+                        label = { Text(day) }
+                    )
+                }
+            }
+            Text("Jam Pertemuan", style = MaterialTheme.typography.labelMedium)
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("08:00", "09:00", "10:00", "13:00", "14:00", "16:00", "19:30").forEach { time ->
+                    FilterChip(
+                        selected = meetingTime == time,
+                        onClick = { meetingTime = time },
+                        label = { Text(time) }
+                    )
+                }
+            }
+            OutlinedTextField(
+                value = location,
+                onValueChange = { location = it },
+                label = { Text("Lokasi / Tempat Kumpul") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = leaderName,
+                onValueChange = { leaderName = it },
+                label = { Text("Ketua / Penanggung Jawab") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Alarm Pengingat 1 Jam Sebelum Rembug", style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = reminderEnabled, onCheckedChange = { reminderEnabled = it })
+            }
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text("Catatan") },
+                maxLines = 3,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (!error.isNullOrBlank()) {
+                Text(error!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            Button(
+                onClick = {
+                    if (name.isBlank()) error = "Nama rembug wajib diisi."
+                    else onSave(editingRembug?.id, code, name, village, meetingDay, meetingTime, location, leaderName, notes, reminderEnabled)
+                },
+                enabled = !isBusy,
+                contentPadding = PaddingValues(vertical = 14.dp),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().testTag("save_rembug_button")
+            ) {
+                Text(if (editingRembug == null) "Simpan Data Rembug" else "Perbarui Rembug")
+            }
+        }
+    }
+}

@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">Aplikasi Kramat Inget</string>
+    <string name="tagline">Pengingat tagihan &amp; kunjungan offline untuk petugas</string>
+    <string name="auth_title">Kramat Inget</string>
+    <string name="auth_subtitle">Buat akun lokal di memori HP untuk pengingat tagihan &amp; kunjungan. Data 17 desa, 152 rembug, dan 4.110 anggota sudah siap offline.</string>
+
+    <string name="nav_home">Beranda</string>
+    <string name="nav_reminder">Pengingat</string>
+    <string name="nav_bills">Pengingat</string>
+    <string name="nav_history">Histori</string>
+    <string name="nav_members">Anggota</string>
+    <string name="nav_rembug">Rembug</string>
+    <string name="nav_database">Data</string>
+    <string name="nav_account">Akun</string>
+
+    <string name="notif_channel_bills_name">Pengingat Tagihan Anggota</string>
+    <string name="notif_channel_bills_desc">Notifikasi pengingat tagihan anggota yang akan atau telah jatuh tempo</string>
+    <string name="notif_channel_summary_name">Ringkasan Harian Petugas</string>
+    <string name="notif_channel_summary_desc">Ringkasan harian tagihan &amp; jadwal rembug yang perlu ditindaklanjuti</string>
+    <string name="notif_channel_rembug_name">Pengingat Jadwal Rembug</string>
+    <string name="notif_channel_rembug_desc">Notifikasi jadwal pertemuan rembug anggota</string>
+
+    <string name="empty_bills_title">Belum Ada Tagihan</string>
+    <string name="empty_bills_desc">Tambahkan tagihan di tampilan Admin atau klik Update Data untuk menarik data dari Admin.</string>
+    <string name="empty_members_title">Belum Ada Data Anggota</string>
+    <string name="empty_members_desc">Tambahkan anggota di tampilan Admin atau impor dari spreadsheet CSV / file backup.</string>
+    <string name="empty_rembug_title">Belum Ada Data Rembug</string>
+    <string name="empty_rembug_desc">Admin dapat menambahkan jadwal rembug lengkap dengan hari, jam, lokasi, dan penanggung jawab.</string>
+    <string name="empty_logs_title">Belum Ada Riwayat Update</string>
+    <string name="empty_logs_desc">Riwayat tombol Update Data, impor file CSV/JSON, atau ekspor backup akan tampil di sini.</string>
+</resources>
