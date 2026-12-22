@@ -15,6 +15,7 @@ import com.example.data.model.SyncConfig
 import com.example.data.model.SyncLog
 import com.example.data.model.SyncSourceType
 import com.example.data.model.SyncStatus
+import com.example.data.model.TeamChatMessage
 import com.example.data.model.computeReminderTimeMillis
 import com.example.data.model.sanitizeDocId
 import com.example.data.model.startOfDayMillis
@@ -32,6 +33,14 @@ data class ImportSummary(
     val addedMembers: Int,
     val addedBills: Int,
     val updatedBills: Int,
+    val skippedCount: Int
+)
+
+private data class RembugMirrorSummary(
+    val addedRembug: Int,
+    val addedMembers: Int,
+    val deletedRembug: Int,
+    val deletedMembers: Int,
     val skippedCount: Int
 )
 
@@ -61,6 +70,9 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
     val syncConfigFlow: Flow<SyncConfig> =
         dao.observeSyncConfig().map { it?.toDomain() ?: SyncConfig() }
 
+    val chatMessagesFlow: Flow<List<TeamChatMessage>> =
+        dao.observeChatMessages().map { list -> list.map { it.toDomain() } }
+
     /**
      * Ensures the dedicated PIN-protected Admin account (PIN 12345) exists
      * and preloads the bundled 17 Desa / 152 Rembug / 4,110 Anggota CSV if empty.
@@ -89,14 +101,29 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
             )
         }
 
+        val previousAppsScriptUrls = setOf(
+            "https://script.google.com/macros/s/AKfycbzHeQ3Scix2FPxir0e5Lo15dJaIY7hpLE-Uq4YCllxmG8FXG5MK_Psc1sqaEN5poLtY/exec",
+            "https://script.google.com/macros/s/AKfycbwJrouX6eZy3vdS-ZJ-hTFjv_e2bHMi-M_p_fKD6q2acIoYdMs4Abrcd1-QU85wawc/exec"
+        )
         val currentCfg = dao.getSyncConfigOnce()
         if (currentCfg == null) {
             dao.upsertSyncConfig(SyncConfigEntity())
-        } else if (currentCfg.appsScriptUrl.isBlank() || currentCfg.spreadsheetId.isBlank()) {
+        } else if (
+            currentCfg.appsScriptUrl.isBlank() ||
+            currentCfg.appsScriptUrl.trim() in previousAppsScriptUrls ||
+            currentCfg.spreadsheetId.isBlank()
+        ) {
             dao.upsertSyncConfig(
                 currentCfg.copy(
                     spreadsheetId = currentCfg.spreadsheetId.ifBlank { GoogleSheetsOnlineSync.DEFAULT_SPREADSHEET_ID },
-                    appsScriptUrl = currentCfg.appsScriptUrl.ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+                    appsScriptUrl = if (
+                        currentCfg.appsScriptUrl.isBlank() ||
+                        currentCfg.appsScriptUrl.trim() in previousAppsScriptUrls
+                    ) {
+                        GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL
+                    } else {
+                        currentCfg.appsScriptUrl
+                    }
                 )
             )
         }
@@ -105,6 +132,22 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         val currentMemberCount = dao.getAllMembersOnce().size
         if (currentRembugCount == 0 || currentMemberCount == 0) {
             seedBundledDataset(context)
+        }
+        purgePlaceholderWaitingBills()
+    }
+
+    private suspend fun purgePlaceholderWaitingBills() {
+        val placeholderIds = dao.getAllBillsOnce()
+            .filter {
+                it.source == BillSource.SPREADSHEET.name &&
+                    it.id.startsWith("gs_") &&
+                    it.createdBy.isBlank() &&
+                    it.amount <= 0L &&
+                    it.status != BillStatus.PAID.name
+            }
+            .map { it.id }
+        if (placeholderIds.isNotEmpty()) {
+            placeholderIds.chunked(500).forEach { dao.deleteBillsByIds(it) }
         }
     }
 
@@ -423,6 +466,10 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
 
     suspend fun getBillDomainById(billId: String): Bill? = dao.getBillById(billId)?.toDomain()
 
+    suspend fun getRembugDomainById(rembugId: String): Rembug? = dao.getRembugById(rembugId)?.toDomain()
+
+    suspend fun getMemberDomainById(memberId: String): Member? = dao.getMemberById(memberId)?.toDomain()
+
     suspend fun tryPushBillOnline(bill: Bill, petugas: String): Result<String>? {
         val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
         val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
@@ -448,13 +495,57 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         )
     }
 
-    suspend fun tryPushRembugOnline(rembug: Rembug): Result<String>? {
+    suspend fun tryPushRembugOnline(
+        rembug: Rembug,
+        oldVillage: String = "",
+        oldName: String = ""
+    ): Result<String>? {
         val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
         val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
         return GoogleSheetsOnlineSync.pushUpsertRembug(
             appsScriptUrl = scriptUrl,
             spreadsheetId = config.spreadsheetId,
+            rembug = rembug,
+            oldVillage = oldVillage,
+            oldName = oldName
+        )
+    }
+
+    suspend fun tryDeleteRembugOnline(rembug: Rembug): Result<String>? {
+        val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
+        val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+        return GoogleSheetsOnlineSync.pushDeleteRembug(
+            appsScriptUrl = scriptUrl,
+            spreadsheetId = config.spreadsheetId,
             rembug = rembug
+        )
+    }
+
+    suspend fun tryPushMemberOnline(
+        member: Member,
+        oldVillage: String = "",
+        oldRembug: String = "",
+        oldName: String = ""
+    ): Result<String>? {
+        val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
+        val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+        return GoogleSheetsOnlineSync.pushUpsertMember(
+            appsScriptUrl = scriptUrl,
+            spreadsheetId = config.spreadsheetId,
+            member = member,
+            oldVillage = oldVillage,
+            oldRembug = oldRembug,
+            oldName = oldName
+        )
+    }
+
+    suspend fun tryDeleteMemberOnline(member: Member): Result<String>? {
+        val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
+        val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+        return GoogleSheetsOnlineSync.pushDeleteMember(
+            appsScriptUrl = scriptUrl,
+            spreadsheetId = config.spreadsheetId,
+            member = member
         )
     }
 
@@ -529,21 +620,20 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         val pull = GoogleSheetsOnlineSync.pullAll(spreadsheetId)
         var addedRembug = 0
         var addedMembers = 0
+        var deletedRembug = 0
+        var deletedMembers = 0
         var syncedJadwal = 0
 
         val rembugRows = pull.rembugResult?.rows.orEmpty()
-        if (rembugRows.isNotEmpty()) {
-            val stats = importSpreadsheetRows(
+        if (pull.rembugError == null && rembugRows.isNotEmpty()) {
+            val mirror = mirrorDataRembugFromRows(
                 rows = rembugRows,
-                initialSkipped = pull.rembugResult?.skippedLines ?: 0,
-                sourceType = SyncSourceType.SHEETS_URL,
-                sourceName = "Sheet DATA REMBUG",
-                remindDaysBefore = remindDaysBefore,
-                reminderHour = reminderHour,
-                reminderMinute = reminderMinute
+                initialSkipped = pull.rembugResult?.skippedLines ?: 0
             )
-            addedRembug = stats.addedRembug
-            addedMembers = stats.addedMembers
+            addedRembug = mirror.addedRembug
+            addedMembers = mirror.addedMembers
+            deletedRembug = mirror.deletedRembug
+            deletedMembers = mirror.deletedMembers
         }
 
         if (pull.jadwalRows.isNotEmpty()) {
@@ -590,6 +680,9 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
                 syncedJadwal = toUpsert.size
             }
         }
+        if (pull.jadwalError == null) {
+            purgePlaceholderWaitingBills()
+        }
 
         // 3. Fallback custom CSV URL if explicitly set and main sheets had nothing/failed
         if (rembugRows.isEmpty() && pull.jadwalRows.isEmpty()) {
@@ -626,12 +719,18 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         if (pushedCount > 0) parts.add("$pushedCount jadwal dikirim")
         if (syncedJadwal > 0) parts.add("$syncedJadwal jadwal tim ditarik")
         if (addedRembug > 0) parts.add("$addedRembug rembug baru")
+        if (deletedRembug > 0) parts.add("$deletedRembug rembug dihapus")
         if (addedMembers > 0) parts.add("$addedMembers anggota baru")
+        if (deletedMembers > 0) parts.add("$deletedMembers anggota dihapus")
+        val chatSyncRes = runCatching { syncChatMessages() }.getOrNull()
+        val chatCount = chatSyncRes?.getOrNull() ?: 0
+        if (chatCount > 0) parts.add("$chatCount pesan chat")
         val msg = if (parts.isNotEmpty()) {
             "Sinkron Online selesai: ${parts.joinToString(", ")}."
         } else {
             val totalBills = dao.getAllBillsOnce().size
-            "Spreadsheet terhubung. DATA JADWAL & DATA REMBUG sudah terbaru ($totalBills jadwal)."
+            val totalMembers = dao.getAllMembersOnce().size
+            "Spreadsheet terhubung. DATA REMBUG ($totalMembers anggota) & DATA JADWAL ($totalBills jadwal) sudah terbaru."
         }
         val freshConfig = dao.getSyncConfigOnce() ?: config
         dao.upsertSyncConfig(freshConfig.copy(lastSyncAtMillis = now, lastSyncSummary = msg))
@@ -639,12 +738,154 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
             SyncSourceType.SHEETS_URL,
             "Spreadsheet Tim (${spreadsheetId.take(6)}...)",
             addedCount = syncedJadwal + addedMembers,
-            updatedCount = pushedCount + addedRembug,
+            updatedCount = pushedCount + addedRembug + deletedRembug + deletedMembers,
             skippedCount = 0,
             status = SyncStatus.SUCCESS,
             summary = msg
         )
         Result.success(msg)
+    }
+
+    /**
+     * Strictly mirrors DATA REMBUG (Desa, Rembug, Anggota) from Google Sheets into Room:
+     * upserts present rows (preserving local reminder toggle & non-blank phone/notes when empty in sheet)
+     * and deletes local rembugs/members that are no longer in DATA REMBUG.
+     * Local jadwal (bills) are intentionally preserved.
+     */
+    private suspend fun mirrorDataRembugFromRows(
+        rows: List<SpreadsheetRowInput>,
+        initialSkipped: Int
+    ): RembugMirrorSummary {
+        val now = System.currentTimeMillis()
+        val existingRembugList = dao.getAllRembugOnce()
+        val existingRembug = existingRembugList.associateBy {
+            "${it.village.trim().lowercase()}|${it.name.trim().lowercase()}"
+        }.toMutableMap()
+        val existingMemberList = dao.getAllMembersOnce()
+        val existingMembers = existingMemberList.associateBy {
+            "${it.village.trim().lowercase()}|${it.rembugName.trim().lowercase()}|${it.fullName.trim().lowercase()}"
+        }.toMutableMap()
+
+        val seenRembugKeys = mutableSetOf<String>()
+        val seenMemberKeys = mutableSetOf<String>()
+        val rembugToUpsert = mutableListOf<RembugEntity>()
+        val membersToUpsert = mutableListOf<MemberEntity>()
+
+        var addedRembug = 0
+        var addedMembers = 0
+        var skipped = initialSkipped
+
+        for (row in rows) {
+            val cleanVillage = row.village.trim()
+            val cleanRembugName = row.rembugName.trim()
+            val safeName = row.fullName.trim()
+            if (cleanRembugName.isEmpty() && safeName.isEmpty()) {
+                skipped++
+                continue
+            }
+
+            var rembugId = ""
+            if (cleanRembugName.isNotEmpty()) {
+                val rKey = "${cleanVillage.lowercase()}|${cleanRembugName.lowercase()}"
+                seenRembugKeys.add(rKey)
+                val found = existingRembug[rKey]
+                if (found == null) {
+                    rembugId = sanitizeDocId("rmb_${cleanVillage}_${cleanRembugName}", "rmb")
+                    val rEntity = RembugEntity(
+                        id = rembugId,
+                        code = cleanRembugName.substringBefore('/').trim().take(12)
+                            .ifBlank { "RMB-${(existingRembug.size + 1).toString().padStart(3, '0')}" },
+                        name = cleanRembugName.take(100),
+                        village = cleanVillage.take(80),
+                        meetingDay = row.rembugDay.ifBlank { "Senin" },
+                        meetingTime = row.rembugTime.ifBlank { "09:00" },
+                        location = row.rembugLocation.ifBlank { if (cleanVillage.isNotBlank()) "Desa $cleanVillage" else "" },
+                        leaderName = row.rembugLeader,
+                        notes = "",
+                        reminderEnabled = true,
+                        updatedAtMillis = now
+                    )
+                    existingRembug[rKey] = rEntity
+                    rembugToUpsert.add(rEntity)
+                    addedRembug++
+                } else {
+                    rembugId = found.id
+                    if (row.rembugDay.isNotBlank() || row.rembugTime.isNotBlank() ||
+                        row.rembugLocation.isNotBlank() || row.rembugLeader.isNotBlank()
+                    ) {
+                        val updated = found.copy(
+                            meetingDay = row.rembugDay.ifBlank { found.meetingDay },
+                            meetingTime = row.rembugTime.ifBlank { found.meetingTime },
+                            location = row.rembugLocation.ifBlank { found.location },
+                            leaderName = row.rembugLeader.ifBlank { found.leaderName },
+                            updatedAtMillis = now
+                        )
+                        existingRembug[rKey] = updated
+                        rembugToUpsert.add(updated)
+                    }
+                }
+            }
+
+            if (safeName.isEmpty()) {
+                continue
+            }
+
+            val mKey = "${cleanVillage.lowercase()}|${cleanRembugName.lowercase()}|${safeName.lowercase()}"
+            seenMemberKeys.add(mKey)
+            val existingMember = existingMembers[mKey]
+            val safeCode = row.memberCode.trim().ifBlank { existingMember?.memberCode ?: "AGT-001" }
+            val memberId = existingMember?.id ?: sanitizeDocId("mbr_${cleanVillage}_${cleanRembugName}_${safeName}", "mbr")
+            if (existingMember == null) addedMembers++
+            val mEntity = MemberEntity(
+                id = memberId,
+                memberCode = safeCode,
+                fullName = safeName.take(120),
+                phone = row.phone.ifBlank { existingMember?.phone.orEmpty() },
+                village = cleanVillage.ifBlank { existingMember?.village.orEmpty() },
+                rembugId = rembugId.ifBlank { existingMember?.rembugId.orEmpty() },
+                rembugName = cleanRembugName.ifBlank { existingMember?.rembugName.orEmpty() },
+                address = row.address.ifBlank { existingMember?.address.orEmpty() },
+                notes = row.notes.ifBlank { existingMember?.notes.orEmpty() },
+                updatedAtMillis = now
+            )
+            existingMembers[mKey] = mEntity
+            membersToUpsert.add(mEntity)
+        }
+
+        if (rembugToUpsert.isNotEmpty()) {
+            rembugToUpsert.chunked(300).forEach { dao.upsertRembugList(it) }
+        }
+        if (membersToUpsert.isNotEmpty()) {
+            membersToUpsert.chunked(400).forEach { dao.upsertMembers(it) }
+        }
+
+        var deletedRembug = 0
+        if (seenRembugKeys.isNotEmpty()) {
+            val rembugIdsToDelete = existingRembugList
+                .filter { "${it.village.trim().lowercase()}|${it.name.trim().lowercase()}" !in seenRembugKeys }
+                .map { it.id }
+            rembugIdsToDelete.chunked(500).forEach { dao.deleteRembugByIds(it) }
+            deletedRembug = rembugIdsToDelete.size
+        }
+
+        var deletedMembers = 0
+        if (seenMemberKeys.isNotEmpty()) {
+            val memberIdsToDelete = existingMemberList
+                .filter {
+                    "${it.village.trim().lowercase()}|${it.rembugName.trim().lowercase()}|${it.fullName.trim().lowercase()}" !in seenMemberKeys
+                }
+                .map { it.id }
+            memberIdsToDelete.chunked(500).forEach { dao.deleteMembersByIds(it) }
+            deletedMembers = memberIdsToDelete.size
+        }
+
+        return RembugMirrorSummary(
+            addedRembug = addedRembug,
+            addedMembers = addedMembers,
+            deletedRembug = deletedRembug,
+            deletedMembers = deletedMembers,
+            skippedCount = skipped
+        )
     }
 
     suspend fun importSpreadsheetRows(
@@ -677,13 +918,13 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
 
         for (row in rows) {
             val safeName = row.fullName.trim()
-            if (safeName.isEmpty()) {
+            val cleanVillage = row.village.trim()
+            val cleanRembugName = row.rembugName.trim()
+            if (safeName.isEmpty() && cleanRembugName.isEmpty()) {
                 skipped++
                 continue
             }
 
-            val cleanVillage = row.village.trim()
-            val cleanRembugName = row.rembugName.trim()
             var rembugId = ""
 
             if (cleanRembugName.isNotEmpty()) {
@@ -724,6 +965,10 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
                         rembugToUpsert.add(updated)
                     }
                 }
+            }
+
+            if (safeName.isEmpty()) {
+                continue
             }
 
             // Upsert Member keyed by (village, rembugName, fullName)
@@ -881,6 +1126,99 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         recordSyncLog(sourceType, fileName, 0, 0, 0, SyncStatus.SUCCESS, summary)
     }
 
+    // --- Team Chat (DATA CHAT) ---
+    suspend fun sendChatMessage(
+        senderName: String,
+        senderRole: AccountRole,
+        rawMessage: String
+    ): Result<TeamChatMessage> = withContext(Dispatchers.IO) {
+        val text = rawMessage.trim().take(1000)
+        if (text.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("Pesan tidak boleh kosong."))
+        }
+        val now = System.currentTimeMillis()
+        val id = "chat_${now}_${UUID.randomUUID().toString().take(8)}"
+        val domain = TeamChatMessage(
+            id = id,
+            senderName = senderName.trim().ifBlank { "Petugas" }.take(80),
+            senderRole = senderRole,
+            message = text,
+            createdAtMillis = now,
+            syncPending = true
+        )
+        dao.upsertChatMessage(domain.toEntity())
+
+        val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
+        val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+        val pushRes = GoogleSheetsOnlineSync.pushChatMessage(
+            appsScriptUrl = scriptUrl,
+            spreadsheetId = config.spreadsheetId,
+            chat = domain
+        )
+        if (pushRes.isSuccess) {
+            dao.updateChatSyncPending(id, false)
+            Result.success(domain.copy(syncPending = false))
+        } else {
+            // Keep message saved locally as pending so it retries automatically on next sync
+            Result.success(domain)
+        }
+    }
+
+    suspend fun syncChatMessages(): Result<Int> = withContext(Dispatchers.IO) {
+        val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
+        val spreadsheetId = GoogleSheetsOnlineSync.extractSpreadsheetId(config.spreadsheetId)
+        val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+
+        // 1. Retry any unsent local messages first
+        val pendingLocal = dao.getAllChatMessagesOnce().filter { it.syncPending }
+        for (entity in pendingLocal) {
+            val res = GoogleSheetsOnlineSync.pushChatMessage(
+                appsScriptUrl = scriptUrl,
+                spreadsheetId = spreadsheetId,
+                chat = entity.toDomain()
+            )
+            if (res.isSuccess) {
+                dao.updateChatSyncPending(entity.id, false)
+            }
+        }
+
+        // 2. Pull remote DATA CHAT messages
+        val pullRes = GoogleSheetsOnlineSync.pullChatMessages(spreadsheetId, scriptUrl)
+        pullRes.fold(
+            onSuccess = { remoteMessages ->
+                val remoteIds = remoteMessages.map { it.id }.toSet()
+                val currentLocal = dao.getAllChatMessagesOnce()
+                val staleSyncedIds = currentLocal
+                    .filter { !it.syncPending && it.id !in remoteIds }
+                    .map { it.id }
+                if (staleSyncedIds.isNotEmpty()) {
+                    staleSyncedIds.chunked(300).forEach { dao.deleteChatMessagesByIds(it) }
+                }
+                if (remoteMessages.isNotEmpty()) {
+                    val entities = remoteMessages.map { it.copy(syncPending = false).toEntity() }
+                    entities.chunked(300).forEach { dao.upsertChatMessages(it) }
+                }
+                val newCount = remoteMessages.count { remote -> currentLocal.none { it.id == remote.id } }
+                Result.success(newCount)
+            },
+            onFailure = { err ->
+                Result.failure(err)
+            }
+        )
+    }
+
+    suspend fun deleteChatMessage(message: TeamChatMessage): Result<String> = withContext(Dispatchers.IO) {
+        dao.deleteChatMessageById(message.id)
+        if (message.syncPending) return@withContext Result.success("Pesan dibatalkan.")
+        val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
+        val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+        GoogleSheetsOnlineSync.pushDeleteChatMessage(
+            appsScriptUrl = scriptUrl,
+            spreadsheetId = config.spreadsheetId,
+            messageId = message.id
+        )
+    }
+
     private suspend fun recordSyncLog(
         sourceType: SyncSourceType,
         sourceName: String,
@@ -982,4 +1320,22 @@ private fun SyncConfigEntity.toDomain() = SyncConfig(
     lastSyncAtMillis = lastSyncAtMillis,
     lastSyncSummary = lastSyncSummary,
     activeAccountId = activeAccountId
+)
+
+private fun ChatMessageEntity.toDomain() = TeamChatMessage(
+    id = id,
+    senderName = senderName,
+    senderRole = AccountRole.fromRaw(senderRole),
+    message = message,
+    createdAtMillis = createdAtMillis,
+    syncPending = syncPending
+)
+
+private fun TeamChatMessage.toEntity() = ChatMessageEntity(
+    id = id,
+    senderName = senderName,
+    senderRole = senderRole.name,
+    message = message,
+    createdAtMillis = createdAtMillis,
+    syncPending = syncPending
 )

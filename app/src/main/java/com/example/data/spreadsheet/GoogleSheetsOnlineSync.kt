@@ -1,11 +1,14 @@
 package com.example.data.spreadsheet
 
+import com.example.data.model.AccountRole
 import com.example.data.model.Bill
 import com.example.data.model.BillPurpose
 import com.example.data.model.BillSource
 import com.example.data.model.BillStatus
+import com.example.data.model.Member
 import com.example.data.model.Rembug
 import com.example.data.model.SpreadsheetParseResult
+import com.example.data.model.TeamChatMessage
 import com.example.data.model.sanitizeDocId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,9 +53,10 @@ data class OnlinePullResult(
 object GoogleSheetsOnlineSync {
     const val DEFAULT_SPREADSHEET_ID = "149QCvkQRquGtCKLQwqu-OvNrlY7uWXDavrMq_VY9r1U"
     const val DEFAULT_APPS_SCRIPT_URL =
-        "https://script.google.com/macros/s/AKfycbzHeQ3Scix2FPxir0e5Lo15dJaIY7hpLE-Uq4YCllxmG8FXG5MK_Psc1sqaEN5poLtY/exec"
+        "https://script.google.com/macros/s/AKfycbxNUcZXC79kfvXK8p0rA6w3arb9ZeqatoOb9-kgRxJ3KJbiXR_R3c94la58f1C6LbFX/exec"
     const val SHEET_DATA_REMBUG = "DATA REMBUG"
     const val SHEET_DATA_JADWAL = "DATA JADWAL"
+    const val SHEET_DATA_CHAT = "DATA CHAT"
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
@@ -188,18 +192,28 @@ object GoogleSheetsOnlineSync {
             }
             val rawDate = col("tanggal", "tgl", "jatuh_tempo", "tanggal_jadwal")
             val rawTime = col("jam", "waktu", "pukul")
-            val dueMillis = parseDateAndTimeMillis(rawDate, rawTime)
             val rawAmount = col("nominal", "jumlah", "tagihan", "biaya")
             val amount = parseSafeAmount(rawAmount)
             val statusRaw = col("status", "keterangan_status")
-            val status = parseJadwalStatus(statusRaw)
             val phone = col("telepon", "no_hp", "hp", "wa", "no_wa")
             val notes = col("catatan", "keterangan", "notes")
             val createdBy = col("petugas", "input_oleh", "dibuat_oleh", "akun", "user")
-            val title = col("judul", "judul_pengingat").ifBlank {
+            val rawTitle = col("judul", "judul_pengingat")
+            val rawId = col("id", "id_jadwal", "kode")
+
+            // Skip bare waiting-member rows that were not actually inputted as a schedule/reminder
+            val hasInputData = rawId.isNotBlank() ||
+                rawDate.isNotBlank() ||
+                rawTitle.isNotBlank() ||
+                amount > 0L ||
+                createdBy.isNotBlank()
+            if (!hasInputData) continue
+
+            val dueMillis = parseDateAndTimeMillis(rawDate, rawTime)
+            val status = parseJadwalStatus(statusRaw)
+            val title = rawTitle.ifBlank {
                 "${purpose.label} • ${memberName.ifBlank { rembugName }}"
             }
-            val rawId = col("id", "id_jadwal", "kode")
             val resolvedId = if (rawId.isNotBlank()) {
                 rawId.take(100)
             } else {
@@ -292,7 +306,9 @@ object GoogleSheetsOnlineSync {
     suspend fun pushUpsertRembug(
         appsScriptUrl: String,
         spreadsheetId: String,
-        rembug: Rembug
+        rembug: Rembug,
+        oldVillage: String = "",
+        oldName: String = ""
     ): Result<String> = postAction(
         appsScriptUrl = appsScriptUrl,
         payload = JSONObject().apply {
@@ -306,6 +322,8 @@ object GoogleSheetsOnlineSync {
                     put("kode", rembug.code)
                     put("desa", rembug.village)
                     put("rembug", rembug.name)
+                    put("old_desa", oldVillage)
+                    put("old_rembug", oldName)
                     put("hari", rembug.meetingDay)
                     put("jam", rembug.meetingTime)
                     put("lokasi", rembug.location)
@@ -313,6 +331,267 @@ object GoogleSheetsOnlineSync {
                     put("catatan", rembug.notes)
                 }
             )
+        }
+    )
+
+    suspend fun pushDeleteRembug(
+        appsScriptUrl: String,
+        spreadsheetId: String,
+        rembug: Rembug
+    ): Result<String> = postAction(
+        appsScriptUrl = appsScriptUrl,
+        payload = JSONObject().apply {
+            put("action", "delete_rembug")
+            put("spreadsheetId", extractSpreadsheetId(spreadsheetId))
+            put("sheetName", SHEET_DATA_REMBUG)
+            put(
+                "data",
+                JSONObject().apply {
+                    put("desa", rembug.village)
+                    put("rembug", rembug.name)
+                }
+            )
+        }
+    )
+
+    suspend fun pushUpsertMember(
+        appsScriptUrl: String,
+        spreadsheetId: String,
+        member: Member,
+        oldVillage: String = "",
+        oldRembug: String = "",
+        oldName: String = ""
+    ): Result<String> = postAction(
+        appsScriptUrl = appsScriptUrl,
+        payload = JSONObject().apply {
+            put("action", "upsert_anggota")
+            put("spreadsheetId", extractSpreadsheetId(spreadsheetId))
+            put("sheetName", SHEET_DATA_REMBUG)
+            put(
+                "data",
+                JSONObject().apply {
+                    put("id", member.id)
+                    put("kode_anggota", member.memberCode)
+                    put("desa", member.village)
+                    put("rembug", member.rembugName)
+                    put("nama", member.fullName)
+                    put("telepon", member.phone)
+                    put("alamat", member.address)
+                    put("catatan", member.notes)
+                    put("old_desa", oldVillage)
+                    put("old_rembug", oldRembug)
+                    put("old_nama", oldName)
+                }
+            )
+        }
+    )
+
+    suspend fun pushDeleteMember(
+        appsScriptUrl: String,
+        spreadsheetId: String,
+        member: Member
+    ): Result<String> = postAction(
+        appsScriptUrl = appsScriptUrl,
+        payload = JSONObject().apply {
+            put("action", "delete_anggota")
+            put("spreadsheetId", extractSpreadsheetId(spreadsheetId))
+            put("sheetName", SHEET_DATA_REMBUG)
+            put(
+                "data",
+                JSONObject().apply {
+                    put("desa", member.village)
+                    put("rembug", member.rembugName)
+                    put("nama", member.fullName)
+                }
+            )
+        }
+    )
+
+    suspend fun pullChatMessages(
+        spreadsheetIdRaw: String,
+        appsScriptUrl: String
+    ): Result<List<TeamChatMessage>> = withContext(Dispatchers.IO) {
+        val cleanScriptUrl = appsScriptUrl.trim().ifBlank { DEFAULT_APPS_SCRIPT_URL }
+        var scriptError: Throwable? = null
+
+        // 1. Try Apps Script doGet?action=get_chat first (fast JSON, works even if sheet isn't public)
+        if (cleanScriptUrl.startsWith("https://", ignoreCase = true) ||
+            cleanScriptUrl.startsWith("http://", ignoreCase = true)
+        ) {
+            val sep = if (cleanScriptUrl.contains("?")) "&" else "?"
+            val url = "${cleanScriptUrl}${sep}action=get_chat&limit=300"
+            val scriptResult = runCatching {
+                val req = Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("Accept", "application/json,text/plain,*/*")
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        throw IllegalStateException("HTTP ${resp.code}")
+                    }
+                    if (body.trimStart().startsWith("<!DOCTYPE html", ignoreCase = true) ||
+                        body.trimStart().startsWith("<html", ignoreCase = true)
+                    ) {
+                        throw IllegalStateException("Apps Script perlu akses 'Anyone'.")
+                    }
+                    val json = JSONObject(body)
+                    if (!json.optBoolean("ok", true)) {
+                        throw IllegalStateException(json.optString("error", "Gagal memuat chat."))
+                    }
+                    if (!json.has("messages")) {
+                        throw IllegalStateException("Apps Script belum mendukung fitur Chat.")
+                    }
+                    parseChatJsonArray(json.optJSONArray("messages") ?: JSONArray())
+                }
+            }
+            if (scriptResult.isSuccess) return@withContext scriptResult
+            scriptError = scriptResult.exceptionOrNull()
+        }
+
+        // 2. Fallback to gviz CSV read of sheet "DATA CHAT" with strict header verification
+        val id = extractSpreadsheetId(spreadsheetIdRaw)
+        val csvFetch = SpreadsheetParser.fetchCsvFromUrl(sheetCsvUrl(id, SHEET_DATA_CHAT))
+        csvFetch.fold(
+            onSuccess = { csv ->
+                parseChatCsv(csv)
+            },
+            onFailure = { csvErr ->
+                val reason = scriptError?.message ?: formatSheetReadError(SHEET_DATA_CHAT, csvErr)
+                Result.failure(IllegalStateException(reason))
+            }
+        )
+    }
+
+    fun parseChatJsonArray(array: JSONArray): List<TeamChatMessage> {
+        val result = mutableListOf<TeamChatMessage>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val id = obj.optString("id").trim()
+            val message = obj.optString("pesan").trim()
+            if (id.isEmpty() || message.isEmpty()) continue
+            val senderName = obj.optString("pengirim").trim().ifBlank { "Petugas" }
+            val role = AccountRole.fromRaw(obj.optString("peran"))
+            val rawTs = obj.optLong("timestamp", 0L)
+            val createdAt = if (rawTs > 0L) {
+                rawTs
+            } else {
+                parseTimestampMillis(obj.optString("waktu")).takeIf { it > 0L } ?: System.currentTimeMillis()
+            }
+            result.add(
+                TeamChatMessage(
+                    id = id.take(100),
+                    senderName = senderName.take(80),
+                    senderRole = role,
+                    message = message.take(1000),
+                    createdAtMillis = createdAt,
+                    syncPending = false
+                )
+            )
+        }
+        return result.sortedBy { it.createdAtMillis }
+    }
+
+    fun parseChatCsv(rawText: String): Result<List<TeamChatMessage>> {
+        val cleaned = rawText.removePrefix("\uFEFF").trim()
+        if (cleaned.isEmpty()) return Result.success(emptyList())
+        val rows = parseCsvRowsMultiline(cleaned)
+        if (rows.isEmpty()) return Result.success(emptyList())
+
+        val headerRow = rows.first().map {
+            it.trim().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_')
+        }
+        val hasPesan = headerRow.any { it == "pesan" || it == "message" || it == "isi_pesan" || it == "chat" }
+        val hasSender = headerRow.any { it == "pengirim" || it == "sender" || it == "nama" || it == "petugas" || it == "waktu" }
+        if (!hasPesan || !hasSender) {
+            return Result.failure(
+                IllegalStateException("Sheet \"$SHEET_DATA_CHAT\" belum ada atau header belum sesuai. Perbarui & Deploy ulang Apps Script.")
+            )
+        }
+
+        val headerMap = headerRow.mapIndexed { idx, key -> key to idx }.toMap()
+        val messages = mutableListOf<TeamChatMessage>()
+        for (i in 1 until rows.size) {
+            val cells = rows[i]
+            fun col(vararg keys: String): String {
+                for (k in keys) {
+                    val idx = headerMap[k]
+                    if (idx != null && idx in cells.indices) {
+                        val v = cells[idx].trim()
+                        if (v.isNotEmpty()) return v
+                    }
+                }
+                return ""
+            }
+            val msgText = col("pesan", "message", "isi_pesan", "chat")
+            if (msgText.isBlank()) continue
+            val senderName = col("pengirim", "sender", "nama", "petugas").ifBlank { "Petugas" }
+            val role = AccountRole.fromRaw(col("peran", "role"))
+            val rawTime = col("waktu", "tanggal", "date")
+            val rawTs = col("timestamp", "ts").filter(Char::isDigit).toLongOrNull() ?: 0L
+            val createdAt = if (rawTs > 0L) {
+                rawTs
+            } else {
+                parseTimestampMillis(rawTime).takeIf { it > 0L } ?: System.currentTimeMillis()
+            }
+            val rawId = col("id", "id_chat")
+            val id = rawId.ifBlank {
+                sanitizeDocId("chat_${createdAt}_${senderName.take(12)}_${msgText.hashCode()}", "chat")
+            }
+            messages.add(
+                TeamChatMessage(
+                    id = id.take(100),
+                    senderName = senderName.take(80),
+                    senderRole = role,
+                    message = msgText.take(1000),
+                    createdAtMillis = createdAt,
+                    syncPending = false
+                )
+            )
+        }
+        return Result.success(messages.sortedBy { it.createdAtMillis })
+    }
+
+    suspend fun pushChatMessage(
+        appsScriptUrl: String,
+        spreadsheetId: String,
+        chat: TeamChatMessage
+    ): Result<String> {
+        val tsSdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+        val waktuText = tsSdf.format(Date(chat.createdAtMillis.takeIf { it > 0L } ?: System.currentTimeMillis()))
+        return postAction(
+            appsScriptUrl = appsScriptUrl,
+            payload = JSONObject().apply {
+                put("action", "send_chat")
+                put("spreadsheetId", extractSpreadsheetId(spreadsheetId))
+                put("sheetName", SHEET_DATA_CHAT)
+                put(
+                    "data",
+                    JSONObject().apply {
+                        put("id", chat.id)
+                        put("waktu", waktuText)
+                        put("pengirim", chat.senderName)
+                        put("peran", chat.senderRole.name)
+                        put("pesan", chat.message)
+                        put("timestamp", chat.createdAtMillis)
+                    }
+                )
+            }
+        )
+    }
+
+    suspend fun pushDeleteChatMessage(
+        appsScriptUrl: String,
+        spreadsheetId: String,
+        messageId: String
+    ): Result<String> = postAction(
+        appsScriptUrl = appsScriptUrl,
+        payload = JSONObject().apply {
+            put("action", "delete_chat")
+            put("spreadsheetId", extractSpreadsheetId(spreadsheetId))
+            put("sheetName", SHEET_DATA_CHAT)
+            put("id", messageId)
         }
     )
 
@@ -528,6 +807,49 @@ object GoogleSheetsOnlineSync {
         return result
     }
 
+    private fun parseCsvRowsMultiline(text: String): List<List<String>> {
+        val rows = mutableListOf<List<String>>()
+        val currentRow = mutableListOf<String>()
+        val field = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            when {
+                c == '"' -> {
+                    if (inQuotes && i + 1 < text.length && text[i + 1] == '"') {
+                        field.append('"')
+                        i++
+                    } else {
+                        inQuotes = !inQuotes
+                    }
+                }
+                c == ',' && !inQuotes -> {
+                    currentRow.add(field.toString())
+                    field.clear()
+                }
+                (c == '\n' || c == '\r') && !inQuotes -> {
+                    if (c == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++
+                    currentRow.add(field.toString())
+                    field.clear()
+                    if (currentRow.any { it.isNotBlank() }) {
+                        rows.add(currentRow.toList())
+                    }
+                    currentRow.clear()
+                }
+                else -> field.append(c)
+            }
+            i++
+        }
+        if (field.isNotEmpty() || currentRow.isNotEmpty()) {
+            currentRow.add(field.toString())
+            if (currentRow.any { it.isNotBlank() }) {
+                rows.add(currentRow.toList())
+            }
+        }
+        return rows
+    }
+
     /**
      * Ready-to-deploy Google Apps Script bound to Spreadsheet ID
      * 149QCvkQRquGtCKLQwqu-OvNrlY7uWXDavrMq_VY9r1U for real-time team sync.
@@ -535,11 +857,12 @@ object GoogleSheetsOnlineSync {
     const val GOOGLE_APPS_SCRIPT_CODE = """/**
  * APLIKASI KRAMAT INGET - GOOGLE APPS SCRIPT SYNC
  * Spreadsheet ID: 149QCvkQRquGtCKLQwqu-OvNrlY7uWXDavrMq_VY9r1U
- * Sheet: DATA REMBUG & DATA JADWAL
+ * Sheet: DATA REMBUG, DATA JADWAL & DATA CHAT
  */
 const SPREADSHEET_ID = '149QCvkQRquGtCKLQwqu-OvNrlY7uWXDavrMq_VY9r1U';
 const SHEET_JADWAL = 'DATA JADWAL';
 const SHEET_REMBUG = 'DATA REMBUG';
+const SHEET_CHAT = 'DATA CHAT';
 
 const JADWAL_HEADERS = [
   'ID', 'KEPERLUAN', 'DESA', 'REMBUG', 'NAMA ANGGOTA', 'KODE ANGGOTA',
@@ -549,6 +872,10 @@ const JADWAL_HEADERS = [
 
 const REMBUG_HEADERS = [
   'DESA', 'REMBUG', 'NAMA', 'TELEPON', 'HARI', 'JAM', 'LOKASI', 'KETUA', 'CATATAN'
+];
+
+const CHAT_HEADERS = [
+  'ID', 'WAKTU', 'PENGIRIM', 'PERAN', 'PESAN', 'TIMESTAMP'
 ];
 
 function getSpreadsheet() {
@@ -587,16 +914,29 @@ function getOrCreateSheet(name, headers) {
   return sheet;
 }
 
-function doGet() {
+function doGet(e) {
   try {
+    const action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action).trim() : '';
+    if (action === 'get_chat') {
+      const chatSheet = getOrCreateSheet(SHEET_CHAT, CHAT_HEADERS);
+      const limit = Math.min(Math.max(Number((e.parameter && e.parameter.limit) || 300), 1), 500);
+      const messages = readChatMessages(chatSheet, limit);
+      return jsonOk('Riwayat chat berhasil dimuat.', {
+        count: messages.length,
+        messages: messages
+      });
+    }
+
     const ss = getSpreadsheet();
     const jadwalSheet = getOrCreateSheet(SHEET_JADWAL, JADWAL_HEADERS);
+    const chatSheet = getOrCreateSheet(SHEET_CHAT, CHAT_HEADERS);
     const rembugSheet = findSheetFlexible(ss, SHEET_REMBUG);
     return jsonOk('Aplikasi Kramat Inget Sync AKTIF & siap digunakan.', {
       spreadsheet: ss.getName(),
       spreadsheetId: SPREADSHEET_ID,
       dataJadwalRows: Math.max(0, jadwalSheet.getLastRow() - 1),
       dataRembugRows: rembugSheet ? Math.max(0, rembugSheet.getLastRow() - 1) : 0,
+      dataChatRows: Math.max(0, chatSheet.getLastRow() - 1),
       sheets: ss.getSheets().map(function(s) { return s.getName(); })
     });
   } catch (err) {
@@ -637,6 +977,49 @@ function doPost(e) {
       const rSheet = getOrCreateSheet(SHEET_REMBUG, REMBUG_HEADERS);
       const msg = upsertRembugFlexible(rSheet, body.data);
       return jsonOk(msg);
+    }
+
+    if (action === 'delete_rembug' && body.data) {
+      const rSheet = getOrCreateSheet(SHEET_REMBUG, REMBUG_HEADERS);
+      const removed = deleteRembugFlexible(rSheet, body.data);
+      return jsonOk(
+        removed > 0
+          ? removed + ' baris rembug dihapus dari DATA REMBUG.'
+          : 'Data rembug tidak ditemukan di DATA REMBUG.',
+        { removed: removed }
+      );
+    }
+
+    if (action === 'upsert_anggota' && body.data) {
+      const rSheet = getOrCreateSheet(SHEET_REMBUG, REMBUG_HEADERS);
+      const msg = upsertAnggotaFlexible(rSheet, body.data);
+      return jsonOk(msg);
+    }
+
+    if (action === 'delete_anggota' && body.data) {
+      const rSheet = getOrCreateSheet(SHEET_REMBUG, REMBUG_HEADERS);
+      const removed = deleteAnggotaFlexible(rSheet, body.data);
+      return jsonOk(
+        removed > 0
+          ? 'Anggota dihapus dari DATA REMBUG.'
+          : 'Anggota tidak ditemukan di DATA REMBUG.',
+        { removed: removed }
+      );
+    }
+
+    if (action === 'send_chat' && body.data) {
+      const cSheet = getOrCreateSheet(SHEET_CHAT, CHAT_HEADERS);
+      const id = appendChatMessage(cSheet, body.data);
+      return jsonOk('Pesan terkirim ke DATA CHAT.', { id: id });
+    }
+
+    if (action === 'delete_chat' && body.id) {
+      const cSheet = getOrCreateSheet(SHEET_CHAT, CHAT_HEADERS);
+      const removed = deleteById(cSheet, String(body.id));
+      return jsonOk(
+        removed ? 'Pesan dihapus dari DATA CHAT.' : 'Pesan tidak ditemukan.',
+        { removed: removed }
+      );
     }
 
     return jsonErr('Aksi tidak dikenal: ' + action);
@@ -767,15 +1150,11 @@ function deleteById(sheet, id) {
   return deleted;
 }
 
-function upsertRembugFlexible(sheet, d) {
+function getRembugColumnMap(sheet) {
   const lastCol = Math.max(sheet.getLastColumn(), 1);
   const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function(h) {
-    return String(h || '').trim().toUpperCase();
+    return String(h || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
   });
-
-  const targetDesa = String(d.desa || '').trim().toUpperCase();
-  const targetRembug = String(d.rembug || '').trim().toUpperCase();
-
   function colIdx(names) {
     for (let i = 0; i < names.length; i++) {
       const idx = headers.indexOf(names[i]);
@@ -783,56 +1162,241 @@ function upsertRembugFlexible(sheet, d) {
     }
     return -1;
   }
+  return {
+    lastCol: lastCol,
+    desa: colIdx(['DESA', 'KELURAHAN', 'DUSUN', 'VILLAGE']),
+    rembug: colIdx(['REMBUG', 'REMBUG_PUSAT', 'NAMA_REMBUG', 'KELOMPOK', 'UNIT', 'GROUP']),
+    nama: colIdx(['NAMA', 'NAMA_ANGGOTA', 'ANGGOTA', 'NAME', 'FULL_NAME']),
+    kode: colIdx(['KODE_ANGGOTA', 'KODE', 'ID_ANGGOTA', 'NO_ANGGOTA']),
+    telepon: colIdx(['TELEPON', 'NO_HP', 'HP', 'WA', 'NO_WA', 'WHATSAPP', 'TELP']),
+    alamat: colIdx(['ALAMAT', 'ADDRESS']),
+    hari: colIdx(['HARI', 'HARI_REMBUG', 'HARI_PERTEMUAN', 'JADWAL_HARI']),
+    jam: colIdx(['JAM', 'JAM_REMBUG', 'WAKTU', 'WAKTU_REMBUG']),
+    lokasi: colIdx(['LOKASI', 'LOKASI_REMBUG', 'TEMPAT']),
+    ketua: colIdx(['KETUA', 'KETUA_REMBUG', 'KOORDINATOR', 'PJ']),
+    catatan: colIdx(['CATATAN', 'KETERANGAN', 'NOTE', 'NOTES'])
+  };
+}
 
-  const idxDesa = colIdx(['DESA', 'KELURAHAN', 'DUSUN']);
-  const idxRembug = colIdx(['REMBUG', 'REMBUG PUSAT', 'KELOMPOK']);
-  const idxHari = colIdx(['HARI', 'HARI PERTEMUAN']);
-  const idxJam = colIdx(['JAM', 'WAKTU']);
-  const idxLokasi = colIdx(['LOKASI', 'TEMPAT']);
-  const idxKetua = colIdx(['KETUA', 'KOORDINATOR']);
-  const idxCatatan = colIdx(['CATATAN', 'KETERANGAN']);
+function normKey(v) {
+  return String(v == null ? '' : v).trim().toUpperCase();
+}
 
-  if (idxRembug !== -1 && targetRembug) {
+function upsertRembugFlexible(sheet, d) {
+  const cols = getRembugColumnMap(sheet);
+  const newDesa = String(d.desa || '').trim();
+  const newRembug = String(d.rembug || '').trim();
+  const targetDesa = normKey(d.old_desa || newDesa);
+  const targetRembug = normKey(d.old_rembug || newRembug);
+
+  if (cols.rembug !== -1 && targetRembug) {
     const lastRow = sheet.getLastRow();
     if (lastRow >= 2) {
-      const values = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+      const values = sheet.getRange(2, 1, lastRow - 1, cols.lastCol).getValues();
+      let updated = 0;
       for (let r = 0; r < values.length; r++) {
-        const rowRembug = String(values[r][idxRembug] || '').trim().toUpperCase();
-        const rowDesa = idxDesa !== -1 ? String(values[r][idxDesa] || '').trim().toUpperCase() : '';
+        const rowRembug = normKey(values[r][cols.rembug]);
+        const rowDesa = cols.desa !== -1 ? normKey(values[r][cols.desa]) : '';
         if (rowRembug === targetRembug && (!targetDesa || !rowDesa || rowDesa === targetDesa)) {
-          if (idxHari !== -1 && d.hari) sheet.getRange(r + 2, idxHari + 1).setValue(d.hari);
-          if (idxJam !== -1 && d.jam) sheet.getRange(r + 2, idxJam + 1).setValue(asText(d.jam));
-          if (idxLokasi !== -1 && d.lokasi) sheet.getRange(r + 2, idxLokasi + 1).setValue(d.lokasi);
-          if (idxKetua !== -1 && d.ketua) sheet.getRange(r + 2, idxKetua + 1).setValue(d.ketua);
-          if (idxCatatan !== -1 && d.catatan) sheet.getRange(r + 2, idxCatatan + 1).setValue(d.catatan);
-          return 'Data rembug berhasil diperbarui di DATA REMBUG.';
+          if (cols.desa !== -1 && newDesa) values[r][cols.desa] = newDesa;
+          if (cols.rembug !== -1 && newRembug) values[r][cols.rembug] = newRembug;
+          if (cols.hari !== -1 && d.hari) values[r][cols.hari] = d.hari;
+          if (cols.jam !== -1 && d.jam) values[r][cols.jam] = asText(d.jam);
+          if (cols.lokasi !== -1 && d.lokasi) values[r][cols.lokasi] = d.lokasi;
+          if (cols.ketua !== -1 && d.ketua) values[r][cols.ketua] = d.ketua;
+          if (cols.catatan !== -1 && d.catatan) values[r][cols.catatan] = d.catatan;
+          updated++;
+        }
+      }
+      if (updated > 0) {
+        sheet.getRange(2, 1, values.length, cols.lastCol).setValues(values);
+        return 'Data rembug diperbarui (' + updated + ' baris) di DATA REMBUG.';
+      }
+    }
+  }
+
+  const newRow = new Array(cols.lastCol).fill('');
+  if (cols.desa !== -1) newRow[cols.desa] = newDesa;
+  if (cols.rembug !== -1) newRow[cols.rembug] = newRembug;
+  if (cols.hari !== -1) newRow[cols.hari] = d.hari || '';
+  if (cols.jam !== -1) newRow[cols.jam] = d.jam ? asText(d.jam) : '';
+  if (cols.lokasi !== -1) newRow[cols.lokasi] = d.lokasi || '';
+  if (cols.ketua !== -1) newRow[cols.ketua] = d.ketua || '';
+  if (cols.catatan !== -1) newRow[cols.catatan] = d.catatan || '';
+  sheet.appendRow(newRow);
+  return 'Rembug baru ditambahkan ke DATA REMBUG.';
+}
+
+function deleteRembugFlexible(sheet, d) {
+  const cols = getRembugColumnMap(sheet);
+  const targetDesa = normKey(d.desa);
+  const targetRembug = normKey(d.rembug);
+  if (cols.rembug === -1 || !targetRembug) return 0;
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return 0;
+  const values = sheet.getRange(2, 1, lastRow - 1, cols.lastCol).getValues();
+  let removed = 0;
+  for (let r = values.length - 1; r >= 0; r--) {
+    const rowRembug = normKey(values[r][cols.rembug]);
+    const rowDesa = cols.desa !== -1 ? normKey(values[r][cols.desa]) : '';
+    if (rowRembug === targetRembug && (!targetDesa || !rowDesa || rowDesa === targetDesa)) {
+      sheet.deleteRow(r + 2);
+      removed++;
+    }
+  }
+  return removed;
+}
+
+function upsertAnggotaFlexible(sheet, d) {
+  const cols = getRembugColumnMap(sheet);
+  const newDesa = String(d.desa || '').trim();
+  const newRembug = String(d.rembug || '').trim();
+  const newNama = String(d.nama || '').trim();
+  if (!newNama) return 'Nama anggota kosong.';
+
+  const matchKeys = [
+    { desa: normKey(d.old_desa), rembug: normKey(d.old_rembug), nama: normKey(d.old_nama) },
+    { desa: normKey(newDesa), rembug: normKey(newRembug), nama: normKey(newNama) }
+  ].filter(function(k) { return k.nama; });
+
+  const lastRow = sheet.getLastRow();
+  if (cols.nama !== -1 && lastRow >= 2) {
+    const values = sheet.getRange(2, 1, lastRow - 1, cols.lastCol).getValues();
+    for (let k = 0; k < matchKeys.length; k++) {
+      const mk = matchKeys[k];
+      for (let r = 0; r < values.length; r++) {
+        const rNama = normKey(values[r][cols.nama]);
+        const rRembug = cols.rembug !== -1 ? normKey(values[r][cols.rembug]) : '';
+        const rDesa = cols.desa !== -1 ? normKey(values[r][cols.desa]) : '';
+        if (rNama === mk.nama &&
+            (!mk.rembug || !rRembug || rRembug === mk.rembug) &&
+            (!mk.desa || !rDesa || rDesa === mk.desa)) {
+          if (cols.desa !== -1) values[r][cols.desa] = newDesa;
+          if (cols.rembug !== -1) values[r][cols.rembug] = newRembug;
+          if (cols.nama !== -1) values[r][cols.nama] = newNama;
+          if (cols.kode !== -1 && d.kode_anggota) values[r][cols.kode] = d.kode_anggota;
+          if (cols.telepon !== -1) values[r][cols.telepon] = normalizePhoneText(d.telepon);
+          if (cols.alamat !== -1 && d.alamat) values[r][cols.alamat] = d.alamat;
+          if (cols.catatan !== -1 && d.catatan) values[r][cols.catatan] = d.catatan;
+          sheet.getRange(r + 2, 1, 1, cols.lastCol).setValues([values[r]]);
+          return 'Data anggota diperbarui di DATA REMBUG.';
+        }
+      }
+    }
+    // If this rembug had a placeholder row with empty member name, fill it instead of duplicating
+    if (cols.rembug !== -1 && newRembug) {
+      for (let r = 0; r < values.length; r++) {
+        const rNama = normKey(values[r][cols.nama]);
+        const rRembug = normKey(values[r][cols.rembug]);
+        const rDesa = cols.desa !== -1 ? normKey(values[r][cols.desa]) : '';
+        if (!rNama && rRembug === normKey(newRembug) && (!newDesa || !rDesa || rDesa === normKey(newDesa))) {
+          if (cols.desa !== -1) values[r][cols.desa] = newDesa;
+          values[r][cols.nama] = newNama;
+          if (cols.kode !== -1 && d.kode_anggota) values[r][cols.kode] = d.kode_anggota;
+          if (cols.telepon !== -1) values[r][cols.telepon] = normalizePhoneText(d.telepon);
+          if (cols.alamat !== -1 && d.alamat) values[r][cols.alamat] = d.alamat;
+          if (cols.catatan !== -1 && d.catatan) values[r][cols.catatan] = d.catatan;
+          sheet.getRange(r + 2, 1, 1, cols.lastCol).setValues([values[r]]);
+          return 'Anggota baru ditambahkan ke DATA REMBUG.';
         }
       }
     }
   }
 
-  const newRow = new Array(lastCol).fill('');
-  if (idxDesa !== -1) newRow[idxDesa] = d.desa || '';
-  if (idxRembug !== -1) newRow[idxRembug] = d.rembug || '';
-  if (idxHari !== -1) newRow[idxHari] = d.hari || '';
-  if (idxJam !== -1) newRow[idxJam] = d.jam ? asText(d.jam) : '';
-  if (idxLokasi !== -1) newRow[idxLokasi] = d.lokasi || '';
-  if (idxKetua !== -1) newRow[idxKetua] = d.ketua || '';
-  if (idxCatatan !== -1) newRow[idxCatatan] = d.catatan || '';
+  const newRow = new Array(cols.lastCol).fill('');
+  if (cols.desa !== -1) newRow[cols.desa] = newDesa;
+  if (cols.rembug !== -1) newRow[cols.rembug] = newRembug;
+  if (cols.nama !== -1) newRow[cols.nama] = newNama;
+  if (cols.kode !== -1 && d.kode_anggota) newRow[cols.kode] = d.kode_anggota;
+  if (cols.telepon !== -1) newRow[cols.telepon] = normalizePhoneText(d.telepon);
+  if (cols.alamat !== -1 && d.alamat) newRow[cols.alamat] = d.alamat;
+  if (cols.catatan !== -1 && d.catatan) newRow[cols.catatan] = d.catatan;
   sheet.appendRow(newRow);
-  return 'Rembug baru ditambahkan ke DATA REMBUG.';
+  return 'Anggota baru ditambahkan ke DATA REMBUG.';
+}
+
+function deleteAnggotaFlexible(sheet, d) {
+  const cols = getRembugColumnMap(sheet);
+  const targetDesa = normKey(d.desa);
+  const targetRembug = normKey(d.rembug);
+  const targetNama = normKey(d.nama);
+  if (cols.nama === -1 || !targetNama) return 0;
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return 0;
+  const values = sheet.getRange(2, 1, lastRow - 1, cols.lastCol).getValues();
+  let removed = 0;
+  for (let r = values.length - 1; r >= 0; r--) {
+    const rNama = normKey(values[r][cols.nama]);
+    const rRembug = cols.rembug !== -1 ? normKey(values[r][cols.rembug]) : '';
+    const rDesa = cols.desa !== -1 ? normKey(values[r][cols.desa]) : '';
+    if (rNama === targetNama &&
+        (!targetRembug || !rRembug || rRembug === targetRembug) &&
+        (!targetDesa || !rDesa || rDesa === targetDesa)) {
+      sheet.deleteRow(r + 2);
+      removed++;
+    }
+  }
+  return removed;
+}
+
+function readChatMessages(sheet, limit) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  const total = lastRow - 1;
+  const take = Math.min(total, limit || 300);
+  const startRow = lastRow - take + 1;
+  const values = sheet.getRange(startRow, 1, take, CHAT_HEADERS.length).getValues();
+  const list = [];
+  for (let i = 0; i < values.length; i++) {
+    const r = values[i];
+    const id = String(r[0] || '').trim();
+    const pesan = String(r[4] || '').trim();
+    if (!id || !pesan) continue;
+    list.push({
+      id: id,
+      waktu: String(r[1] || '').replace(/^'/, '').trim(),
+      pengirim: String(r[2] || 'Petugas').trim(),
+      peran: String(r[3] || 'UMUM').trim(),
+      pesan: pesan,
+      timestamp: Number(r[5] || 0)
+    });
+  }
+  return list;
+}
+
+function appendChatMessage(sheet, d) {
+  const id = String(d.id || ('chat_' + Date.now() + '_' + Math.floor(Math.random() * 1000))).trim();
+  const pesan = String(d.pesan || '').trim().substring(0, 1000);
+  if (!pesan) throw new Error('Pesan kosong.');
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    const checkCount = Math.min(lastRow - 1, 200);
+    const startRow = lastRow - checkCount + 1;
+    const ids = sheet.getRange(startRow, 1, checkCount, 1).getValues();
+    for (let i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]).trim() === id) return id;
+    }
+  }
+  const ts = Number(d.timestamp || Date.now());
+  const waktu = d.waktu ? asText(d.waktu) : asText(new Date(ts).toISOString());
+  const pengirim = String(d.pengirim || 'Petugas').trim().substring(0, 80);
+  const peran = String(d.peran || 'UMUM').trim().toUpperCase();
+  sheet.appendRow([id, waktu, pengirim, peran, pesan, ts]);
+  return id;
 }
 
 /**
  * Jalankan fungsi testSetup() sekali di editor Apps Script
- * untuk memberi izin akses Spreadsheet dan memeriksa kedua sheet.
+ * untuk memberi izin akses Spreadsheet dan memeriksa semua sheet.
  */
 function testSetup() {
   const ss = getSpreadsheet();
   const jadwal = getOrCreateSheet(SHEET_JADWAL, JADWAL_HEADERS);
+  const chat = getOrCreateSheet(SHEET_CHAT, CHAT_HEADERS);
   const rembug = findSheetFlexible(ss, SHEET_REMBUG);
   Logger.log('Spreadsheet OK: ' + ss.getName());
   Logger.log('DATA JADWAL baris: ' + jadwal.getLastRow());
+  Logger.log('DATA CHAT baris: ' + chat.getLastRow());
   Logger.log('DATA REMBUG ditemukan: ' + (rembug ? 'YA (' + rembug.getLastRow() + ' baris)' : 'BELUM ADA'));
 }
 

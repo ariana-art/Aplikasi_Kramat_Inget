@@ -14,9 +14,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MemberEntity::class,
         BillEntity::class,
         SyncLogEntity::class,
-        SyncConfigEntity::class
+        SyncConfigEntity::class,
+        ChatMessageEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class TagihKuDatabase : RoomDatabase() {
@@ -45,6 +46,23 @@ abstract class TagihKuDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS chat_messages (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        senderName TEXT NOT NULL,
+                        senderRole TEXT NOT NULL,
+                        message TEXT NOT NULL,
+                        createdAtMillis INTEGER NOT NULL,
+                        syncPending INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): TagihKuDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -52,7 +70,7 @@ abstract class TagihKuDatabase : RoomDatabase() {
                     TagihKuDatabase::class.java,
                     "tagihku_offline.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

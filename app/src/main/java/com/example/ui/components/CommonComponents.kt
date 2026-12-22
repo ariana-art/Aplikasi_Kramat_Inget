@@ -88,7 +88,7 @@ fun BillStatusBadge(
             MaterialTheme.colorScheme.primaryContainer,
             MaterialTheme.colorScheme.primary,
             Icons.Filled.Schedule,
-            "Menunggu"
+            "Terjadwal"
         )
     }
 

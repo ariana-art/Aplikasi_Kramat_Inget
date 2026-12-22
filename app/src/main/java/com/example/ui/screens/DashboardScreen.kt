@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
@@ -58,6 +59,7 @@ import com.example.R
 import com.example.data.model.Bill
 import com.example.data.model.BillStatus
 import com.example.data.model.SyncConfig
+import com.example.data.model.TeamChatMessage
 import com.example.data.model.formatDateTime
 import com.example.data.model.formatRupiah
 import com.example.data.model.formatShortDate
@@ -95,6 +97,8 @@ fun AdminDashboardScreen(
     onBillClick: (Bill) -> Unit,
     onMarkPaidClick: (Bill) -> Unit,
     onWhatsAppClick: (Bill) -> Unit,
+    latestChatMessage: TeamChatMessage? = null,
+    onOpenChatClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val summary = computeDashboardSummary(bills)
@@ -146,6 +150,16 @@ fun AdminDashboardScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(
+                        onClick = onOpenChatClick,
+                        modifier = Modifier.testTag("admin_open_chat_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Chat,
+                            contentDescription = "Chat Semua Tim",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(
                         onClick = onOpenThemePicker,
                         modifier = Modifier.testTag("admin_theme_picker_button")
                     ) {
@@ -169,29 +183,10 @@ fun AdminDashboardScreen(
             }
         }
 
-        // Update Data Bar
-        item {
-            UpdateDataCard(
-                syncConfig = syncConfig,
-                isSyncing = isSyncing,
-                pendingSyncCount = pendingSyncCount,
-                onUpdateClick = onUpdateDataClick
-            )
-        }
-
         if (!hasNotificationPermission) {
             item {
                 NotificationPermissionCard(onRequestPermission = onRequestNotificationPermission)
             }
-        }
-
-        // Hero Summary Card
-        item {
-            HeroSummaryCard(
-                summary = summary,
-                memberCount = memberCount,
-                rembugCount = rembugCount
-            )
         }
 
         // Quick Actions
@@ -239,35 +234,56 @@ fun AdminDashboardScreen(
             }
         }
 
+        // Chat Semua Tim shortcut card
         item {
-            SectionHeader(
-                title = "Pengingat Terdekat",
-                subtitle = "Tagihan aktif yang perlu segera ditindaklanjuti",
-                actionLabel = if (bills.isNotEmpty()) "Lihat Semua" else null,
-                onAction = if (bills.isNotEmpty()) onViewAllBillsClick else null
-            )
-        }
-
-        if (summary.urgentBills.isEmpty()) {
-            item {
-                EmptyStateCard(
-                    title = if (bills.isEmpty()) stringResource(R.string.empty_bills_title)
-                    else "Semua Tagihan Terkendali",
-                    description = if (bills.isEmpty()) stringResource(R.string.empty_bills_desc)
-                    else "Tidak ada tagihan aktif yang perlu ditagih saat ini.",
-                    actionLabel = if (bills.isEmpty()) "Tambah Tagihan Pertama" else null,
-                    onAction = if (bills.isEmpty()) onAddBillClick else null
-                )
-            }
-        } else {
-            items(summary.urgentBills, key = { it.id }) { bill ->
-                UrgentBillCard(
-                    bill = bill,
-                    showMarkPaid = true,
-                    onClick = { onBillClick(bill) },
-                    onMarkPaid = { onMarkPaidClick(bill) },
-                    onWhatsApp = { onWhatsAppClick(bill) }
-                )
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenChatClick)
+                    .testTag("admin_chat_card")
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = CircleShape,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Chat,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Chat Semua Tim",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = latestChatMessage?.let { "${it.senderName}: ${it.message}" }
+                                ?: "Buka ruang koordinasi bersama seluruh tim",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TextButton(onClick = onOpenChatClick) {
+                        Text("Buka")
+                    }
+                }
             }
         }
 
@@ -281,10 +297,11 @@ fun UpdateDataCard(
     isSyncing: Boolean,
     pendingSyncCount: Int = 0,
     onUpdateClick: () -> Unit,
+    subtitleOverride: String? = null,
     modifier: Modifier = Modifier
 ) {
     val hasScript = syncConfig.appsScriptUrl.isNotBlank()
-    val sourceHint = buildString {
+    val sourceHint = subtitleOverride ?: buildString {
         append("Online: DATA REMBUG & DATA JADWAL")
         if (pendingSyncCount > 0) append(" • $pendingSyncCount belum kirim")
         else if (hasScript) append(" • 2 arah")

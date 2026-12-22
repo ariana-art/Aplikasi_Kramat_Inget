@@ -103,10 +103,6 @@ fun GeneralReminderHomeScreen(
     onSwitchAccountClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val pendingSyncCount = bills.count { it.syncPending }
-    val upcomingRembug = remember(rembugList) {
-        rembugList.minByOrNull { computeNextRembugMeetingMillis(it.meetingDay, it.meetingTime) }
-    }
     val generalFilters = remember {
         listOf(BillFilter.ALL, BillFilter.OVERDUE, BillFilter.TODAY, BillFilter.UPCOMING)
     }
@@ -114,6 +110,11 @@ fun GeneralReminderHomeScreen(
         val now = System.currentTimeMillis()
         val q = searchQuery.trim().lowercase()
         bills.filter { bill ->
+            val isPlaceholderWaiting = bill.parsedSource == com.example.data.model.BillSource.SPREADSHEET &&
+                bill.id.startsWith("gs_") &&
+                bill.createdBy.isBlank() &&
+                bill.amount <= 0L
+            if (isPlaceholderWaiting) return@filter false
             val effective = bill.effectiveStatus(now)
             val matchStatus = when (selectedFilter) {
                 BillFilter.ALL -> effective != BillStatus.PAID
@@ -199,31 +200,6 @@ fun GeneralReminderHomeScreen(
             }
         }
 
-        // Manual Update Data Card
-        item {
-            UpdateDataCard(
-                syncConfig = syncConfig,
-                isSyncing = isSyncing,
-                pendingSyncCount = pendingSyncCount,
-                onUpdateClick = onUpdateDataClick
-            )
-        }
-
-        // Import File from Admin quick button
-        item {
-            OutlinedButton(
-                onClick = onImportAdminFileClick,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("general_import_admin_file_button")
-            ) {
-                Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Muat File Data dari Admin (.json / .csv)")
-            }
-        }
-
         if (!hasNotificationPermission) {
             item {
                 NotificationPermissionCard(onRequestPermission = onRequestNotificationPermission)
@@ -257,81 +233,7 @@ fun GeneralReminderHomeScreen(
             }
         }
 
-        // Upcoming Rembug Reminder Card
-        upcomingRembug?.let { rembug ->
-            item {
-                val nextMeetingMillis = computeNextRembugMeetingMillis(rembug.meetingDay, rembug.meetingTime)
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.tertiaryContainer)
-                        ) {
-                            Icon(
-                                Icons.Filled.Groups,
-                                contentDescription = rembug.name,
-                                tint = MaterialTheme.colorScheme.tertiary
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Jadwal Rembug Terdekat",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.tertiary
-                            )
-                            Text(
-                                text = rembug.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(
-                                    text = "${rembug.meetingDay}, ${rembug.meetingTime} (${formatShortDate(nextMeetingMillis)})",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (rembug.location.isNotBlank()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(
-                                        text = rembug.location,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                        Switch(
-                            checked = rembug.reminderEnabled,
-                            onCheckedChange = { enabled -> onToggleRembugReminder(rembug, enabled) }
-                        )
-                    }
-                }
-            }
-        }
+
 
         item {
             SectionHeader(
@@ -373,10 +275,10 @@ fun GeneralReminderHomeScreen(
                     title = if (bills.isEmpty()) stringResource(R.string.empty_bills_title)
                     else "Tidak Ada Pengingat",
                     description = if (bills.isEmpty())
-                        "Belum ada data dari Admin. Klik \"Update Data\" atau muat file backup .json dari Admin."
-                    else "Semua tagihan pada filter ini sudah aman.",
-                    actionLabel = if (bills.isEmpty()) "Update Data" else null,
-                    onAction = if (bills.isEmpty()) onUpdateDataClick else null
+                        "Belum ada pengingat yang diinput. Tekan tombol + untuk menambah atau tekan Update Data di tab Akun."
+                    else "Semua pengingat pada filter ini sudah selesai.",
+                    actionLabel = null,
+                    onAction = null
                 )
             }
         } else {
@@ -450,7 +352,7 @@ fun GeneralAccountScreen(
         item {
             Column {
                 Text("Akun & Pengingat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
-                Text("Atur filter rembug, jadwal notifikasi, dan sumber data dari Admin", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Atur tema, chat WA, notifikasi, filter rembug, dan perbarui data", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -492,16 +394,14 @@ fun GeneralAccountScreen(
             ThemePickerCard()
         }
 
-        // Online Google Sheets Team Sync Card
+        // Clean Update Data Only (no database settings for non-admin accounts)
         item {
-            OnlineSyncSettingsCard(
+            UpdateDataCard(
                 syncConfig = syncConfig,
                 isSyncing = isSyncing,
                 pendingSyncCount = pendingSyncCount,
-                onSaveOnlineSyncConfig = onSaveOnlineSyncConfig,
-                onPullOnlineNow = onUpdateDataClick,
-                onPushAllSchedules = onPushAllSchedules,
-                onFeedback = onFeedback
+                subtitleOverride = "Tarik pembaruan jadwal terbaru",
+                onUpdateClick = onUpdateDataClick
             )
         }
 
@@ -594,59 +494,7 @@ fun GeneralAccountScreen(
             }
         }
 
-        // Manual Sync Source Card
-        item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.CloudSync, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Sinkronisasi Manual dari Admin", style = MaterialTheme.typography.titleMedium)
-                    }
-                    OutlinedTextField(
-                        value = sheetUrl,
-                        onValueChange = { sheetUrl = it },
-                        label = { Text("URL Google Sheets CSV dari Admin (Opsional)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
-                            onClick = { onSaveSpreadsheetUrl(sheetUrl) },
-                            enabled = !isSyncing && !isBusy,
-                            modifier = Modifier.weight(0.42f)
-                        ) {
-                            Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Simpan")
-                        }
-                        Button(
-                            onClick = onUpdateDataClick,
-                            enabled = !isSyncing && !isBusy,
-                            modifier = Modifier.weight(0.58f)
-                        ) {
-                            Text(if (isSyncing) "Memperbarui..." else "Update Data")
-                        }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = onImportJsonClick, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Impor .json")
-                        }
-                        OutlinedButton(onClick = onImportCsvClick, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Filled.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Impor .csv")
-                        }
-                    }
-                }
-            }
-        }
+
 
         // Switch Account Button
         item {

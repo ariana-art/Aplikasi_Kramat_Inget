@@ -85,11 +85,14 @@ fun RembugScreen(
     onToggleReminder: (Rembug, Boolean) -> Unit,
     onDialMember: (String) -> Unit,
     onAddMemberToRembug: (Rembug) -> Unit = {},
+    onEditMember: (Member) -> Unit = {},
+    onDeleteMember: (Member) -> Unit = {},
     onCreateReminderForMember: (Member) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var detailRembug by remember { mutableStateOf<Rembug?>(null) }
     var deleteTarget by remember { mutableStateOf<Rembug?>(null) }
+    var deleteMemberTarget by remember { mutableStateOf<Member?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedVillage by remember { mutableStateOf<String?>(null) }
 
@@ -126,7 +129,7 @@ fun RembugScreen(
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            text = "${villages.size} desa • ${rembugList.size} rembug • ${members.size} anggota offline",
+            text = "${villages.size} desa • ${rembugList.size} rembug • ${members.size} anggota",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -220,6 +223,13 @@ fun RembugScreen(
                 detailRembug = null
                 onAddMemberToRembug(r)
             },
+            onEditMember = { mbr ->
+                detailRembug = null
+                onEditMember(mbr)
+            },
+            onDeleteMember = { mbr ->
+                deleteMemberTarget = mbr
+            },
             onCreateReminder = { mbr ->
                 detailRembug = null
                 onCreateReminderForMember(mbr)
@@ -231,7 +241,7 @@ fun RembugScreen(
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("Hapus Rembug?") },
-            text = { Text("Data rembug \"${r.name}\" akan dihapus dari database HP ini.") },
+            text = { Text("Data rembug \"${r.name}\" akan dihapus.") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -243,6 +253,26 @@ fun RembugScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deleteTarget = null }) { Text("Batal") }
+            }
+        )
+    }
+
+    deleteMemberTarget?.let { mbr ->
+        AlertDialog(
+            onDismissRequest = { deleteMemberTarget = null },
+            title = { Text("Hapus Anggota?") },
+            text = { Text("Anggota \"${mbr.fullName}\" akan dihapus dari rembug \"${mbr.rembugName}\".") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteMember(mbr)
+                        deleteMemberTarget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Hapus") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteMemberTarget = null }) { Text("Batal") }
             }
         )
     }
@@ -312,42 +342,18 @@ private fun RembugCard(
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.primary
                             )
-                        } else {
-                            Text(
-                                text = "${rembug.meetingDay}, ${rembug.meetingTime}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
                         }
                     }
-                }
-                IconButton(onClick = { onToggleReminder(!rembug.reminderEnabled) }) {
-                    Icon(
-                        imageVector = if (rembug.reminderEnabled) Icons.Filled.NotificationsActive
-                        else Icons.Filled.NotificationsOff,
-                        contentDescription = if (rembug.reminderEnabled) "Matikan alarm rembug"
-                        else "Aktifkan alarm rembug",
-                        tint = if (rembug.reminderEnabled) MaterialTheme.colorScheme.secondary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 
-            if (rembug.location.isNotBlank() || rembug.leaderName.isNotBlank()) {
+            if (rembug.leaderName.isNotBlank()) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (rembug.leaderName.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("PJ: ${rembug.leaderName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${rembug.meetingDay}, ${rembug.meetingTime}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    }
+                    Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("PJ: ${rembug.leaderName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }
 
@@ -356,34 +362,17 @@ private fun RembugCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(8.dp)
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Filled.Group, contentDescription = null, modifier = Modifier.size(13.dp))
-                            Text("$memberCount anggota", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                    if (activeBillCount > 0) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            val label = if (activeTotalAmount > 0L) "$activeBillCount aktif • ${formatRupiah(activeTotalAmount)}"
-                            else "$activeBillCount pengingat"
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
+                        Icon(Icons.Filled.Group, contentDescription = null, modifier = Modifier.size(13.dp))
+                        Text("$memberCount anggota", style = MaterialTheme.typography.labelSmall)
                     }
                 }
 
@@ -411,6 +400,8 @@ private fun RembugDetailSheet(
     onDismiss: () -> Unit,
     onDialMember: (String) -> Unit,
     onAddMember: () -> Unit,
+    onEditMember: (Member) -> Unit,
+    onDeleteMember: (Member) -> Unit,
     onCreateReminder: (Member) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -440,11 +431,9 @@ private fun RembugDetailSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(rembug.name, style = MaterialTheme.typography.headlineSmall)
-                    val desaAndSchedule = listOfNotNull(
-                        rembug.village.takeIf { it.isNotBlank() }?.let { "Desa $it" },
-                        "${rembug.meetingDay}, ${rembug.meetingTime}"
-                    ).joinToString(" • ")
-                    Text(desaAndSchedule, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    if (rembug.village.isNotBlank()) {
+                        Text("Desa ${rembug.village}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
                 if (isAdmin) {
                     TextButton(onClick = onAddMember) {
@@ -483,25 +472,50 @@ private fun RembugDetailSheet(
                                 .fillMaxWidth()
                                 .clickable { onCreateReminder(m) }
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(m.fullName, style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        listOf(m.village, m.phone).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "Ketuk untuk buat pengingat" },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                if (m.phone.isNotBlank()) {
-                                    IconButton(onClick = { onDialMember(m.phone) }) {
-                                        Icon(Icons.Filled.Call, contentDescription = "Telepon ${m.fullName}", tint = MaterialTheme.colorScheme.primary)
+                            Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            m.fullName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            listOf(m.village, m.phone).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "Ketuk untuk buat pengingat" },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    IconButton(onClick = { onCreateReminder(m) }) {
+                                        Icon(Icons.Filled.Add, contentDescription = "Buat pengingat untuk ${m.fullName}", tint = MaterialTheme.colorScheme.secondary)
                                     }
                                 }
-                                IconButton(onClick = { onCreateReminder(m) }) {
-                                    Icon(Icons.Filled.Add, contentDescription = "Buat pengingat untuk ${m.fullName}", tint = MaterialTheme.colorScheme.secondary)
+                                if (m.phone.isNotBlank() || isAdmin) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (m.phone.isNotBlank()) {
+                                            IconButton(onClick = { onDialMember(m.phone) }) {
+                                                Icon(Icons.Filled.Call, contentDescription = "Telepon ${m.fullName}", tint = MaterialTheme.colorScheme.primary)
+                                            }
+                                        }
+                                        if (isAdmin) {
+                                            IconButton(onClick = { onEditMember(m) }) {
+                                                Icon(Icons.Filled.Edit, contentDescription = "Edit anggota ${m.fullName}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            IconButton(onClick = { onDeleteMember(m) }) {
+                                                Icon(Icons.Filled.Delete, contentDescription = "Hapus anggota ${m.fullName}", tint = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -625,14 +639,6 @@ fun RembugFormBottomSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Alarm Pengingat 1 Jam Sebelum Rembug", style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = reminderEnabled, onCheckedChange = { reminderEnabled = it })
-            }
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
@@ -646,7 +652,7 @@ fun RembugFormBottomSheet(
             Button(
                 onClick = {
                     if (name.isBlank()) error = "Nama rembug wajib diisi."
-                    else onSave(editingRembug?.id, code, name, village, meetingDay, meetingTime, location, leaderName, notes, reminderEnabled)
+                    else onSave(editingRembug?.id, code, name, village, meetingDay, meetingTime, location, leaderName, notes, false)
                 },
                 enabled = !isBusy,
                 contentPadding = PaddingValues(vertical = 14.dp),

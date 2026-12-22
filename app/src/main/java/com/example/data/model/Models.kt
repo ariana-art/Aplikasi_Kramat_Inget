@@ -179,12 +179,21 @@ data class SyncLog(
 
 data class SyncConfig(
     val spreadsheetId: String = "149QCvkQRquGtCKLQwqu-OvNrlY7uWXDavrMq_VY9r1U",
-    val appsScriptUrl: String = "https://script.google.com/macros/s/AKfycbzHeQ3Scix2FPxir0e5Lo15dJaIY7hpLE-Uq4YCllxmG8FXG5MK_Psc1sqaEN5poLtY/exec",
+    val appsScriptUrl: String = "https://script.google.com/macros/s/AKfycbxNUcZXC79kfvXK8p0rA6w3arb9ZeqatoOb9-kgRxJ3KJbiXR_R3c94la58f1C6LbFX/exec",
     val autoSyncEnabled: Boolean = true,
     val spreadsheetUrl: String = "",
     val lastSyncAtMillis: Long = 0L,
     val lastSyncSummary: String = "",
     val activeAccountId: String? = null
+)
+
+data class TeamChatMessage(
+    val id: String,
+    val senderName: String,
+    val senderRole: AccountRole,
+    val message: String,
+    val createdAtMillis: Long,
+    val syncPending: Boolean = false
 )
 
 data class SpreadsheetRowInput(

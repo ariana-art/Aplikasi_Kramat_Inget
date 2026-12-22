@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Groups
@@ -25,12 +27,14 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +58,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.AccountRole
@@ -109,6 +115,11 @@ fun MainAppScaffold(
     val billSearch by viewModel.billSearchQuery.collectAsStateWithLifecycle()
     val historyFilter by viewModel.historyFilter.collectAsStateWithLifecycle()
     val historySearch by viewModel.historySearchQuery.collectAsStateWithLifecycle()
+    val memberSearch by viewModel.memberSearchQuery.collectAsStateWithLifecycle()
+    val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
+    val isChatSyncing by viewModel.isChatSyncing.collectAsStateWithLifecycle()
+    val isSendingChat by viewModel.isSendingChat.collectAsStateWithLifecycle()
+    val chatError by viewModel.chatError.collectAsStateWithLifecycle()
     val importPreview by viewModel.importPreview.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
@@ -153,6 +164,7 @@ fun MainAppScaffold(
     var showRembugForm by remember { mutableStateOf(false) }
     var editingRembug by remember { mutableStateOf<Rembug?>(null) }
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showAdminChat by remember { mutableStateOf(false) }
     val pendingSyncCount = remember(allBills) { allBills.count { it.syncPending } }
 
     val detailBill = remember(allBills, detailBillId) {
@@ -283,7 +295,7 @@ fun MainAppScaffold(
     // Keep local alarms in sync with Room data & active account preferences
     LaunchedEffect(scopedBills, scopedRembug, activeAccount) {
         ReminderScheduler.syncUpcomingBillAlarms(context, scopedBills)
-        ReminderScheduler.syncRembugAlarms(context, scopedRembug)
+        ReminderScheduler.clearAllRembugAlarms(context, scopedRembug)
         val pendingCount = scopedBills.count { it.effectiveStatus() != BillStatus.PAID }
         val overdueCount = scopedBills.count { it.effectiveStatus() == BillStatus.OVERDUE }
         ReminderScheduler.scheduleDailySummary(
@@ -297,7 +309,9 @@ fun MainAppScaffold(
     }
 
     // Back handler returns to root tab first
-    if (isAdmin && adminTab != AdminTab.HOME) {
+    if (isAdmin && showAdminChat) {
+        BackHandler { showAdminChat = false }
+    } else if (isAdmin && adminTab != AdminTab.HOME) {
         BackHandler { viewModel.selectAdminTab(AdminTab.HOME) }
     } else if (!isAdmin && generalTab != GeneralTab.REMINDER) {
         BackHandler { viewModel.selectGeneralTab(GeneralTab.REMINDER) }
@@ -342,8 +356,9 @@ fun MainAppScaffold(
             listOf(
                 NavItem(AdminTab.HOME.name, R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
                 NavItem(AdminTab.BILLS.name, R.string.nav_bills, Icons.Filled.NotificationsActive, Icons.Outlined.NotificationsActive, "nav_bills"),
-                NavItem(AdminTab.HISTORY.name, R.string.nav_history, Icons.Filled.History, Icons.Outlined.History, "nav_history"),
+                NavItem(AdminTab.MEMBERS.name, R.string.nav_members, Icons.Filled.PersonAdd, Icons.Outlined.PersonAdd, "nav_members"),
                 NavItem(AdminTab.REMBUG.name, R.string.nav_rembug, Icons.Filled.Groups, Icons.Outlined.Groups, "nav_rembug"),
+                NavItem(AdminTab.HISTORY.name, R.string.nav_history, Icons.Filled.History, Icons.Outlined.History, "nav_history"),
                 NavItem(AdminTab.DATABASE.name, R.string.nav_database, Icons.Filled.CloudSync, Icons.Outlined.CloudSync, "nav_database")
             )
         } else {
@@ -351,6 +366,7 @@ fun MainAppScaffold(
                 NavItem(GeneralTab.REMINDER.name, R.string.nav_reminder, Icons.Filled.NotificationsActive, Icons.Outlined.NotificationsActive, "nav_reminder"),
                 NavItem(GeneralTab.HISTORY.name, R.string.nav_history, Icons.Filled.History, Icons.Outlined.History, "nav_history"),
                 NavItem(GeneralTab.REMBUG.name, R.string.nav_rembug, Icons.Filled.Groups, Icons.Outlined.Groups, "nav_rembug"),
+                NavItem(GeneralTab.CHAT.name, R.string.nav_chat, Icons.AutoMirrored.Filled.Chat, Icons.AutoMirrored.Outlined.Chat, "nav_chat"),
                 NavItem(GeneralTab.ACCOUNT.name, R.string.nav_account, Icons.Filled.Person, Icons.Outlined.Person, "nav_account")
             )
         }
@@ -370,7 +386,7 @@ fun MainAppScaffold(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
-                if (!useRail) {
+                if (!useRail && !(isAdmin && showAdminChat)) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
                         navItems.forEach { item ->
                             val selected = currentNavKey == item.key
@@ -383,7 +399,19 @@ fun MainAppScaffold(
                                         contentDescription = stringResource(item.labelRes)
                                     )
                                 },
-                                label = { Text(stringResource(item.labelRes), maxLines = 1) },
+                                label = {
+                                    Text(
+                                        text = stringResource(item.labelRes),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = if (navItems.size >= 6) {
+                                            MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
+                                        } else {
+                                            MaterialTheme.typography.labelMedium
+                                        }
+                                    )
+                                },
                                 modifier = Modifier.testTag(item.testTag)
                             )
                         }
@@ -391,7 +419,7 @@ fun MainAppScaffold(
                 }
             },
             floatingActionButton = {
-                if (isAdmin) {
+                if (isAdmin && !showAdminChat) {
                     when (adminTab) {
                         AdminTab.HOME, AdminTab.BILLS -> ExtendedFloatingActionButton(
                             onClick = { editingBill = null; preselectedMember = null; showBillForm = true },
@@ -411,7 +439,7 @@ fun MainAppScaffold(
                         )
                         else -> Unit
                     }
-                } else if (generalTab == GeneralTab.REMINDER) {
+                } else if (!isAdmin && generalTab == GeneralTab.REMINDER) {
                     ExtendedFloatingActionButton(
                         onClick = { editingBill = null; preselectedMember = null; showBillForm = true },
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -452,7 +480,21 @@ fun MainAppScaffold(
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    if (isAdmin) {
+                    if (isAdmin && showAdminChat) {
+                        TeamChatScreen(
+                            account = activeAccount,
+                            messages = chatMessages,
+                            isSyncing = isChatSyncing,
+                            isSending = isSendingChat,
+                            errorMessage = chatError,
+                            showBackButton = true,
+                            onBackClick = { showAdminChat = false },
+                            onRefreshClick = { viewModel.refreshChat(silentIfFail = false) },
+                            onSilentPoll = { viewModel.refreshChat(silentIfFail = true) },
+                            onSendMessage = { text, onSent -> viewModel.sendChatMessage(text, onSent) },
+                            onDeleteMessage = { msg -> viewModel.deleteChatMessage(msg) }
+                        )
+                    } else if (isAdmin) {
                         when (adminTab) {
                             AdminTab.HOME -> AdminDashboardScreen(
                                 displayName = activeAccount.displayName,
@@ -479,7 +521,9 @@ fun MainAppScaffold(
                                 onWhatsAppClick = { bill ->
                                     val ok = ReminderScheduler.openWhatsAppReminder(context, bill, activeAccount.displayName)
                                     if (!ok) viewModel.emitMessage("Pastikan WhatsApp terpasang atau atur nomor HP anggota.")
-                                }
+                                },
+                                latestChatMessage = chatMessages.lastOrNull(),
+                                onOpenChatClick = { showAdminChat = true }
                             )
                             AdminTab.BILLS -> BillsScreen(
                                 bills = allBills,
@@ -521,19 +565,61 @@ fun MainAppScaffold(
                                         ReminderScheduler.cancelRembugReminder(context, r.id)
                                     }
                                 },
-                                onToggleReminder = { r, enabled ->
-                                    viewModel.toggleRembugReminder(r, enabled) {
-                                        if (enabled) ReminderScheduler.scheduleRembugReminder(context, r.copy(reminderEnabled = true))
-                                        else ReminderScheduler.cancelRembugReminder(context, r.id)
-                                    }
-                                },
+                                onToggleReminder = { _, _ -> },
                                 onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
                                 onAddMemberToRembug = { r ->
                                     editingMember = null
                                     preselectedMemberRembug = r
                                     showMemberForm = true
                                 },
+                                onEditMember = { mbr ->
+                                    editingMember = mbr
+                                    preselectedMemberRembug = null
+                                    showMemberForm = true
+                                },
+                                onDeleteMember = { mbr ->
+                                    viewModel.deleteMember(mbr)
+                                },
                                 onCreateReminderForMember = { mbr ->
+                                    editingBill = null
+                                    preselectedMember = mbr
+                                    showBillForm = true
+                                }
+                            )
+                            AdminTab.MEMBERS -> MembersScreen(
+                                rembugList = allRembug,
+                                members = allMembers,
+                                bills = allBills,
+                                searchQuery = memberSearch,
+                                isBusy = isBusy,
+                                onSearchQueryChange = viewModel::setMemberSearchQuery,
+                                onQuickAddMember = { fullName, village, rembug, onSaved ->
+                                    viewModel.saveMember(
+                                        memberCode = "",
+                                        fullName = fullName,
+                                        phone = "",
+                                        village = village,
+                                        rembugId = rembug.id,
+                                        rembugName = rembug.name,
+                                        address = "",
+                                        notes = "",
+                                        onSaved = onSaved
+                                    )
+                                },
+                                onAddMemberClick = {
+                                    editingMember = null
+                                    preselectedMemberRembug = null
+                                    showMemberForm = true
+                                },
+                                onEditMemberClick = { mbr ->
+                                    editingMember = mbr
+                                    preselectedMemberRembug = null
+                                    showMemberForm = true
+                                },
+                                onDeleteMember = { mbr ->
+                                    viewModel.deleteMember(mbr)
+                                },
+                                onCreateBillForMember = { mbr ->
                                     editingBill = null
                                     preselectedMember = mbr
                                     showBillForm = true
@@ -610,12 +696,7 @@ fun MainAppScaffold(
                                 onImportAdminFileClick = {
                                     openJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                                 },
-                                onToggleRembugReminder = { r, enabled ->
-                                    viewModel.toggleRembugReminder(r, enabled) {
-                                        if (enabled) ReminderScheduler.scheduleRembugReminder(context, r.copy(reminderEnabled = true))
-                                        else ReminderScheduler.cancelRembugReminder(context, r.id)
-                                    }
-                                },
+                                onToggleRembugReminder = { _, _ -> },
                                 onBillClick = { detailBillId = it.id },
                                 onMarkDoneClick = { bill ->
                                     viewModel.markBillPaid(bill) {
@@ -646,18 +727,25 @@ fun MainAppScaffold(
                                 onAddRembug = {},
                                 onEditRembug = {},
                                 onDeleteRembug = {},
-                                onToggleReminder = { r, enabled ->
-                                    viewModel.toggleRembugReminder(r, enabled) {
-                                        if (enabled) ReminderScheduler.scheduleRembugReminder(context, r.copy(reminderEnabled = true))
-                                        else ReminderScheduler.cancelRembugReminder(context, r.id)
-                                    }
-                                },
+                                onToggleReminder = { _, _ -> },
                                 onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
                                 onCreateReminderForMember = { mbr ->
                                     editingBill = null
                                     preselectedMember = mbr
                                     showBillForm = true
                                 }
+                            )
+                            GeneralTab.CHAT -> TeamChatScreen(
+                                account = activeAccount,
+                                messages = chatMessages,
+                                isSyncing = isChatSyncing,
+                                isSending = isSendingChat,
+                                errorMessage = chatError,
+                                showBackButton = false,
+                                onRefreshClick = { viewModel.refreshChat(silentIfFail = false) },
+                                onSilentPoll = { viewModel.refreshChat(silentIfFail = true) },
+                                onSendMessage = { text, onSent -> viewModel.sendChatMessage(text, onSent) },
+                                onDeleteMessage = { msg -> viewModel.deleteChatMessage(msg) }
                             )
                             GeneralTab.ACCOUNT -> GeneralAccountScreen(
                                 account = activeAccount,
@@ -839,10 +927,9 @@ fun MainAppScaffold(
                     location = location,
                     leaderName = leaderName,
                     notes = notes,
-                    reminderEnabled = reminderEnabled
+                    reminderEnabled = false
                 ) { saved ->
-                    if (saved.reminderEnabled) ReminderScheduler.scheduleRembugReminder(context, saved)
-                    else ReminderScheduler.cancelRembugReminder(context, saved.id)
+                    ReminderScheduler.cancelRembugReminder(context, saved.id)
                     showRembugForm = false
                     editingRembug = null
                 }

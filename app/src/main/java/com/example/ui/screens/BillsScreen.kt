@@ -130,6 +130,11 @@ fun BillsScreen(
             val now = System.currentTimeMillis()
             val q = searchQuery.trim().lowercase()
             bills.filter { bill ->
+                val isPlaceholderWaiting = bill.parsedSource == BillSource.SPREADSHEET &&
+                    bill.id.startsWith("gs_") &&
+                    bill.createdBy.isBlank() &&
+                    bill.amount <= 0L
+                if (isPlaceholderWaiting) return@filter false
                 val effective = bill.effectiveStatus(now)
                 val matchStatus = when (selectedFilter) {
                     BillFilter.ALL -> effective != BillStatus.PAID

@@ -160,17 +160,17 @@ object SpreadsheetParser {
             }
 
             val name = col("nama", "nama_anggota", "anggota", "name", "full_name")
-            if (name.isBlank()) {
+            val village = col("desa", "kelurahan", "village", "dusun")
+            val rembugName = col("rembug", "rembug_pusat", "kelompok", "unit", "rt", "rw", "wilayah", "group", "grup")
+            if (name.isBlank() && rembugName.isBlank()) {
                 skipped++
-                errors.add("Baris $rowNumber: nama anggota kosong.")
+                errors.add("Baris $rowNumber: nama anggota dan rembug kosong.")
                 continue
             }
 
-            val code = col("kode_anggota", "kode", "id_anggota", "code", "nik", "no_anggota")
+            val code = if (name.isBlank()) "" else col("kode_anggota", "kode", "id_anggota", "code", "nik", "no_anggota")
                 .ifBlank { "AGT-${rowNumber.toString().padStart(4, '0')}" }
             val phone = col("telepon", "hp", "no_hp", "wa", "whatsapp", "phone")
-            val village = col("desa", "kelurahan", "village", "dusun")
-            val rembugName = col("rembug", "rembug_pusat", "kelompok", "unit", "rt", "rw", "wilayah", "group", "grup")
             val rembugDay = col("hari_rembug", "hari", "jadwal_hari")
             val rembugTime = col("jam_rembug", "jam", "waktu_rembug")
             val rembugLocation = col("lokasi_rembug", "lokasi", "tempat")

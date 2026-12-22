@@ -31,6 +31,9 @@ interface TagihKuDao {
     @Query("SELECT * FROM rembug")
     suspend fun getAllRembugOnce(): List<RembugEntity>
 
+    @Query("SELECT * FROM rembug WHERE id = :id LIMIT 1")
+    suspend fun getRembugById(id: String): RembugEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRembug(rembug: RembugEntity)
 
@@ -43,12 +46,18 @@ interface TagihKuDao {
     @Query("DELETE FROM rembug WHERE id = :id")
     suspend fun deleteRembugById(id: String)
 
+    @Query("DELETE FROM rembug WHERE id IN (:ids)")
+    suspend fun deleteRembugByIds(ids: List<String>)
+
     // --- Members ---
     @Query("SELECT * FROM members ORDER BY fullName ASC")
     fun observeMembers(): Flow<List<MemberEntity>>
 
     @Query("SELECT * FROM members")
     suspend fun getAllMembersOnce(): List<MemberEntity>
+
+    @Query("SELECT * FROM members WHERE id = :id LIMIT 1")
+    suspend fun getMemberById(id: String): MemberEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMember(member: MemberEntity)
@@ -58,6 +67,9 @@ interface TagihKuDao {
 
     @Query("DELETE FROM members WHERE id = :id")
     suspend fun deleteMemberById(id: String)
+
+    @Query("DELETE FROM members WHERE id IN (:ids)")
+    suspend fun deleteMembersByIds(ids: List<String>)
 
     // --- Bills ---
     @Query("SELECT * FROM bills ORDER BY CASE WHEN status = 'PAID' THEN 1 ELSE 0 END, dueDateMillis ASC")
@@ -90,6 +102,9 @@ interface TagihKuDao {
     @Query("DELETE FROM bills WHERE id = :id")
     suspend fun deleteBillById(id: String)
 
+    @Query("DELETE FROM bills WHERE id IN (:ids)")
+    suspend fun deleteBillsByIds(ids: List<String>)
+
     // --- Sync Logs ---
     @Query("SELECT * FROM sync_logs ORDER BY createdAtMillis DESC LIMIT 50")
     fun observeSyncLogs(): Flow<List<SyncLogEntity>>
@@ -106,4 +121,26 @@ interface TagihKuDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSyncConfig(config: SyncConfigEntity)
+
+    // --- Team Chat ---
+    @Query("SELECT * FROM chat_messages ORDER BY createdAtMillis ASC")
+    fun observeChatMessages(): Flow<List<ChatMessageEntity>>
+
+    @Query("SELECT * FROM chat_messages ORDER BY createdAtMillis ASC")
+    suspend fun getAllChatMessagesOnce(): List<ChatMessageEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertChatMessage(message: ChatMessageEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertChatMessages(messages: List<ChatMessageEntity>)
+
+    @Query("UPDATE chat_messages SET syncPending = :pending WHERE id = :id")
+    suspend fun updateChatSyncPending(id: String, pending: Boolean)
+
+    @Query("DELETE FROM chat_messages WHERE id = :id")
+    suspend fun deleteChatMessageById(id: String)
+
+    @Query("DELETE FROM chat_messages WHERE id IN (:ids)")
+    suspend fun deleteChatMessagesByIds(ids: List<String>)
 }

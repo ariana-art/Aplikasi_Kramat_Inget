@@ -52,6 +52,70 @@ object ReminderScheduler {
 
     private const val DAILY_SUMMARY_REQUEST_CODE = 900_001
     private const val TAG = "ReminderScheduler"
+    private const val ALARM_PREFS_NAME = "kramat_inget_alarm_registry"
+    private const val KEY_BILL_CODES = "bill_request_codes"
+    private const val KEY_REMBUG_CODES = "rembug_request_codes"
+    private const val KEY_ORPHAN_CLEANUP_DONE_V1 = "orphan_alarm_cleanup_v1"
+
+    private const val MAX_BILL_ALARMS = 60
+    private const val MAX_REMBUG_ALARMS = 30
+
+    private val scheduledBillSignatures = mutableMapOf<Int, String>()
+    private val scheduledRembugSignatures = mutableMapOf<Int, String>()
+    private val alarmLock = Any()
+
+    private fun alarmPrefs(context: Context) =
+        context.applicationContext.getSharedPreferences(ALARM_PREFS_NAME, Context.MODE_PRIVATE)
+
+    private fun readCodeSet(context: Context, key: String): MutableSet<Int> {
+        val raw = alarmPrefs(context).getStringSet(key, emptySet()).orEmpty()
+        return raw.mapNotNull { it.toIntOrNull() }.toMutableSet()
+    }
+
+    private fun writeCodeSet(context: Context, key: String, codes: Set<Int>) {
+        alarmPrefs(context).edit()
+            .putStringSet(key, codes.map { it.toString() }.toSet())
+            .apply()
+    }
+
+    private fun resetOrphanedAlarmsOnceIfNeeded(context: Context, alarmManager: AlarmManager) {
+        val prefs = alarmPrefs(context)
+        if (prefs.getBoolean(KEY_ORPHAN_CLEANUP_DONE_V1, false)) return
+        synchronized(alarmLock) {
+            if (prefs.getBoolean(KEY_ORPHAN_CLEANUP_DONE_V1, false)) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                runCatching { alarmManager.cancelAll() }
+                    .onFailure { Log.w(TAG, "Failed one-time cancelAll cleanup", it) }
+            }
+            scheduledBillSignatures.clear()
+            scheduledRembugSignatures.clear()
+            prefs.edit()
+                .putBoolean(KEY_ORPHAN_CLEANUP_DONE_V1, true)
+                .remove(KEY_BILL_CODES)
+                .remove(KEY_REMBUG_CODES)
+                .apply()
+        }
+    }
+
+    private fun cancelByRequestCode(
+        context: Context,
+        alarmManager: AlarmManager,
+        requestCode: Int
+    ) {
+        val intent = Intent(context, BillReminderReceiver::class.java)
+        val existing = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (existing != null) {
+            runCatching {
+                alarmManager.cancel(existing)
+                existing.cancel()
+            }
+        }
+    }
 
     fun resolveDynamicChannelId(baseChannelId: String, prefs: NotificationPrefs): String {
         if (baseChannelId == CHANNEL_SUMMARY_ID) return CHANNEL_SUMMARY_ID
@@ -158,8 +222,8 @@ object ReminderScheduler {
         }
     }
 
-    fun scheduleBillReminder(context: Context, bill: Bill) {
-        ensureNotificationChannels(context)
+    fun scheduleBillReminder(context: Context, bill: Bill, ensureChannels: Boolean = true) {
+        if (ensureChannels) ensureNotificationChannels(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val requestCode = bill.id.hashCode() and 0x7FFFFFFF
 
@@ -169,20 +233,22 @@ object ReminderScheduler {
         }
 
         val now = System.currentTimeMillis()
-        if (bill.reminderTimeMillis <= now) return
+        if (bill.reminderTimeMillis <= now) {
+            cancelBillReminder(context, bill.id)
+            return
+        }
 
         val purposeLabel = bill.parsedPurpose.label
         val amountPart = if (bill.amount > 0L) " • ${formatRupiah(bill.amount)}" else ""
         val villagePart = if (bill.village.isNotBlank()) " (${bill.village})" else ""
+        val title = "Pengingat $purposeLabel: ${bill.memberName}"
+        val message = "${bill.groupName}$villagePart$amountPart • Jadwal ${formatShortDate(bill.dueDateMillis)}"
         val intent = Intent(context, BillReminderReceiver::class.java).apply {
             putExtra(EXTRA_TYPE, TYPE_BILL)
             putExtra(EXTRA_BILL_ID, bill.id)
             putExtra(EXTRA_PHONE, bill.memberPhone)
-            putExtra(EXTRA_TITLE, "Pengingat $purposeLabel: ${bill.memberName}")
-            putExtra(
-                EXTRA_MESSAGE,
-                "${bill.groupName}$villagePart$amountPart • Jadwal ${formatShortDate(bill.dueDateMillis)}"
-            )
+            putExtra(EXTRA_TITLE, title)
+            putExtra(EXTRA_MESSAGE, message)
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
@@ -190,7 +256,13 @@ object ReminderScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        scheduleCompat(alarmManager, bill.reminderTimeMillis, pendingIntent)
+        if (scheduleCompat(alarmManager, bill.reminderTimeMillis, pendingIntent)) {
+            synchronized(alarmLock) {
+                scheduledBillSignatures[requestCode] = "${bill.reminderTimeMillis}|${title.hashCode()}|${message.hashCode()}"
+                val tracked = readCodeSet(context, KEY_BILL_CODES)
+                if (tracked.add(requestCode)) writeCodeSet(context, KEY_BILL_CODES, tracked)
+            }
+        }
     }
 
     fun scheduleSnoozeReminder(
@@ -224,29 +296,80 @@ object ReminderScheduler {
     fun cancelBillReminder(context: Context, billId: String) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val requestCode = billId.hashCode() and 0x7FFFFFFF
-        val intent = Intent(context, BillReminderReceiver::class.java)
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        alarmManager.cancel(pendingIntent)
-    }
-
-    fun syncUpcomingBillAlarms(context: Context, bills: List<Bill>) {
-        val now = System.currentTimeMillis()
-        bills.take(80).forEach { bill ->
-            if (bill.reminderEnabled && bill.parsedStatus != BillStatus.PAID && bill.reminderTimeMillis > now) {
-                scheduleBillReminder(context, bill)
-            } else {
-                cancelBillReminder(context, bill.id)
-            }
+        cancelByRequestCode(context, alarmManager, requestCode)
+        synchronized(alarmLock) {
+            scheduledBillSignatures.remove(requestCode)
+            val tracked = readCodeSet(context, KEY_BILL_CODES)
+            if (tracked.remove(requestCode)) writeCodeSet(context, KEY_BILL_CODES, tracked)
         }
     }
 
-    fun scheduleRembugReminder(context: Context, rembug: Rembug) {
+    fun syncUpcomingBillAlarms(context: Context, bills: List<Bill>) {
         ensureNotificationChannels(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        resetOrphanedAlarmsOnceIfNeeded(context, alarmManager)
+
+        val now = System.currentTimeMillis()
+        val desiredBills = bills
+            .filter { it.reminderEnabled && it.parsedStatus != BillStatus.PAID && it.reminderTimeMillis > now }
+            .sortedBy { it.reminderTimeMillis }
+            .take(MAX_BILL_ALARMS)
+        val desiredCodes = desiredBills.map { it.id.hashCode() and 0x7FFFFFFF }.toSet()
+
+        val previousTracked = readCodeSet(context, KEY_BILL_CODES)
+        val staleCodes = previousTracked - desiredCodes
+        staleCodes.forEach { code ->
+            cancelByRequestCode(context, alarmManager, code)
+            synchronized(alarmLock) { scheduledBillSignatures.remove(code) }
+        }
+        bills.forEach { bill ->
+            val code = bill.id.hashCode() and 0x7FFFFFFF
+            if (code !in desiredCodes && code !in staleCodes) {
+                cancelByRequestCode(context, alarmManager, code)
+                synchronized(alarmLock) { scheduledBillSignatures.remove(code) }
+            }
+        }
+
+        val activeCodes = mutableSetOf<Int>()
+        for (bill in desiredBills) {
+            val code = bill.id.hashCode() and 0x7FFFFFFF
+            val purposeLabel = bill.parsedPurpose.label
+            val amountPart = if (bill.amount > 0L) " • ${formatRupiah(bill.amount)}" else ""
+            val villagePart = if (bill.village.isNotBlank()) " (${bill.village})" else ""
+            val title = "Pengingat $purposeLabel: ${bill.memberName}"
+            val message = "${bill.groupName}$villagePart$amountPart • Jadwal ${formatShortDate(bill.dueDateMillis)}"
+            val sig = "${bill.reminderTimeMillis}|${title.hashCode()}|${message.hashCode()}"
+            val unchanged = synchronized(alarmLock) { scheduledBillSignatures[code] == sig }
+            if (unchanged) {
+                activeCodes.add(code)
+                continue
+            }
+            val intent = Intent(context, BillReminderReceiver::class.java).apply {
+                putExtra(EXTRA_TYPE, TYPE_BILL)
+                putExtra(EXTRA_BILL_ID, bill.id)
+                putExtra(EXTRA_PHONE, bill.memberPhone)
+                putExtra(EXTRA_TITLE, title)
+                putExtra(EXTRA_MESSAGE, message)
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                code,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (scheduleCompat(alarmManager, bill.reminderTimeMillis, pendingIntent)) {
+                activeCodes.add(code)
+                synchronized(alarmLock) { scheduledBillSignatures[code] = sig }
+            } else {
+                // Stop trying further alarms if OS alarm limit is already saturated
+                break
+            }
+        }
+        writeCodeSet(context, KEY_BILL_CODES, activeCodes)
+    }
+
+    fun scheduleRembugReminder(context: Context, rembug: Rembug, ensureChannels: Boolean = true) {
+        if (ensureChannels) ensureNotificationChannels(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val requestCode = ("rmb_${rembug.id}").hashCode() and 0x7FFFFFFF
         if (!rembug.reminderEnabled) {
@@ -258,13 +381,12 @@ object ReminderScheduler {
             if (it <= System.currentTimeMillis()) meetingMillis else it
         }
         val locationPart = if (rembug.location.isNotBlank()) " di ${rembug.location}" else ""
+        val title = "Jadwal Rembug: ${rembug.name}"
+        val message = "Hari ${rembug.meetingDay} pukul ${rembug.meetingTime}$locationPart. Pastikan tagihan anggota sudah siap."
         val intent = Intent(context, BillReminderReceiver::class.java).apply {
             putExtra(EXTRA_TYPE, TYPE_REMBUG)
-            putExtra(EXTRA_TITLE, "Jadwal Rembug: ${rembug.name}")
-            putExtra(
-                EXTRA_MESSAGE,
-                "Hari ${rembug.meetingDay} pukul ${rembug.meetingTime}$locationPart. Pastikan tagihan anggota sudah siap."
-            )
+            putExtra(EXTRA_TITLE, title)
+            putExtra(EXTRA_MESSAGE, message)
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
@@ -272,27 +394,104 @@ object ReminderScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        scheduleCompat(alarmManager, triggerMillis, pendingIntent)
+        if (scheduleCompat(alarmManager, triggerMillis, pendingIntent)) {
+            synchronized(alarmLock) {
+                scheduledRembugSignatures[requestCode] = "$triggerMillis|${title.hashCode()}|${message.hashCode()}"
+                val tracked = readCodeSet(context, KEY_REMBUG_CODES)
+                if (tracked.add(requestCode)) writeCodeSet(context, KEY_REMBUG_CODES, tracked)
+            }
+        }
     }
 
     fun cancelRembugReminder(context: Context, rembugId: String) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val requestCode = ("rmb_$rembugId").hashCode() and 0x7FFFFFFF
-        val intent = Intent(context, BillReminderReceiver::class.java)
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        alarmManager.cancel(pendingIntent)
+        cancelByRequestCode(context, alarmManager, requestCode)
+        synchronized(alarmLock) {
+            scheduledRembugSignatures.remove(requestCode)
+            val tracked = readCodeSet(context, KEY_REMBUG_CODES)
+            if (tracked.remove(requestCode)) writeCodeSet(context, KEY_REMBUG_CODES, tracked)
+        }
     }
 
     fun syncRembugAlarms(context: Context, rembugList: List<Rembug>) {
-        rembugList.take(40).forEach { rembug ->
-            if (rembug.reminderEnabled) scheduleRembugReminder(context, rembug)
-            else cancelRembugReminder(context, rembug.id)
+        ensureNotificationChannels(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        resetOrphanedAlarmsOnceIfNeeded(context, alarmManager)
+
+        val now = System.currentTimeMillis()
+        val desiredItems = rembugList
+            .filter { it.reminderEnabled }
+            .map { rembug ->
+                val meetingMillis = computeNextRembugMeetingMillis(rembug.meetingDay, rembug.meetingTime)
+                val triggerMillis = (meetingMillis - 3_600_000L).let {
+                    if (it <= now) meetingMillis else it
+                }
+                Triple(rembug, ("rmb_${rembug.id}").hashCode() and 0x7FFFFFFF, triggerMillis)
+            }
+            .sortedBy { it.third }
+            .take(MAX_REMBUG_ALARMS)
+        val desiredCodes = desiredItems.map { it.second }.toSet()
+
+        val previousTracked = readCodeSet(context, KEY_REMBUG_CODES)
+        val staleCodes = previousTracked - desiredCodes
+        staleCodes.forEach { code ->
+            cancelByRequestCode(context, alarmManager, code)
+            synchronized(alarmLock) { scheduledRembugSignatures.remove(code) }
         }
+        rembugList.forEach { rembug ->
+            val code = ("rmb_${rembug.id}").hashCode() and 0x7FFFFFFF
+            if (code !in desiredCodes && code !in staleCodes) {
+                cancelByRequestCode(context, alarmManager, code)
+                synchronized(alarmLock) { scheduledRembugSignatures.remove(code) }
+            }
+        }
+
+        val activeCodes = mutableSetOf<Int>()
+        for ((rembug, code, triggerMillis) in desiredItems) {
+            val locationPart = if (rembug.location.isNotBlank()) " di ${rembug.location}" else ""
+            val title = "Jadwal Rembug: ${rembug.name}"
+            val message = "Hari ${rembug.meetingDay} pukul ${rembug.meetingTime}$locationPart. Pastikan tagihan anggota sudah siap."
+            val sig = "$triggerMillis|${title.hashCode()}|${message.hashCode()}"
+            val unchanged = synchronized(alarmLock) { scheduledRembugSignatures[code] == sig }
+            if (unchanged) {
+                activeCodes.add(code)
+                continue
+            }
+            val intent = Intent(context, BillReminderReceiver::class.java).apply {
+                putExtra(EXTRA_TYPE, TYPE_REMBUG)
+                putExtra(EXTRA_TITLE, title)
+                putExtra(EXTRA_MESSAGE, message)
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                code,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (scheduleCompat(alarmManager, triggerMillis, pendingIntent)) {
+                activeCodes.add(code)
+                synchronized(alarmLock) { scheduledRembugSignatures[code] = sig }
+            } else {
+                // Stop trying further alarms if OS alarm limit is already saturated
+                break
+            }
+        }
+        writeCodeSet(context, KEY_REMBUG_CODES, activeCodes)
+    }
+
+    fun clearAllRembugAlarms(context: Context, rembugList: List<Rembug> = emptyList()) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val tracked = readCodeSet(context, KEY_REMBUG_CODES)
+        tracked.forEach { code -> cancelByRequestCode(context, alarmManager, code) }
+        rembugList.forEach { r ->
+            val code = ("rmb_${r.id}").hashCode() and 0x7FFFFFFF
+            cancelByRequestCode(context, alarmManager, code)
+        }
+        synchronized(alarmLock) {
+            scheduledRembugSignatures.clear()
+        }
+        writeCodeSet(context, KEY_REMBUG_CODES, emptySet())
     }
 
     fun scheduleDailySummary(
@@ -335,28 +534,42 @@ object ReminderScheduler {
             }
         }
 
-        alarmManager.setInexactRepeating(
-            AlarmManager.RTC_WAKEUP,
-            cal.timeInMillis,
-            AlarmManager.INTERVAL_DAY,
-            pendingIntent
-        )
+        runCatching {
+            alarmManager.setInexactRepeating(
+                AlarmManager.RTC_WAKEUP,
+                cal.timeInMillis,
+                AlarmManager.INTERVAL_DAY,
+                pendingIntent
+            )
+        }.onFailure { err ->
+            Log.w(TAG, "Failed to schedule daily summary alarm", err)
+        }
     }
 
     private fun scheduleCompat(
         alarmManager: AlarmManager,
         triggerAtMillis: Long,
         pendingIntent: PendingIntent
-    ) {
-        try {
+    ): Boolean {
+        return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarmManager.canScheduleExactAlarms()) {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
             } else {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
             }
+            true
         } catch (e: SecurityException) {
             Log.w(TAG, "Exact alarm denied, falling back to setAndAllowWhileIdle", e)
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+            try {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+                true
+            } catch (e2: IllegalStateException) {
+                Log.w(TAG, "Concurrent alarm limit reached during fallback", e2)
+                false
+            }
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Concurrent alarm limit reached", e)
+            false
         }
     }
 

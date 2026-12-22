@@ -16,6 +16,7 @@ import com.example.data.model.Rembug
 import com.example.data.model.SyncConfig
 import com.example.data.model.SyncLog
 import com.example.data.model.SyncSourceType
+import com.example.data.model.TeamChatMessage
 import com.example.data.spreadsheet.SpreadsheetParser
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,8 +29,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class AdminTab { HOME, BILLS, HISTORY, REMBUG, DATABASE }
-enum class GeneralTab { REMINDER, HISTORY, REMBUG, ACCOUNT }
+enum class AdminTab { HOME, BILLS, HISTORY, REMBUG, MEMBERS, DATABASE }
+enum class GeneralTab { REMINDER, HISTORY, REMBUG, CHAT, ACCOUNT }
 
 enum class BillFilter(val label: String) {
     ALL("Semua"),
@@ -67,6 +68,9 @@ class OfflineTagihKuViewModel(
     val syncConfig: StateFlow<SyncConfig> = repository.syncConfigFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), SyncConfig())
 
+    val chatMessages: StateFlow<List<TeamChatMessage>> = repository.chatMessagesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
     val activeAccount: StateFlow<LocalAccount?> = combine(accounts, syncConfig) { list, cfg ->
         cfg.activeAccountId?.let { id -> list.firstOrNull { it.id == id } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
@@ -103,6 +107,15 @@ class OfflineTagihKuViewModel(
 
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
+
+    private val _isChatSyncing = MutableStateFlow(false)
+    val isChatSyncing: StateFlow<Boolean> = _isChatSyncing.asStateFlow()
+
+    private val _isSendingChat = MutableStateFlow(false)
+    val isSendingChat: StateFlow<Boolean> = _isSendingChat.asStateFlow()
+
+    private val _chatError = MutableStateFlow<String?>(null)
+    val chatError: StateFlow<String?> = _chatError.asStateFlow()
 
     private val _isSeeding = MutableStateFlow(false)
     val isSeeding: StateFlow<Boolean> = _isSeeding.asStateFlow()
@@ -273,6 +286,7 @@ class OfflineTagihKuViewModel(
     ) {
         viewModelScope.launch {
             _isBusy.value = true
+            val oldRembug = existingId?.let { repository.getRembugDomainById(it) }
             val result = repository.saveRembug(
                 existingId = existingId,
                 code = code,
@@ -290,7 +304,15 @@ class OfflineTagihKuViewModel(
                 _events.tryEmit("Data rembug \"${rembug.name}\" tersimpan.")
                 onSaved(rembug)
                 launch {
-                    repository.tryPushRembugOnline(rembug)
+                    val pushRes = repository.tryPushRembugOnline(
+                        rembug = rembug,
+                        oldVillage = oldRembug?.village.orEmpty(),
+                        oldName = oldRembug?.name.orEmpty()
+                    )
+                    if (pushRes != null) {
+                        pushRes.onSuccess { _events.tryEmit("Rembug tersinkron ke DATA REMBUG.") }
+                            .onFailure { err -> _events.tryEmit("Tersimpan lokal (belum terkirim ke DATA REMBUG): ${err.message}") }
+                    }
                 }
             }.onFailure { err ->
                 _events.tryEmit(err.message ?: "Gagal menyimpan rembug.")
@@ -314,6 +336,13 @@ class OfflineTagihKuViewModel(
             repository.deleteRembug(rembug.id)
             _events.tryEmit("Rembug \"${rembug.name}\" dihapus.")
             onDone()
+            launch {
+                val delRes = repository.tryDeleteRembugOnline(rembug)
+                if (delRes != null) {
+                    delRes.onSuccess { _events.tryEmit("Penghapusan rembug tersinkron ke DATA REMBUG.") }
+                        .onFailure { err -> _events.tryEmit("Terhapus lokal (gagal hapus di DATA REMBUG): ${err.message}") }
+                }
+            }
         }
     }
 
@@ -332,6 +361,7 @@ class OfflineTagihKuViewModel(
     ) {
         viewModelScope.launch {
             _isBusy.value = true
+            val oldMember = existingId?.let { repository.getMemberDomainById(it) }
             val result = repository.saveMember(
                 existingId = existingId,
                 memberCode = memberCode,
@@ -344,9 +374,21 @@ class OfflineTagihKuViewModel(
                 notes = notes
             )
             _isBusy.value = false
-            result.onSuccess {
-                _events.tryEmit("Data anggota \"$fullName\" tersimpan.")
+            result.onSuccess { savedMember ->
+                _events.tryEmit("Data anggota \"${savedMember.fullName}\" tersimpan.")
                 onSaved()
+                launch {
+                    val pushRes = repository.tryPushMemberOnline(
+                        member = savedMember,
+                        oldVillage = oldMember?.village.orEmpty(),
+                        oldRembug = oldMember?.rembugName.orEmpty(),
+                        oldName = oldMember?.fullName.orEmpty()
+                    )
+                    if (pushRes != null) {
+                        pushRes.onSuccess { _events.tryEmit("Anggota tersinkron ke DATA REMBUG.") }
+                            .onFailure { err -> _events.tryEmit("Tersimpan lokal (belum terkirim ke DATA REMBUG): ${err.message}") }
+                    }
+                }
             }.onFailure { err ->
                 _events.tryEmit(err.message ?: "Gagal menyimpan anggota.")
             }
@@ -357,6 +399,13 @@ class OfflineTagihKuViewModel(
         viewModelScope.launch {
             repository.deleteMember(member.id)
             _events.tryEmit("Anggota \"${member.fullName}\" dihapus.")
+            launch {
+                val delRes = repository.tryDeleteMemberOnline(member)
+                if (delRes != null) {
+                    delRes.onSuccess { _events.tryEmit("Penghapusan anggota tersinkron ke DATA REMBUG.") }
+                        .onFailure { err -> _events.tryEmit("Terhapus lokal (gagal hapus di DATA REMBUG): ${err.message}") }
+                }
+            }
         }
     }
 
@@ -589,6 +638,59 @@ class OfflineTagihKuViewModel(
         viewModelScope.launch {
             repository.logExport(type, fileName, summary)
             _events.tryEmit(summary)
+        }
+    }
+
+    // --- Team Chat (DATA CHAT) ---
+    fun refreshChat(silentIfFail: Boolean = true) {
+        if (_isChatSyncing.value) return
+        viewModelScope.launch {
+            _isChatSyncing.value = true
+            val result = repository.syncChatMessages()
+            _isChatSyncing.value = false
+            result.onSuccess {
+                _chatError.value = null
+            }.onFailure { err ->
+                val msg = err.message ?: "Gagal memuat chat tim."
+                _chatError.value = msg
+                if (!silentIfFail) _events.tryEmit(msg)
+            }
+        }
+    }
+
+    fun sendChatMessage(text: String, onSent: () -> Unit = {}) {
+        val acc = activeAccount.value ?: return
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            _isSendingChat.value = true
+            val result = repository.sendChatMessage(
+                senderName = acc.displayName,
+                senderRole = acc.role,
+                rawMessage = trimmed
+            )
+            _isSendingChat.value = false
+            result.onSuccess { msg ->
+                onSent()
+                if (msg.syncPending) {
+                    _events.tryEmit("Pesan tersimpan lokal. Deploy ulang Apps Script agar terkirim ke tim.")
+                } else {
+                    _chatError.value = null
+                }
+            }.onFailure { err ->
+                _events.tryEmit(err.message ?: "Gagal mengirim pesan.")
+            }
+        }
+    }
+
+    fun deleteChatMessage(message: TeamChatMessage) {
+        viewModelScope.launch {
+            val res = repository.deleteChatMessage(message)
+            res.onSuccess {
+                _events.tryEmit("Pesan dihapus.")
+            }.onFailure { err ->
+                _events.tryEmit("Terhapus lokal (belum sinkron): ${err.message}")
+            }
         }
     }
 }
