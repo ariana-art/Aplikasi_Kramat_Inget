@@ -400,9 +400,46 @@ fun NotificationTestSettingsCard(
                         NotificationPrefsStore.update(context) { it.copy(showOnLockScreen = v) }
                     }
                 )
-                if (prefs.displayStyle == NotificationDisplayStyle.FULL_SCREEN) {
+                // Durasi Full Layar agar tidak menyala terus
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Durasi Pemberitahuan Full Layar (${prefs.fullScreenDurationSeconds} detik)",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Otomatis mematikan suara, getar & layar agar tidak menyala terus.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        NotificationPrefsStore.FULL_SCREEN_DURATION_OPTIONS.forEach { secs ->
+                            FilterChip(
+                                selected = prefs.fullScreenDurationSeconds == secs,
+                                onClick = {
+                                    NotificationPrefsStore.update(context) {
+                                        it.copy(fullScreenDurationSeconds = secs)
+                                    }
+                                },
+                                label = { Text("$secs dtk") },
+                                modifier = Modifier.testTag("fullscreen_duration_${secs}s")
+                            )
+                        }
+                    }
                     OptionSwitchRow(
-                        label = "Ulangi Suara Sampai Ditutup",
+                        label = "Tutup Layar Otomatis Saat Habis",
+                        checked = prefs.autoCloseFullScreen,
+                        onCheckedChange = { v ->
+                            NotificationPrefsStore.update(context) { it.copy(autoCloseFullScreen = v) }
+                        }
+                    )
+                    OptionSwitchRow(
+                        label = "Ulangi Suara Selama Durasi Aktif",
                         checked = prefs.loopSoundInFullScreen,
                         onCheckedChange = { v ->
                             NotificationPrefsStore.update(context) { it.copy(loopSoundInFullScreen = v) }

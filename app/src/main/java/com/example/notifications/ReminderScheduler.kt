@@ -23,7 +23,10 @@ import com.example.data.model.Rembug
 import com.example.data.model.computeNextRembugMeetingMillis
 import com.example.data.model.formatRupiah
 import com.example.data.model.formatShortDate
-import com.example.data.model.sanitizePhoneForWhatsApp
+import com.example.data.model.formatTimeHM
+import com.example.data.prefs.AppPrefsStore
+import com.example.data.prefs.WhatsAppAppOption
+import com.example.data.prefs.WhatsAppTemplateDefaults
 import java.net.URLEncoder
 import java.util.Calendar
 
@@ -43,6 +46,7 @@ object ReminderScheduler {
     const val EXTRA_BILL_ID = "extra_bill_id"
     const val EXTRA_TITLE = "extra_title"
     const val EXTRA_MESSAGE = "extra_message"
+    const val EXTRA_PHONE = "extra_phone"
     const val EXTRA_OPEN_BILL_ID = "open_bill_id"
     const val EXTRA_NOTIF_ID = "extra_notif_id"
 
@@ -173,6 +177,7 @@ object ReminderScheduler {
         val intent = Intent(context, BillReminderReceiver::class.java).apply {
             putExtra(EXTRA_TYPE, TYPE_BILL)
             putExtra(EXTRA_BILL_ID, bill.id)
+            putExtra(EXTRA_PHONE, bill.memberPhone)
             putExtra(EXTRA_TITLE, "Pengingat $purposeLabel: ${bill.memberName}")
             putExtra(
                 EXTRA_MESSAGE,
@@ -194,7 +199,8 @@ object ReminderScheduler {
         type: String,
         title: String,
         message: String,
-        delayMinutes: Int
+        delayMinutes: Int,
+        phone: String = ""
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val triggerAt = System.currentTimeMillis() + (delayMinutes.coerceIn(1, 120) * 60_000L)
@@ -202,6 +208,7 @@ object ReminderScheduler {
         val intent = Intent(context, BillReminderReceiver::class.java).apply {
             putExtra(EXTRA_TYPE, type)
             if (!billId.isNullOrBlank()) putExtra(EXTRA_BILL_ID, billId)
+            if (phone.isNotBlank()) putExtra(EXTRA_PHONE, phone)
             putExtra(EXTRA_TITLE, title)
             putExtra(EXTRA_MESSAGE, message)
         }
@@ -361,7 +368,8 @@ object ReminderScheduler {
         message: String,
         openBillId: String? = null,
         type: String = TYPE_BILL,
-        forceStyle: NotificationDisplayStyle? = null
+        forceStyle: NotificationDisplayStyle? = null,
+        phone: String = ""
     ): Boolean {
         val prefs = NotificationPrefsStore.ensureLoaded(context)
         ensureNotificationChannels(context)
@@ -427,6 +435,7 @@ object ReminderScheduler {
                 val fullIntent = Intent(context, FullScreenReminderActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
                     putExtra(FullScreenReminderActivity.EXTRA_NOTIF_ID, notificationId)
+                    putExtra(FullScreenReminderActivity.EXTRA_PHONE, phone)
                     putExtra(EXTRA_TYPE, type)
                     putExtra(EXTRA_TITLE, title)
                     putExtra(EXTRA_MESSAGE, message)
@@ -542,26 +551,133 @@ object ReminderScheduler {
         )
     }
 
-    fun openWhatsAppReminder(context: Context, bill: Bill) {
-        val waPhone = sanitizePhoneForWhatsApp(bill.memberPhone)
-        val statusText = when (bill.effectiveStatus()) {
-            BillStatus.OVERDUE -> "telah melewati jatuh tempo pada ${formatShortDate(bill.dueDateMillis)}"
-            BillStatus.PENDING -> "akan jatuh tempo pada ${formatShortDate(bill.dueDateMillis)}"
-            BillStatus.PAID -> "telah selesai. Terima kasih"
+    fun formatWhatsAppPreview(
+        template: String = WhatsAppTemplateDefaults.DEFAULT_TEMPLATE,
+        petugasName: String = "Kramat Inget"
+    ): String {
+        val sampleCal = Calendar.getInstance()
+        return renderWhatsAppTemplate(
+            template = template,
+            memberName = "Ibu Siti Aminah",
+            purposeLabel = "Tagihan",
+            rembugName = "032.A/STRAWBERRY",
+            village = "Kramat",
+            dateText = formatShortDate(sampleCal.timeInMillis),
+            timeText = formatTimeHM(9, 0),
+            amount = 150_000L,
+            notes = "Mohon disiapkan saat rembug",
+            statusText = "menunggu jatuh tempo",
+            petugasName = petugasName
+        )
+    }
+
+    private fun renderWhatsAppTemplate(
+        template: String,
+        memberName: String,
+        purposeLabel: String,
+        rembugName: String,
+        village: String,
+        dateText: String,
+        timeText: String,
+        amount: Long,
+        notes: String,
+        statusText: String,
+        petugasName: String
+    ): String {
+        val nominalPlain = if (amount > 0L) formatRupiah(amount) else "-"
+        val nominalInfo = if (amount > 0L) " sebesar ${formatRupiah(amount)}" else ""
+        val desaInfo = if (village.isNotBlank()) " - Desa $village" else ""
+        val catatanInfo = if (notes.isNotBlank()) "Catatan: ${notes.trim()}. " else ""
+        return template
+            .replace("{nama}", memberName.ifBlank { "Anggota" })
+            .replace("{keperluan}", purposeLabel.ifBlank { "Tagihan" })
+            .replace("{rembug}", rembugName.ifBlank { "-" })
+            .replace("{desa}", village.ifBlank { "-" })
+            .replace("{desa_info}", desaInfo)
+            .replace("{tanggal}", dateText.ifBlank { "-" })
+            .replace("{jam}", timeText.ifBlank { "-" })
+            .replace("{nominal}", nominalPlain)
+            .replace("{nominal_info}", nominalInfo)
+            .replace("{catatan}", notes.ifBlank { "-" })
+            .replace("{catatan_info}", catatanInfo)
+            .replace("{status}", statusText)
+            .replace("{petugas}", petugasName.ifBlank { "Kramat Inget" })
+            .replace(Regex("\\s{2,}"), " ")
+            .trim()
+    }
+
+    fun formatPhoneWithCountryCode(phone: String, countryCode: String): String {
+        val cc = countryCode.filter(Char::isDigit).ifBlank { "62" }
+        val digits = phone.filter(Char::isDigit)
+        return when {
+            digits.isEmpty() -> ""
+            digits.startsWith("0") -> cc + digits.drop(1)
+            digits.startsWith(cc) -> digits
+            digits.startsWith("8") -> cc + digits
+            else -> digits
         }
-        val amountPart = if (bill.amount > 0L) " sebesar ${formatRupiah(bill.amount)}" else ""
-        val message = "Halo ${bill.memberName}, kami dari petugas Aplikasi Kramat Inget mengingatkan " +
-            "${bill.parsedPurpose.label.lowercase()}$amountPart yang $statusText. Terima kasih."
+    }
+
+    fun openWhatsAppReminder(
+        context: Context,
+        bill: Bill,
+        petugasName: String = ""
+    ): Boolean {
+        val appPrefs = AppPrefsStore.ensureLoaded(context)
+        val cal = Calendar.getInstance().apply { timeInMillis = bill.dueDateMillis }
+        val statusText = when (bill.effectiveStatus()) {
+            BillStatus.OVERDUE -> "melewati jatuh tempo"
+            BillStatus.PENDING -> "dijadwalkan"
+            BillStatus.PAID -> "telah selesai"
+        }
+        val sender = petugasName.ifBlank {
+            bill.createdBy.ifBlank { appPrefs.waTeamName }
+        }
+        val message = renderWhatsAppTemplate(
+            template = appPrefs.waTemplate,
+            memberName = bill.memberName,
+            purposeLabel = bill.parsedPurpose.label,
+            rembugName = bill.groupName,
+            village = bill.village,
+            dateText = formatShortDate(bill.dueDateMillis),
+            timeText = formatTimeHM(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE)),
+            amount = bill.amount,
+            notes = bill.notes,
+            statusText = statusText,
+            petugasName = sender
+        )
+        return openWhatsAppDirect(context, bill.memberPhone, message)
+    }
+
+    fun openWhatsAppDirect(context: Context, phone: String, message: String): Boolean {
+        val appPrefs = AppPrefsStore.ensureLoaded(context)
+        val waPhone = formatPhoneWithCountryCode(phone, appPrefs.waCountryCode)
         val encoded = URLEncoder.encode(message, "UTF-8")
-        val uri = if (waPhone.length >= 9) {
+        val uri = if (waPhone.length >= 8) {
             Uri.parse("https://wa.me/$waPhone?text=$encoded")
         } else {
-            Uri.parse("smsto:?body=$encoded")
+            Uri.parse("https://api.whatsapp.com/send?text=$encoded")
         }
-        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+        val targetPackage = when (appPrefs.waAppOption) {
+            WhatsAppAppOption.WHATSAPP -> appPrefs.waAppOption.packageName
+            WhatsAppAppOption.WHATSAPP_BUSINESS -> appPrefs.waAppOption.packageName
+            WhatsAppAppOption.AUTO -> null
+        }
+
+        if (targetPackage != null) {
+            val targetedIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                setPackage(targetPackage)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { context.startActivity(targetedIntent); true }.getOrDefault(false)) {
+                return true
+            }
+        }
+
+        val fallbackIntent = Intent(Intent.ACTION_VIEW, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }
+        return runCatching { context.startActivity(fallbackIntent); true }.getOrDefault(false)
     }
 
     fun dialMember(context: Context, phone: String) {

@@ -270,6 +270,15 @@ private fun HistoryItemCard(
                         maxLines = 1
                     )
                 }
+                if (bill.createdBy.isNotBlank()) {
+                    Text(
+                        text = "Oleh: ${bill.createdBy}" + if (bill.syncPending) " • Belum kirim" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (bill.syncPending) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Column(horizontalAlignment = Alignment.End) {
                 if (bill.amount > 0L) {
@@ -283,7 +292,7 @@ private fun HistoryItemCard(
                     Icon(
                         imageVector = Icons.Filled.Restore,
                         contentDescription = "Buka kembali pengingat ${bill.memberName}",
-                        tint = Color(0xFF0B5D4B)
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
             }

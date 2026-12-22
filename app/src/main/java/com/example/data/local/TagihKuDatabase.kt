@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SyncLogEntity::class,
         SyncConfigEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class TagihKuDatabase : RoomDatabase() {
@@ -35,6 +35,16 @@ abstract class TagihKuDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE bills ADD COLUMN createdBy TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE bills ADD COLUMN syncPending INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE sync_config ADD COLUMN spreadsheetId TEXT NOT NULL DEFAULT '149QCvkQRquGtCKLQwqu-OvNrlY7uWXDavrMq_VY9r1U'")
+                db.execSQL("ALTER TABLE sync_config ADD COLUMN appsScriptUrl TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE sync_config ADD COLUMN autoSyncEnabled INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         fun getInstance(context: Context): TagihKuDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -42,7 +52,7 @@ abstract class TagihKuDatabase : RoomDatabase() {
                     TagihKuDatabase::class.java,
                     "tagihku_offline.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

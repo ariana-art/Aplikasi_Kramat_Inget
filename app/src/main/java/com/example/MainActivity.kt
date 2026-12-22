@@ -32,10 +32,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         ReminderScheduler.ensureNotificationChannels(this)
         com.example.notifications.NotificationPrefsStore.ensureLoaded(this)
+        com.example.data.prefs.AppPrefsStore.ensureLoaded(this)
         deepLinkBillId = intent?.getStringExtra(ReminderScheduler.EXTRA_OPEN_BILL_ID)
 
         setContent {
-            TagihKuTheme {
+            val appPrefs by com.example.data.prefs.AppPrefsStore.state.collectAsStateWithLifecycle()
+            TagihKuTheme(
+                palette = appPrefs.themePalette,
+                themeMode = appPrefs.themeMode
+            ) {
                 val database = remember { TagihKuDatabase.getInstance(applicationContext) }
                 val repository = remember { OfflineTagihKuRepository(database.dao()) }
                 val viewModel: OfflineTagihKuViewModel = viewModel(

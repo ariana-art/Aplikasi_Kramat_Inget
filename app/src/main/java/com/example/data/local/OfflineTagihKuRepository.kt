@@ -19,6 +19,7 @@ import com.example.data.model.computeReminderTimeMillis
 import com.example.data.model.sanitizeDocId
 import com.example.data.model.startOfDayMillis
 import com.example.data.spreadsheet.DatabaseBackupCodec
+import com.example.data.spreadsheet.GoogleSheetsOnlineSync
 import com.example.data.spreadsheet.SpreadsheetParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -84,6 +85,18 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
                     remindDaysBefore = 1,
                     dailySummaryEnabled = true,
                     createdAtMillis = System.currentTimeMillis()
+                )
+            )
+        }
+
+        val currentCfg = dao.getSyncConfigOnce()
+        if (currentCfg == null) {
+            dao.upsertSyncConfig(SyncConfigEntity())
+        } else if (currentCfg.appsScriptUrl.isBlank() || currentCfg.spreadsheetId.isBlank()) {
+            dao.upsertSyncConfig(
+                currentCfg.copy(
+                    spreadsheetId = currentCfg.spreadsheetId.ifBlank { GoogleSheetsOnlineSync.DEFAULT_SPREADSHEET_ID },
+                    appsScriptUrl = currentCfg.appsScriptUrl.ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
                 )
             )
         }
@@ -316,7 +329,8 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         reminderTimeMillis: Long,
         reminderEnabled: Boolean,
         notes: String,
-        source: BillSource = BillSource.MANUAL
+        source: BillSource = BillSource.MANUAL,
+        createdBy: String = ""
     ): Result<Bill> = runCatching {
         val cleanMember = memberName.trim()
         require(cleanMember.isNotEmpty()) { "Pilih anggota terlebih dahulu." }
@@ -333,6 +347,7 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
                 BillStatus.OVERDUE
             else -> BillStatus.PENDING
         }
+        val existingCreatedBy = existingId?.let { dao.getBillById(it)?.createdBy }.orEmpty()
         val entity = BillEntity(
             id = id,
             memberId = memberId.trim(),
@@ -351,6 +366,8 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
             reminderEnabled = reminderEnabled,
             notes = notes.trim().take(500),
             paidAtMillis = if (resolvedStatus == BillStatus.PAID) now else null,
+            createdBy = createdBy.trim().ifBlank { existingCreatedBy }.take(80),
+            syncPending = true,
             updatedAtMillis = now
         )
         dao.upsertBill(entity)
@@ -379,68 +396,255 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         dao.deleteBillById(billId)
     }
 
-    // --- Manual Sync Config & "Update Data" ---
+    // --- Online Google Spreadsheet Config & Team Sync ---
     suspend fun updateSpreadsheetUrl(url: String) {
         val current = dao.getSyncConfigOnce() ?: SyncConfigEntity()
-        dao.upsertSyncConfig(current.copy(spreadsheetUrl = url.trim()))
+        val extractedId = if (url.contains("docs.google.com/spreadsheets", ignoreCase = true)) {
+            GoogleSheetsOnlineSync.extractSpreadsheetId(url)
+        } else current.spreadsheetId
+        dao.upsertSyncConfig(current.copy(spreadsheetUrl = url.trim(), spreadsheetId = extractedId))
+    }
+
+    suspend fun updateOnlineSyncConfig(
+        spreadsheetId: String,
+        appsScriptUrl: String,
+        autoSyncEnabled: Boolean
+    ) {
+        val current = dao.getSyncConfigOnce() ?: SyncConfigEntity()
+        val cleanId = GoogleSheetsOnlineSync.extractSpreadsheetId(spreadsheetId)
+        dao.upsertSyncConfig(
+            current.copy(
+                spreadsheetId = cleanId,
+                appsScriptUrl = appsScriptUrl.trim(),
+                autoSyncEnabled = autoSyncEnabled
+            )
+        )
+    }
+
+    suspend fun getBillDomainById(billId: String): Bill? = dao.getBillById(billId)?.toDomain()
+
+    suspend fun tryPushBillOnline(bill: Bill, petugas: String): Result<String>? {
+        val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
+        val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+        val res = GoogleSheetsOnlineSync.pushUpsertSchedule(
+            appsScriptUrl = scriptUrl,
+            spreadsheetId = config.spreadsheetId,
+            bill = bill,
+            petugas = petugas
+        )
+        if (res.isSuccess) {
+            dao.updateBillSyncPending(bill.id, false)
+        }
+        return res
+    }
+
+    suspend fun tryDeleteBillOnline(billId: String): Result<String>? {
+        val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
+        val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+        return GoogleSheetsOnlineSync.pushDeleteSchedule(
+            appsScriptUrl = scriptUrl,
+            spreadsheetId = config.spreadsheetId,
+            billId = billId
+        )
+    }
+
+    suspend fun tryPushRembugOnline(rembug: Rembug): Result<String>? {
+        val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
+        val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+        return GoogleSheetsOnlineSync.pushUpsertRembug(
+            appsScriptUrl = scriptUrl,
+            spreadsheetId = config.spreadsheetId,
+            rembug = rembug
+        )
+    }
+
+    suspend fun pushAllSchedulesOnline(fallbackPetugas: String): Result<String> {
+        val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
+        val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+        val allBills = dao.getAllBillsOnce().map { it.toDomain() }
+        if (allBills.isEmpty()) {
+            return Result.success("Belum ada jadwal untuk dikirim ke DATA JADWAL.")
+        }
+        val res = GoogleSheetsOnlineSync.pushAllSchedules(
+            appsScriptUrl = scriptUrl,
+            spreadsheetId = config.spreadsheetId,
+            bills = allBills,
+            fallbackPetugas = fallbackPetugas
+        )
+        res.onSuccess { msg ->
+            allBills.forEach { dao.updateBillSyncPending(it.id, false) }
+            val now = System.currentTimeMillis()
+            dao.upsertSyncConfig(config.copy(lastSyncAtMillis = now, lastSyncSummary = msg))
+            recordSyncLog(
+                SyncSourceType.SHEETS_URL,
+                "Kirim DATA JADWAL",
+                addedCount = 0,
+                updatedCount = allBills.size,
+                skippedCount = 0,
+                status = SyncStatus.SUCCESS,
+                summary = msg
+            )
+        }.onFailure { err ->
+            recordSyncLog(
+                SyncSourceType.SHEETS_URL,
+                "Kirim DATA JADWAL",
+                0, 0, 0,
+                SyncStatus.FAILED,
+                err.message ?: "Gagal mengirim jadwal."
+            )
+        }
+        return res
     }
 
     suspend fun performManualUpdate(
         remindDaysBefore: Int,
         reminderHour: Int,
-        reminderMinute: Int
-    ): Result<String> {
+        reminderMinute: Int,
+        fallbackPetugas: String = ""
+    ): Result<String> = withContext(Dispatchers.IO) {
         val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
-        val url = config.spreadsheetUrl.trim()
+        val spreadsheetId = GoogleSheetsOnlineSync.extractSpreadsheetId(config.spreadsheetId)
         val now = System.currentTimeMillis()
 
-        if (url.isNotEmpty()) {
-            val fetch = SpreadsheetParser.fetchCsvFromUrl(url)
-            return fetch.fold(
-                onSuccess = { csv ->
-                    val parsed = SpreadsheetParser.parseCsv(csv)
-                    if (parsed.rows.isEmpty()) {
-                        val msg = parsed.errors.firstOrNull() ?: "Data di tautan CSV kosong."
-                        recordSyncLog(SyncSourceType.SHEETS_URL, "Update Data (CSV)", 0, 0, 0, SyncStatus.FAILED, msg)
-                        Result.failure(IllegalStateException(msg))
-                    } else {
+        // 1. Push any pending local schedules first using configured or default Apps Script URL
+        var pushedCount = 0
+        val effectiveScriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+        if (effectiveScriptUrl.isNotBlank()) {
+            val pendingBills = dao.getAllBillsOnce().filter { it.syncPending }.map { it.toDomain() }
+            if (pendingBills.isNotEmpty()) {
+                val pushRes = GoogleSheetsOnlineSync.pushAllSchedules(
+                    appsScriptUrl = effectiveScriptUrl,
+                    spreadsheetId = spreadsheetId,
+                    bills = pendingBills,
+                    fallbackPetugas = fallbackPetugas
+                )
+                if (pushRes.isSuccess) {
+                    pendingBills.forEach { dao.updateBillSyncPending(it.id, false) }
+                    pushedCount = pendingBills.size
+                }
+            }
+        }
+
+        // 2. Pull both DATA REMBUG and DATA JADWAL from the online Google Spreadsheet
+        val pull = GoogleSheetsOnlineSync.pullAll(spreadsheetId)
+        var addedRembug = 0
+        var addedMembers = 0
+        var syncedJadwal = 0
+
+        val rembugRows = pull.rembugResult?.rows.orEmpty()
+        if (rembugRows.isNotEmpty()) {
+            val stats = importSpreadsheetRows(
+                rows = rembugRows,
+                initialSkipped = pull.rembugResult?.skippedLines ?: 0,
+                sourceType = SyncSourceType.SHEETS_URL,
+                sourceName = "Sheet DATA REMBUG",
+                remindDaysBefore = remindDaysBefore,
+                reminderHour = reminderHour,
+                reminderMinute = reminderMinute
+            )
+            addedRembug = stats.addedRembug
+            addedMembers = stats.addedMembers
+        }
+
+        if (pull.jadwalRows.isNotEmpty()) {
+            val existingById = dao.getAllBillsOnce().associateBy { it.id }
+            val toUpsert = mutableListOf<BillEntity>()
+            for (row in pull.jadwalRows) {
+                val existing = existingById[row.id]
+                // Keep newer local edits that are still waiting to be pushed
+                if (existing != null && existing.syncPending && existing.updatedAtMillis > row.updatedAtMillis) {
+                    continue
+                }
+                val resolvedStatus = when {
+                    row.status == BillStatus.PAID -> BillStatus.PAID
+                    startOfDayMillis(row.dueDateMillis) < startOfDayMillis(now) -> BillStatus.OVERDUE
+                    else -> BillStatus.PENDING
+                }
+                toUpsert.add(
+                    BillEntity(
+                        id = row.id,
+                        memberId = existing?.memberId ?: sanitizeDocId("mbr_${row.village}_${row.rembugName}_${row.memberName}", "mbr"),
+                        memberCode = row.memberCode,
+                        memberName = row.memberName,
+                        memberPhone = row.memberPhone.ifBlank { existing?.memberPhone.orEmpty() },
+                        village = row.village,
+                        rembugName = row.rembugName,
+                        purpose = row.purpose.name,
+                        title = row.title,
+                        amount = row.amount,
+                        dueDateMillis = row.dueDateMillis,
+                        reminderTimeMillis = row.dueDateMillis,
+                        status = resolvedStatus.name,
+                        source = BillSource.SPREADSHEET.name,
+                        reminderEnabled = row.reminderEnabled && resolvedStatus != BillStatus.PAID,
+                        notes = row.notes,
+                        paidAtMillis = if (resolvedStatus == BillStatus.PAID) existing?.paidAtMillis ?: row.updatedAtMillis else null,
+                        createdBy = row.createdBy.ifBlank { existing?.createdBy.orEmpty() },
+                        syncPending = false,
+                        updatedAtMillis = row.updatedAtMillis
+                    )
+                )
+            }
+            if (toUpsert.isNotEmpty()) {
+                toUpsert.chunked(250).forEach { dao.upsertBills(it) }
+                syncedJadwal = toUpsert.size
+            }
+        }
+
+        // 3. Fallback custom CSV URL if explicitly set and main sheets had nothing/failed
+        if (rembugRows.isEmpty() && pull.jadwalRows.isEmpty()) {
+            val legacyUrl = config.spreadsheetUrl.trim()
+            if (legacyUrl.isNotEmpty()) {
+                val fetch = SpreadsheetParser.fetchCsvFromUrl(legacyUrl)
+                if (fetch.isSuccess) {
+                    val parsed = SpreadsheetParser.parseCsv(fetch.getOrThrow())
+                    if (parsed.rows.isNotEmpty()) {
                         val stats = importSpreadsheetRows(
                             rows = parsed.rows,
                             initialSkipped = parsed.skippedLines,
                             sourceType = SyncSourceType.SHEETS_URL,
-                            sourceName = "Update Data (Google Sheets)",
+                            sourceName = "Google Sheets CSV",
                             remindDaysBefore = remindDaysBefore,
                             reminderHour = reminderHour,
                             reminderMinute = reminderMinute
                         )
-                        val msg = "Data diperbarui: ${stats.addedRembug} rembug, ${stats.addedMembers} anggota, ${stats.addedBills} pengingat baru, ${stats.updatedBills} diupdate."
+                        val msg = "Data CSV diperbarui: ${stats.addedRembug} rembug, ${stats.addedMembers} anggota, ${stats.addedBills} pengingat baru."
                         dao.upsertSyncConfig(config.copy(lastSyncAtMillis = now, lastSyncSummary = msg))
-                        Result.success(msg)
+                        return@withContext Result.success(msg)
                     }
-                },
-                onFailure = { error ->
-                    val msg = error.message ?: "Gagal menghubungi tautan Google Sheets."
-                    recordSyncLog(SyncSourceType.SHEETS_URL, "Update Data (CSV)", 0, 0, 0, SyncStatus.FAILED, msg)
-                    Result.failure(error)
                 }
-            )
-        } else {
-            val rembugCount = dao.getAllRembugOnce().size
-            val memberCount = dao.getAllMembersOnce().size
-            val billCount = dao.getAllBillsOnce().size
-            val msg = "Sinkron lokal selesai: $rembugCount rembug, $memberCount anggota, $billCount pengingat aktif/riwayat."
-            dao.upsertSyncConfig(config.copy(lastSyncAtMillis = now, lastSyncSummary = msg))
-            recordSyncLog(
-                SyncSourceType.LOCAL_REFRESH,
-                "Database Lokal HP",
-                addedCount = 0,
-                updatedCount = memberCount,
-                skippedCount = 0,
-                status = SyncStatus.SUCCESS,
-                summary = msg
-            )
-            return Result.success(msg)
+            }
+            val errors = listOfNotNull(pull.rembugError, pull.jadwalError)
+            if (errors.isNotEmpty()) {
+                val msg = errors.first()
+                recordSyncLog(SyncSourceType.SHEETS_URL, "Sinkron Online", 0, 0, 0, SyncStatus.FAILED, msg)
+                return@withContext Result.failure(IllegalStateException(msg))
+            }
         }
+
+        val parts = mutableListOf<String>()
+        if (pushedCount > 0) parts.add("$pushedCount jadwal dikirim")
+        if (syncedJadwal > 0) parts.add("$syncedJadwal jadwal tim ditarik")
+        if (addedRembug > 0) parts.add("$addedRembug rembug baru")
+        if (addedMembers > 0) parts.add("$addedMembers anggota baru")
+        val msg = if (parts.isNotEmpty()) {
+            "Sinkron Online selesai: ${parts.joinToString(", ")}."
+        } else {
+            val totalBills = dao.getAllBillsOnce().size
+            "Spreadsheet terhubung. DATA JADWAL & DATA REMBUG sudah terbaru ($totalBills jadwal)."
+        }
+        val freshConfig = dao.getSyncConfigOnce() ?: config
+        dao.upsertSyncConfig(freshConfig.copy(lastSyncAtMillis = now, lastSyncSummary = msg))
+        recordSyncLog(
+            SyncSourceType.SHEETS_URL,
+            "Spreadsheet Tim (${spreadsheetId.take(6)}...)",
+            addedCount = syncedJadwal + addedMembers,
+            updatedCount = pushedCount + addedRembug,
+            skippedCount = 0,
+            status = SyncStatus.SUCCESS,
+            summary = msg
+        )
+        Result.success(msg)
     }
 
     suspend fun importSpreadsheetRows(
@@ -746,7 +950,7 @@ private fun BillEntity.toDomain() = Bill(
     title = title, amount = amount, dueDateMillis = dueDateMillis,
     reminderTimeMillis = reminderTimeMillis, status = status, source = source,
     reminderEnabled = reminderEnabled, notes = notes, paidAtMillis = paidAtMillis,
-    updatedAtMillis = updatedAtMillis
+    createdBy = createdBy, syncPending = syncPending, updatedAtMillis = updatedAtMillis
 )
 
 private fun Bill.toEntity(now: Long) = BillEntity(
@@ -755,7 +959,7 @@ private fun Bill.toEntity(now: Long) = BillEntity(
     title = title, amount = amount, dueDateMillis = dueDateMillis,
     reminderTimeMillis = reminderTimeMillis, status = status, source = source,
     reminderEnabled = reminderEnabled, notes = notes, paidAtMillis = paidAtMillis,
-    updatedAtMillis = now
+    createdBy = createdBy, syncPending = syncPending, updatedAtMillis = now
 )
 
 private fun SyncLogEntity.toDomain() = SyncLog(
@@ -771,6 +975,9 @@ private fun SyncLogEntity.toDomain() = SyncLog(
 )
 
 private fun SyncConfigEntity.toDomain() = SyncConfig(
+    spreadsheetId = spreadsheetId,
+    appsScriptUrl = appsScriptUrl,
+    autoSyncEnabled = autoSyncEnabled,
     spreadsheetUrl = spreadsheetUrl,
     lastSyncAtMillis = lastSyncAtMillis,
     lastSyncSummary = lastSyncSummary,

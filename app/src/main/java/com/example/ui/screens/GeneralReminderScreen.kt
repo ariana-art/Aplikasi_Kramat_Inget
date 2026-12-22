@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -72,8 +73,11 @@ import com.example.data.model.formatTimeHM
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.NotificationTestSettingsCard
+import com.example.ui.components.OnlineSyncSettingsCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TagihKuSearchBar
+import com.example.ui.components.ThemePickerCard
+import com.example.ui.components.WhatsAppSettingsCard
 import com.example.ui.viewmodel.BillFilter
 
 @Composable
@@ -95,9 +99,11 @@ fun GeneralReminderHomeScreen(
     onBillClick: (Bill) -> Unit,
     onMarkDoneClick: (Bill) -> Unit,
     onWhatsAppClick: (Bill) -> Unit,
+    onOpenThemePicker: () -> Unit,
     onSwitchAccountClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val pendingSyncCount = bills.count { it.syncPending }
     val upcomingRembug = remember(rembugList) {
         rembugList.minByOrNull { computeNextRembugMeetingMillis(it.meetingDay, it.meetingTime) }
     }
@@ -161,22 +167,34 @@ fun GeneralReminderHomeScreen(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "Mode Pengingat • Data dari Admin",
+                                text = "Mode Pengingat • Online Tim",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
                     }
                 }
-                IconButton(
-                    onClick = onSwitchAccountClick,
-                    modifier = Modifier.testTag("general_switch_account_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SwapHoriz,
-                        contentDescription = "Ganti Akun",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onOpenThemePicker,
+                        modifier = Modifier.testTag("general_theme_picker_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Palette,
+                            contentDescription = "Pilih Tema Warna",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(
+                        onClick = onSwitchAccountClick,
+                        modifier = Modifier.testTag("general_switch_account_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SwapHoriz,
+                            contentDescription = "Ganti Akun",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
@@ -186,6 +204,7 @@ fun GeneralReminderHomeScreen(
             UpdateDataCard(
                 syncConfig = syncConfig,
                 isSyncing = isSyncing,
+                pendingSyncCount = pendingSyncCount,
                 onUpdateClick = onUpdateDataClick
             )
         }
@@ -382,11 +401,14 @@ fun GeneralAccountScreen(
     account: LocalAccount,
     rembugList: List<Rembug>,
     syncConfig: SyncConfig,
+    pendingSyncCount: Int = 0,
     isSyncing: Boolean,
     isBusy: Boolean,
     hasNotificationPermission: Boolean,
     onRequestNotificationPermission: () -> Unit,
     onSavePreferences: (rembugFilter: String, hour: Int, minute: Int, daysBefore: Int, enabled: Boolean) -> Unit,
+    onSaveOnlineSyncConfig: (spreadsheetId: String, appsScriptUrl: String, autoSyncEnabled: Boolean) -> Unit,
+    onPushAllSchedules: () -> Unit,
     onTestTagihanNotification: () -> Unit,
     onTestKunjunganNotification: () -> Unit,
     onTestRembugNotification: () -> Unit,
@@ -395,6 +417,7 @@ fun GeneralAccountScreen(
     onImportJsonClick: () -> Unit,
     onImportCsvClick: () -> Unit,
     onSwitchAccountClick: () -> Unit,
+    onFeedback: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var rembugFilter by remember { mutableStateOf(account.rembugFilter) }
@@ -462,6 +485,32 @@ fun GeneralAccountScreen(
                     }
                 }
             }
+        }
+
+        // Fresh Color Theme Picker
+        item {
+            ThemePickerCard()
+        }
+
+        // Online Google Sheets Team Sync Card
+        item {
+            OnlineSyncSettingsCard(
+                syncConfig = syncConfig,
+                isSyncing = isSyncing,
+                pendingSyncCount = pendingSyncCount,
+                onSaveOnlineSyncConfig = onSaveOnlineSyncConfig,
+                onPullOnlineNow = onUpdateDataClick,
+                onPushAllSchedules = onPushAllSchedules,
+                onFeedback = onFeedback
+            )
+        }
+
+        // WhatsApp Chat Template Settings Card
+        item {
+            WhatsAppSettingsCard(
+                activeUserName = account.displayName,
+                onFeedback = onFeedback
+            )
         }
 
         // Setelan Tes Notifikasi Card

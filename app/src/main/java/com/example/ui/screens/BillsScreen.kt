@@ -77,8 +77,8 @@ fun BillsScreen(
         Spacer(modifier = Modifier.height(14.dp))
         Text("Daftar Pengingat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
         Text(
-            text = if (isAdmin) "Pengingat Tagihan & Kunjungan aktif (Admin)"
-            else "Daftar pengingat aktif dari database HP",
+            text = if (isAdmin) "Pengingat Tagihan & Kunjungan aktif (Online Tim)"
+            else "Daftar pengingat aktif dari Google Sheets Tim",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -235,6 +235,20 @@ fun BillListItemCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = if (effective == BillStatus.OVERDUE) OverdueRed else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
+                    )
+                }
+                if (bill.createdBy.isNotBlank() || bill.syncPending) {
+                    val metaText = listOfNotNull(
+                        bill.createdBy.takeIf { it.isNotBlank() }?.let { "Oleh: $it" },
+                        if (bill.syncPending) "Belum kirim" else null
+                    ).joinToString(" • ")
+                    Text(
+                        text = metaText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (bill.syncPending) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                 }
             }

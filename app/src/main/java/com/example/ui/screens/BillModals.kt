@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Edit
@@ -803,6 +804,14 @@ fun BillDetailBottomSheet(
                             formatDateTime(bill.paidAtMillis)
                         )
                     }
+                    if (bill.createdBy.isNotBlank()) {
+                        DetailInfoRow(Icons.Filled.Person, "Diinput oleh", bill.createdBy)
+                    }
+                    DetailInfoRow(
+                        Icons.Filled.CloudDone,
+                        "Sinkron Tim",
+                        if (bill.syncPending) "Menunggu dikirim ke DATA JADWAL" else "Tersinkron Online"
+                    )
                     if (bill.notes.isNotBlank()) {
                         Text(
                             "Catatan: ${bill.notes}",

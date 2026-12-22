@@ -57,7 +57,9 @@ data class NotificationPrefs(
     val headsUpEnabled: Boolean = true,
     val showOnLockScreen: Boolean = true,
     val snoozeMinutes: Int = 10,
-    val loopSoundInFullScreen: Boolean = true
+    val loopSoundInFullScreen: Boolean = true,
+    val fullScreenDurationSeconds: Int = 30,
+    val autoCloseFullScreen: Boolean = true
 )
 
 object NotificationPrefsStore {
@@ -71,6 +73,10 @@ object NotificationPrefsStore {
     private const val KEY_LOCK_SCREEN = "show_on_lock_screen"
     private const val KEY_SNOOZE_MIN = "snooze_minutes"
     private const val KEY_LOOP_FULLSCREEN = "loop_sound_fullscreen"
+    private const val KEY_FULLSCREEN_DURATION_SEC = "fullscreen_duration_sec"
+    private const val KEY_AUTO_CLOSE_FULLSCREEN = "auto_close_fullscreen"
+
+    val FULL_SCREEN_DURATION_OPTIONS = listOf(15, 30, 45, 60, 90, 120)
 
     private val _state = MutableStateFlow(NotificationPrefs())
     val state: StateFlow<NotificationPrefs> = _state.asStateFlow()
@@ -92,7 +98,9 @@ object NotificationPrefsStore {
                 headsUpEnabled = sp.getBoolean(KEY_HEADS_UP, true),
                 showOnLockScreen = sp.getBoolean(KEY_LOCK_SCREEN, true),
                 snoozeMinutes = sp.getInt(KEY_SNOOZE_MIN, 10).coerceIn(1, 120),
-                loopSoundInFullScreen = sp.getBoolean(KEY_LOOP_FULLSCREEN, true)
+                loopSoundInFullScreen = sp.getBoolean(KEY_LOOP_FULLSCREEN, true),
+                fullScreenDurationSeconds = sp.getInt(KEY_FULLSCREEN_DURATION_SEC, 30).coerceIn(5, 300),
+                autoCloseFullScreen = sp.getBoolean(KEY_AUTO_CLOSE_FULLSCREEN, true)
             )
             _state.value = prefs
             loaded = true
@@ -113,6 +121,8 @@ object NotificationPrefsStore {
             .putBoolean(KEY_LOCK_SCREEN, updated.showOnLockScreen)
             .putInt(KEY_SNOOZE_MIN, updated.snoozeMinutes)
             .putBoolean(KEY_LOOP_FULLSCREEN, updated.loopSoundInFullScreen)
+            .putInt(KEY_FULLSCREEN_DURATION_SEC, updated.fullScreenDurationSeconds.coerceIn(5, 300))
+            .putBoolean(KEY_AUTO_CLOSE_FULLSCREEN, updated.autoCloseFullScreen)
             .apply()
         _state.value = updated
         ReminderScheduler.ensureNotificationChannels(context)

@@ -131,6 +131,8 @@ data class Bill(
     val reminderEnabled: Boolean = true,
     val notes: String = "",
     val paidAtMillis: Long? = null,
+    val createdBy: String = "",
+    val syncPending: Boolean = false,
     val updatedAtMillis: Long = 0L
 ) {
     val parsedStatus: BillStatus
@@ -176,6 +178,9 @@ data class SyncLog(
 )
 
 data class SyncConfig(
+    val spreadsheetId: String = "149QCvkQRquGtCKLQwqu-OvNrlY7uWXDavrMq_VY9r1U",
+    val appsScriptUrl: String = "https://script.google.com/macros/s/AKfycbzHeQ3Scix2FPxir0e5Lo15dJaIY7hpLE-Uq4YCllxmG8FXG5MK_Psc1sqaEN5poLtY/exec",
+    val autoSyncEnabled: Boolean = true,
     val spreadsheetUrl: String = "",
     val lastSyncAtMillis: Long = 0L,
     val lastSyncSummary: String = "",

@@ -26,14 +26,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -66,6 +68,7 @@ import com.example.data.model.LocalAccount
 import com.example.data.model.Rembug
 import com.example.ui.components.ErrorBanner
 import com.example.ui.components.InitialsAvatar
+import com.example.ui.components.QuickThemePickerDialog
 
 @Composable
 fun LocalAccountScreen(
@@ -98,6 +101,7 @@ fun LocalAccountScreen(
 
     var showCreateDialog by remember { mutableStateOf(false) }
     var showAdminPinDialog by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
     var pinPromptAccount by remember { mutableStateOf<LocalAccount?>(null) }
     var revealed by remember { mutableStateOf(false) }
 
@@ -136,26 +140,43 @@ fun LocalAccountScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        // Offline Badge
-                        Surface(
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            shape = RoundedCornerShape(999.dp)
+                        // Online Badge + Quick Theme Button
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Spacer(modifier = Modifier.width(48.dp))
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.CloudDone,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = "Online • Google Sheets Tim",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = { showThemeDialog = true },
+                                modifier = Modifier.testTag("auth_theme_picker_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.PhoneAndroid,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Mode Offline • Tersimpan di Memori HP",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    imageVector = Icons.Filled.Palette,
+                                    contentDescription = "Pilih Tema Warna",
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -391,6 +412,10 @@ fun LocalAccountScreen(
                 onLoginAccount(acc, pin) { err -> onError(err) }
             }
         )
+    }
+
+    if (showThemeDialog) {
+        QuickThemePickerDialog(onDismiss = { showThemeDialog = false })
     }
 }
 

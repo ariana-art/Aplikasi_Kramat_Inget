@@ -68,6 +68,7 @@ import com.example.data.model.formatDateTime
 import com.example.data.model.formatRupiah
 import com.example.data.spreadsheet.SpreadsheetParser
 import com.example.notifications.ReminderScheduler
+import com.example.ui.components.QuickThemePickerDialog
 import com.example.ui.viewmodel.AdminTab
 import com.example.ui.viewmodel.GeneralTab
 import com.example.ui.viewmodel.OfflineTagihKuViewModel
@@ -151,6 +152,8 @@ fun MainAppScaffold(
     var preselectedMemberRembug by remember { mutableStateOf<Rembug?>(null) }
     var showRembugForm by remember { mutableStateOf(false) }
     var editingRembug by remember { mutableStateOf<Rembug?>(null) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    val pendingSyncCount = remember(allBills) { allBills.count { it.syncPending } }
 
     val detailBill = remember(allBills, detailBillId) {
         detailBillId?.let { id -> allBills.firstOrNull { it.id == id } }
@@ -253,6 +256,13 @@ fun MainAppScaffold(
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
+    }
+
+    // Silent background online sync on launch so team updates appear automatically
+    LaunchedEffect(activeAccount.id) {
+        if (syncConfig.autoSyncEnabled) {
+            viewModel.triggerUpdateData(silentIfFail = true)
+        }
     }
 
     LaunchedEffect(deepLinkBillId) {
@@ -454,6 +464,7 @@ fun MainAppScaffold(
                                 hasNotificationPermission = hasNotificationPermission,
                                 onRequestNotificationPermission = requestNotifPermission,
                                 onUpdateDataClick = { viewModel.triggerUpdateData() },
+                                onOpenThemePicker = { showThemeDialog = true },
                                 onSwitchAccountClick = { viewModel.switchAccount() },
                                 onAddBillClick = { editingBill = null; preselectedMember = null; showBillForm = true },
                                 onAddRembugClick = { editingRembug = null; showRembugForm = true },
@@ -465,7 +476,10 @@ fun MainAppScaffold(
                                         ReminderScheduler.cancelBillReminder(context, bill.id)
                                     }
                                 },
-                                onWhatsAppClick = { ReminderScheduler.openWhatsAppReminder(context, it) }
+                                onWhatsAppClick = { bill ->
+                                    val ok = ReminderScheduler.openWhatsAppReminder(context, bill, activeAccount.displayName)
+                                    if (!ok) viewModel.emitMessage("Pastikan WhatsApp terpasang atau atur nomor HP anggota.")
+                                }
                             )
                             AdminTab.BILLS -> BillsScreen(
                                 bills = allBills,
@@ -530,11 +544,14 @@ fun MainAppScaffold(
                                 accounts = accounts,
                                 syncConfig = syncConfig,
                                 syncLogs = syncLogs,
+                                pendingSyncCount = pendingSyncCount,
                                 isSyncing = isSyncing,
                                 isBusy = isBusy,
                                 hasNotificationPermission = hasNotificationPermission,
                                 onRequestNotificationPermission = requestNotifPermission,
                                 onUpdateDataClick = { viewModel.triggerUpdateData() },
+                                onSaveOnlineSyncConfig = viewModel::saveOnlineSyncConfig,
+                                onPushAllSchedules = { viewModel.pushAllSchedulesOnline() },
                                 onSaveSpreadsheetUrl = viewModel::saveSpreadsheetUrl,
                                 onSyncGoogleSheetsUrl = viewModel::fetchAndPreviewSheetsUrl,
                                 onPickCsvFile = {
@@ -571,7 +588,8 @@ fun MainAppScaffold(
                                 onTestKunjunganNotification = sendTestKunjungan,
                                 onTestRembugNotification = sendTestRembug,
                                 onDeleteAccount = viewModel::deleteAccount,
-                                onSwitchAccount = { viewModel.switchAccount() }
+                                onSwitchAccount = { viewModel.switchAccount() },
+                                onFeedback = viewModel::emitMessage
                             )
                         }
                     } else {
@@ -604,7 +622,11 @@ fun MainAppScaffold(
                                         ReminderScheduler.cancelBillReminder(context, bill.id)
                                     }
                                 },
-                                onWhatsAppClick = { ReminderScheduler.openWhatsAppReminder(context, it) },
+                                onWhatsAppClick = { bill ->
+                                    val ok = ReminderScheduler.openWhatsAppReminder(context, bill, activeAccount.displayName)
+                                    if (!ok) viewModel.emitMessage("Pastikan WhatsApp terpasang atau atur nomor HP anggota.")
+                                },
+                                onOpenThemePicker = { showThemeDialog = true },
                                 onSwitchAccountClick = { viewModel.switchAccount() }
                             )
                             GeneralTab.HISTORY -> HistoriTagihScreen(
@@ -641,6 +663,7 @@ fun MainAppScaffold(
                                 account = activeAccount,
                                 rembugList = allRembug,
                                 syncConfig = syncConfig,
+                                pendingSyncCount = pendingSyncCount,
                                 isSyncing = isSyncing,
                                 isBusy = isBusy,
                                 hasNotificationPermission = hasNotificationPermission,
@@ -655,6 +678,8 @@ fun MainAppScaffold(
                                         dailySummaryEnabled = enabled
                                     )
                                 },
+                                onSaveOnlineSyncConfig = viewModel::saveOnlineSyncConfig,
+                                onPushAllSchedules = { viewModel.pushAllSchedulesOnline() },
                                 onTestTagihanNotification = sendTestTagihan,
                                 onTestKunjunganNotification = sendTestKunjungan,
                                 onTestRembugNotification = sendTestRembug,
@@ -666,7 +691,8 @@ fun MainAppScaffold(
                                 onImportCsvClick = {
                                     openCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
                                 },
-                                onSwitchAccountClick = { viewModel.switchAccount() }
+                                onSwitchAccountClick = { viewModel.switchAccount() },
+                                onFeedback = viewModel::emitMessage
                             )
                         }
                     }
@@ -746,7 +772,10 @@ fun MainAppScaffold(
                     detailBillId = null
                 }
             },
-            onWhatsApp = { ReminderScheduler.openWhatsAppReminder(context, bill) },
+            onWhatsApp = {
+                val ok = ReminderScheduler.openWhatsAppReminder(context, bill, activeAccount.displayName)
+                if (!ok) viewModel.emitMessage("Pastikan WhatsApp terpasang atau atur nomor HP anggota.")
+            },
             onDial = { ReminderScheduler.dialMember(context, bill.memberPhone) },
             onSendTestReminder = {
                 val amountText = if (bill.amount > 0L) " • ${formatRupiah(bill.amount)}" else ""
@@ -756,7 +785,8 @@ fun MainAppScaffold(
                     channelId = ReminderScheduler.CHANNEL_BILLS_ID,
                     title = "Pengingat ${bill.parsedPurpose.label}: ${bill.memberName}",
                     message = "${bill.groupName}$amountText • Jadwal ${formatDateTime(bill.dueDateMillis)}",
-                    openBillId = bill.id
+                    openBillId = bill.id,
+                    phone = bill.memberPhone
                 )
                 viewModel.emitMessage(
                     if (ok) "Notifikasi pengingat dikirim."
@@ -832,5 +862,9 @@ fun MainAppScaffold(
                 }
             }
         )
+    }
+
+    if (showThemeDialog) {
+        QuickThemePickerDialog(onDismiss = { showThemeDialog = false })
     }
 }

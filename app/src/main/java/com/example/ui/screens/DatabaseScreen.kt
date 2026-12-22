@@ -82,7 +82,10 @@ import com.example.data.spreadsheet.SpreadsheetParser
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.NotificationTestSettingsCard
+import com.example.ui.components.OnlineSyncSettingsCard
 import com.example.ui.components.SectionHeader
+import com.example.ui.components.ThemePickerCard
+import com.example.ui.components.WhatsAppSettingsCard
 import com.example.ui.theme.PaidGreen
 import com.example.ui.theme.PaidGreenContainer
 
@@ -92,11 +95,14 @@ fun DatabaseScreen(
     accounts: List<LocalAccount>,
     syncConfig: SyncConfig,
     syncLogs: List<SyncLog>,
+    pendingSyncCount: Int = 0,
     isSyncing: Boolean,
     isBusy: Boolean,
     hasNotificationPermission: Boolean,
     onRequestNotificationPermission: () -> Unit,
     onUpdateDataClick: () -> Unit,
+    onSaveOnlineSyncConfig: (spreadsheetId: String, appsScriptUrl: String, autoSyncEnabled: Boolean) -> Unit,
+    onPushAllSchedules: () -> Unit,
     onSaveSpreadsheetUrl: (String) -> Unit,
     onSyncGoogleSheetsUrl: (String) -> Unit,
     onPickCsvFile: () -> Unit,
@@ -112,6 +118,7 @@ fun DatabaseScreen(
     onTestRembugNotification: () -> Unit,
     onDeleteAccount: (LocalAccount) -> Unit,
     onSwitchAccount: () -> Unit,
+    onFeedback: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var sheetUrl by remember { mutableStateOf(syncConfig.spreadsheetUrl) }
@@ -160,7 +167,34 @@ fun DatabaseScreen(
             UpdateDataCard(
                 syncConfig = syncConfig,
                 isSyncing = isSyncing,
+                pendingSyncCount = pendingSyncCount,
                 onUpdateClick = onUpdateDataClick
+            )
+        }
+
+        // Fresh Color Theme Picker
+        item {
+            ThemePickerCard()
+        }
+
+        // Online Google Sheets Team Sync Card
+        item {
+            OnlineSyncSettingsCard(
+                syncConfig = syncConfig,
+                isSyncing = isSyncing,
+                pendingSyncCount = pendingSyncCount,
+                onSaveOnlineSyncConfig = onSaveOnlineSyncConfig,
+                onPullOnlineNow = onUpdateDataClick,
+                onPushAllSchedules = onPushAllSchedules,
+                onFeedback = onFeedback
+            )
+        }
+
+        // WhatsApp Chat Template Settings Card
+        item {
+            WhatsAppSettingsCard(
+                activeUserName = activeAccount.displayName,
+                onFeedback = onFeedback
             )
         }
 

@@ -21,6 +21,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,14 +39,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Snooze
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -53,8 +57,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -66,7 +74,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import com.example.MainActivity
 import com.example.data.local.TagihKuDatabase
+import com.example.data.prefs.AppPrefsStore
+import com.example.ui.theme.LocalAppAccents
 import com.example.ui.theme.TagihKuTheme
+import com.example.ui.theme.WhatsAppGreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -78,8 +89,43 @@ class FullScreenReminderActivity : ComponentActivity() {
 
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
-    private val autoStopHandler = Handler(Looper.getMainLooper())
-    private val autoStopRunnable = Runnable { stopAlertEffects() }
+    private val timerHandler = Handler(Looper.getMainLooper())
+    private var remainingSeconds by mutableIntStateOf(30)
+    private var totalSeconds = 30
+    private var effectsStopped by mutableStateOf(false)
+    private var autoCloseEnabled = true
+    private var isPreviewMode = false
+    private var activeNotifId = 800_999
+    private var activeTitle = ""
+    private var activeMessage = ""
+    private var activeBillId: String? = null
+
+    private val countdownRunnable = object : Runnable {
+        override fun run() {
+            if (remainingSeconds > 1) {
+                remainingSeconds -= 1
+                timerHandler.postDelayed(this, 1000L)
+            } else {
+                remainingSeconds = 0
+                stopAlertEffects()
+                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if (autoCloseEnabled) {
+                    if (!isPreviewMode) {
+                        ReminderScheduler.showNotification(
+                            context = this@FullScreenReminderActivity,
+                            notificationId = activeNotifId + 50_000,
+                            channelId = ReminderScheduler.CHANNEL_SUMMARY_ID,
+                            title = "Terlewat: $activeTitle",
+                            message = activeMessage,
+                            openBillId = activeBillId,
+                            forceStyle = NotificationDisplayStyle.SHORT
+                        )
+                    }
+                    finish()
+                }
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,31 +133,46 @@ class FullScreenReminderActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val prefs = NotificationPrefsStore.ensureLoaded(this)
-        val notifId = intent.getIntExtra(EXTRA_NOTIF_ID, 800_999)
-        val billId = intent.getStringExtra(ReminderScheduler.EXTRA_BILL_ID)
-        val title = intent.getStringExtra(ReminderScheduler.EXTRA_TITLE) ?: "Pengingat Kramat Inget"
-        val message = intent.getStringExtra(ReminderScheduler.EXTRA_MESSAGE)
+        val appPrefs = AppPrefsStore.ensureLoaded(this)
+
+        activeNotifId = intent.getIntExtra(EXTRA_NOTIF_ID, 800_999)
+        activeBillId = intent.getStringExtra(ReminderScheduler.EXTRA_BILL_ID)
+        activeTitle = intent.getStringExtra(ReminderScheduler.EXTRA_TITLE) ?: "Pengingat Kramat Inget"
+        activeMessage = intent.getStringExtra(ReminderScheduler.EXTRA_MESSAGE)
             ?: "Ada jadwal pengingat yang perlu ditindaklanjuti."
-        val isPreview = intent.getBooleanExtra(EXTRA_IS_PREVIEW, false)
+        val phone = intent.getStringExtra(EXTRA_PHONE).orEmpty()
+        isPreviewMode = intent.getBooleanExtra(EXTRA_IS_PREVIEW, false)
         val type = intent.getStringExtra(ReminderScheduler.EXTRA_TYPE) ?: ReminderScheduler.TYPE_BILL
 
+        totalSeconds = prefs.fullScreenDurationSeconds.coerceIn(5, 300)
+        remainingSeconds = totalSeconds
+        autoCloseEnabled = prefs.autoCloseFullScreen
+
         startAlertEffects(prefs)
-        // Safety auto-stop after 60 seconds so battery isn't drained if left unattended
-        autoStopHandler.postDelayed(autoStopRunnable, 60_000L)
+        timerHandler.postDelayed(countdownRunnable, 1000L)
 
         setContent {
-            TagihKuTheme {
+            TagihKuTheme(
+                palette = appPrefs.themePalette,
+                themeMode = appPrefs.themeMode
+            ) {
                 FullScreenReminderContent(
-                    title = title,
-                    message = message,
+                    title = activeTitle,
+                    message = activeMessage,
                     type = type,
+                    phone = phone,
                     snoozeMinutes = prefs.snoozeMinutes,
-                    hasBillAction = !billId.isNullOrBlank() && !isPreview,
-                    isPreview = isPreview,
+                    totalSeconds = totalSeconds,
+                    remainingSeconds = remainingSeconds,
+                    effectsStopped = effectsStopped,
+                    autoCloseEnabled = autoCloseEnabled,
+                    hasBillAction = !activeBillId.isNullOrBlank() && !isPreviewMode,
+                    isPreview = isPreviewMode,
                     onMarkDone = {
                         stopAlertEffects()
-                        NotificationManagerCompat.from(this).cancel(notifId)
-                        if (!billId.isNullOrBlank() && !isPreview) {
+                        NotificationManagerCompat.from(this).cancel(activeNotifId)
+                        val billId = activeBillId
+                        if (!billId.isNullOrBlank() && !isPreviewMode) {
                             ReminderScheduler.cancelBillReminder(this, billId)
                             val appCtx = applicationContext
                             CoroutineScope(Dispatchers.IO).launch {
@@ -125,26 +186,35 @@ class FullScreenReminderActivity : ComponentActivity() {
                     },
                     onSnooze = {
                         stopAlertEffects()
-                        NotificationManagerCompat.from(this).cancel(notifId)
-                        if (!isPreview) {
+                        NotificationManagerCompat.from(this).cancel(activeNotifId)
+                        if (!isPreviewMode) {
                             ReminderScheduler.scheduleSnoozeReminder(
                                 context = this,
-                                billId = billId,
+                                billId = activeBillId,
                                 type = type,
-                                title = title,
-                                message = message,
-                                delayMinutes = prefs.snoozeMinutes
+                                title = activeTitle,
+                                message = activeMessage,
+                                delayMinutes = prefs.snoozeMinutes,
+                                phone = phone
                             )
                         }
                         finish()
                     },
+                    onWhatsApp = {
+                        stopAlertEffects()
+                        ReminderScheduler.openWhatsAppDirect(
+                            context = this,
+                            phone = phone,
+                            message = "$activeTitle\n$activeMessage"
+                        )
+                    },
                     onOpenApp = {
                         stopAlertEffects()
-                        NotificationManagerCompat.from(this).cancel(notifId)
+                        NotificationManagerCompat.from(this).cancel(activeNotifId)
                         val launch = Intent(this, MainActivity::class.java).apply {
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                            if (!billId.isNullOrBlank()) {
-                                putExtra(ReminderScheduler.EXTRA_OPEN_BILL_ID, billId)
+                            if (!activeBillId.isNullOrBlank()) {
+                                putExtra(ReminderScheduler.EXTRA_OPEN_BILL_ID, activeBillId)
                             }
                         }
                         startActivity(launch)
@@ -152,7 +222,7 @@ class FullScreenReminderActivity : ComponentActivity() {
                     },
                     onDismiss = {
                         stopAlertEffects()
-                        NotificationManagerCompat.from(this).cancel(notifId)
+                        NotificationManagerCompat.from(this).cancel(activeNotifId)
                         finish()
                     }
                 )
@@ -224,7 +294,8 @@ class FullScreenReminderActivity : ComponentActivity() {
     }
 
     private fun stopAlertEffects() {
-        autoStopHandler.removeCallbacks(autoStopRunnable)
+        timerHandler.removeCallbacks(countdownRunnable)
+        effectsStopped = true
         runCatching {
             mediaPlayer?.let {
                 if (it.isPlaying) it.stop()
@@ -244,6 +315,7 @@ class FullScreenReminderActivity : ComponentActivity() {
     companion object {
         const val EXTRA_NOTIF_ID = "extra_notif_id"
         const val EXTRA_IS_PREVIEW = "extra_is_preview"
+        const val EXTRA_PHONE = "extra_phone"
     }
 }
 
@@ -252,42 +324,46 @@ private fun FullScreenReminderContent(
     title: String,
     message: String,
     type: String,
+    phone: String,
     snoozeMinutes: Int,
+    totalSeconds: Int,
+    remainingSeconds: Int,
+    effectsStopped: Boolean,
+    autoCloseEnabled: Boolean,
     hasBillAction: Boolean,
     isPreview: Boolean,
     onMarkDone: () -> Unit,
     onSnooze: () -> Unit,
+    onWhatsApp: () -> Unit,
     onOpenApp: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val accents = LocalAppAccents.current
     val infinite = rememberInfiniteTransition(label = "fullscreen_bell_pulse")
     val pulse by infinite.animateFloat(
         initialValue = 0.92f,
-        targetValue = 1.12f,
+        targetValue = if (effectsStopped) 1.0f else 1.12f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 800),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulse_scale"
     )
-    val timeText = SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date())
+    val timeText = SimpleDateFormat("HH:mm", Locale.forLanguageTag("id-ID")).format(Date())
     val badgeText = when {
         isPreview -> "Uji Coba Layar Penuh"
         type == ReminderScheduler.TYPE_REMBUG -> "Jadwal Rembug"
         type == ReminderScheduler.TYPE_SUMMARY -> "Ringkasan Harian"
         else -> "Pengingat Kramat Inget"
     }
+    val progress = if (totalSeconds > 0) (remainingSeconds.toFloat() / totalSeconds.toFloat()).coerceIn(0f, 1f) else 0f
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF073B30), Color(0xFF0B5D4B), Color(0xFF103F48))
-                )
-            )
+            .background(Brush.verticalGradient(colors = accents.heroGradient))
             .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 28.dp)
+            .padding(horizontal = 24.dp, vertical = 24.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -296,13 +372,13 @@ private fun FullScreenReminderContent(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
-                    color = Color.White.copy(alpha = 0.16f),
+                    color = Color.White.copy(alpha = 0.18f),
                     shape = RoundedCornerShape(999.dp)
                 ) {
                     Text(
                         text = badgeText,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color(0xFFA7F3D0),
+                        color = Color.White,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }
@@ -312,35 +388,73 @@ private fun FullScreenReminderContent(
                     fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
-                Text(
-                    text = "Aplikasi Kramat Inget",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.78f)
-                )
+
+                // Countdown duration pill & bar
+                Surface(
+                    color = Color.Black.copy(alpha = 0.22f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(0.86f)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Timer,
+                                contentDescription = null,
+                                tint = Color(0xFFFDE68A),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = when {
+                                    effectsStopped -> "Alarm berhenti otomatis"
+                                    autoCloseEnabled -> "Mati & tutup otomatis dalam ${remainingSeconds} dtk"
+                                    else -> "Alarm berhenti dalam ${remainingSeconds} dtk"
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            color = Color(0xFFFBBF24),
+                            trackColor = Color.White.copy(alpha = 0.22f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                        )
+                    }
+                }
             }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Box(
                         modifier = Modifier
-                            .size(136.dp)
+                            .size(132.dp)
                             .scale(pulse)
-                            .background(Color.White.copy(alpha = 0.12f), CircleShape)
+                            .background(Color.White.copy(alpha = 0.14f), CircleShape)
                     )
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(92.dp)
+                            .size(88.dp)
                             .background(Color(0xFFFBBF24), CircleShape)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.NotificationsActive,
                             contentDescription = "Pengingat aktif",
-                            tint = Color(0xFF0B3B30),
-                            modifier = Modifier.size(46.dp)
+                            tint = Color(0xFF1F2937),
+                            modifier = Modifier.size(44.dp)
                         )
                     }
                 }
@@ -352,14 +466,14 @@ private fun FullScreenReminderContent(
                     textAlign = TextAlign.Center
                 )
                 Surface(
-                    color = Color.White.copy(alpha = 0.12f),
+                    color = Color.White.copy(alpha = 0.16f),
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = message,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = Color.White.copy(alpha = 0.94f),
+                        color = Color.White.copy(alpha = 0.96f),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)
                     )
@@ -378,12 +492,29 @@ private fun FullScreenReminderContent(
                             contentColor = Color.White
                         ),
                         shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(vertical = 16.dp),
+                        contentPadding = PaddingValues(vertical = 15.dp),
                         modifier = Modifier.fillMaxWidth().testTag("fullscreen_mark_done_button")
                     ) {
                         Icon(Icons.Filled.CheckCircle, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Tandai Selesai", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    }
+                }
+
+                if (phone.isNotBlank()) {
+                    Button(
+                        onClick = onWhatsApp,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = WhatsAppGreen,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(vertical = 13.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("fullscreen_wa_button")
+                    ) {
+                        Icon(Icons.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Chat WhatsApp Anggota")
                     }
                 }
 
@@ -394,7 +525,7 @@ private fun FullScreenReminderContent(
                     OutlinedButton(
                         onClick = onSnooze,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        border = androidx.compose.foundation.BorderStroke(1.5.dp, Color.White.copy(alpha = 0.65f)),
+                        border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.7f)),
                         shape = RoundedCornerShape(16.dp),
                         contentPadding = PaddingValues(vertical = 14.dp),
                         modifier = Modifier.weight(1f).testTag("fullscreen_snooze_button")
@@ -407,7 +538,7 @@ private fun FullScreenReminderContent(
                         onClick = onOpenApp,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0xFFFBBF24),
-                            contentColor = Color(0xFF073B30)
+                            contentColor = Color(0xFF1F2937)
                         ),
                         shape = RoundedCornerShape(16.dp),
                         contentPadding = PaddingValues(vertical = 14.dp),
@@ -419,14 +550,13 @@ private fun FullScreenReminderContent(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
                 TextButton(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth().testTag("fullscreen_dismiss_button")
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White.copy(alpha = 0.85f))
+                    Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White.copy(alpha = 0.88f))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Tutup Notifikasi", color = Color.White.copy(alpha = 0.9f))
+                    Text("Tutup Notifikasi", color = Color.White.copy(alpha = 0.92f))
                 }
             }
         }

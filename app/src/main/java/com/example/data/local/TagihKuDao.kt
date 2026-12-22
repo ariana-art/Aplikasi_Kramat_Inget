@@ -66,20 +66,26 @@ interface TagihKuDao {
     @Query("SELECT * FROM bills")
     suspend fun getAllBillsOnce(): List<BillEntity>
 
+    @Query("SELECT * FROM bills WHERE id = :id LIMIT 1")
+    suspend fun getBillById(id: String): BillEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBill(bill: BillEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBills(bills: List<BillEntity>)
 
-    @Query("UPDATE bills SET status = 'PAID', paidAtMillis = :paidAt, reminderEnabled = 0, updatedAtMillis = :paidAt WHERE id = :id")
+    @Query("UPDATE bills SET status = 'PAID', paidAtMillis = :paidAt, reminderEnabled = 0, syncPending = 1, updatedAtMillis = :paidAt WHERE id = :id")
     suspend fun markBillPaid(id: String, paidAt: Long)
 
-    @Query("UPDATE bills SET status = :status, paidAtMillis = NULL, reminderEnabled = 1, updatedAtMillis = :now WHERE id = :id")
+    @Query("UPDATE bills SET status = :status, paidAtMillis = NULL, reminderEnabled = 1, syncPending = 1, updatedAtMillis = :now WHERE id = :id")
     suspend fun reopenBill(id: String, status: String, now: Long)
 
-    @Query("UPDATE bills SET reminderEnabled = :enabled, reminderTimeMillis = :reminderTimeMillis, updatedAtMillis = :now WHERE id = :id")
+    @Query("UPDATE bills SET reminderEnabled = :enabled, reminderTimeMillis = :reminderTimeMillis, syncPending = 1, updatedAtMillis = :now WHERE id = :id")
     suspend fun toggleBillReminder(id: String, enabled: Boolean, reminderTimeMillis: Long, now: Long)
+
+    @Query("UPDATE bills SET syncPending = :pending WHERE id = :id")
+    suspend fun updateBillSyncPending(id: String, pending: Boolean)
 
     @Query("DELETE FROM bills WHERE id = :id")
     suspend fun deleteBillById(id: String)

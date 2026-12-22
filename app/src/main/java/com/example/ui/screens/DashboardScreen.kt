@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -69,6 +70,7 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.dueCountdownLabel
 import com.example.ui.theme.DueTodayAmber
 import com.example.ui.theme.DueTodayAmberContainer
+import com.example.ui.theme.LocalAppAccents
 import com.example.ui.theme.OverdueRed
 import com.example.ui.theme.OverdueRedContainer
 import com.example.ui.theme.PaidGreen
@@ -84,6 +86,7 @@ fun AdminDashboardScreen(
     hasNotificationPermission: Boolean,
     onRequestNotificationPermission: () -> Unit,
     onUpdateDataClick: () -> Unit,
+    onOpenThemePicker: () -> Unit,
     onSwitchAccountClick: () -> Unit,
     onAddBillClick: () -> Unit,
     onAddRembugClick: () -> Unit,
@@ -95,6 +98,7 @@ fun AdminDashboardScreen(
     modifier: Modifier = Modifier
 ) {
     val summary = computeDashboardSummary(bills)
+    val pendingSyncCount = bills.count { it.syncPending }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -133,22 +137,34 @@ fun AdminDashboardScreen(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "Mode Admin • Offline Database",
+                                text = "Mode Admin • Online Google Sheets",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
                     }
                 }
-                IconButton(
-                    onClick = onSwitchAccountClick,
-                    modifier = Modifier.testTag("switch_account_top_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SwapHoriz,
-                        contentDescription = "Ganti Akun",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onOpenThemePicker,
+                        modifier = Modifier.testTag("admin_theme_picker_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Palette,
+                            contentDescription = "Pilih Tema Warna",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(
+                        onClick = onSwitchAccountClick,
+                        modifier = Modifier.testTag("switch_account_top_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SwapHoriz,
+                            contentDescription = "Ganti Akun",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
@@ -158,6 +174,7 @@ fun AdminDashboardScreen(
             UpdateDataCard(
                 syncConfig = syncConfig,
                 isSyncing = isSyncing,
+                pendingSyncCount = pendingSyncCount,
                 onUpdateClick = onUpdateDataClick
             )
         }
@@ -262,11 +279,16 @@ fun AdminDashboardScreen(
 fun UpdateDataCard(
     syncConfig: SyncConfig,
     isSyncing: Boolean,
+    pendingSyncCount: Int = 0,
     onUpdateClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sourceHint = if (syncConfig.spreadsheetUrl.isNotBlank()) "Tautan Google Sheets CSV aktif"
-    else "Database lokal HP (siap impor CSV/Backup)"
+    val hasScript = syncConfig.appsScriptUrl.isNotBlank()
+    val sourceHint = buildString {
+        append("Online: DATA REMBUG & DATA JADWAL")
+        if (pendingSyncCount > 0) append(" • $pendingSyncCount belum kirim")
+        else if (hasScript) append(" • 2 arah")
+    }
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -396,7 +418,7 @@ fun HeroSummaryCard(
     rembugCount: Int
 ) {
     val gradient = Brush.linearGradient(
-        colors = listOf(Color(0xFF0B5D4B), Color(0xFF13735F), Color(0xFF15616D))
+        colors = LocalAppAccents.current.heroGradient
     )
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -570,6 +592,19 @@ fun UrgentBillCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         BillSourceTag(source = bill.parsedSource)
+                    }
+                    if (bill.createdBy.isNotBlank() || bill.syncPending) {
+                        val meta = listOfNotNull(
+                            bill.createdBy.takeIf { it.isNotBlank() }?.let { "Oleh: $it" },
+                            if (bill.syncPending) "Belum kirim" else null
+                        ).joinToString(" • ")
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (bill.syncPending) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

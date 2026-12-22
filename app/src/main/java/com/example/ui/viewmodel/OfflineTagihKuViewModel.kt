@@ -289,6 +289,9 @@ class OfflineTagihKuViewModel(
             result.onSuccess { rembug ->
                 _events.tryEmit("Data rembug \"${rembug.name}\" tersimpan.")
                 onSaved(rembug)
+                launch {
+                    repository.tryPushRembugOnline(rembug)
+                }
             }.onFailure { err ->
                 _events.tryEmit(err.message ?: "Gagal menyimpan rembug.")
             }
@@ -379,6 +382,7 @@ class OfflineTagihKuViewModel(
     ) {
         viewModelScope.launch {
             _isBusy.value = true
+            val petugasName = activeAccount.value?.displayName.orEmpty()
             val result = repository.saveBill(
                 existingId = existingId,
                 existingStatus = existingStatus,
@@ -395,12 +399,20 @@ class OfflineTagihKuViewModel(
                 reminderTimeMillis = reminderTimeMillis,
                 reminderEnabled = reminderEnabled,
                 notes = notes,
-                source = source
+                source = source,
+                createdBy = petugasName
             )
             _isBusy.value = false
             result.onSuccess { bill ->
                 _events.tryEmit("Pengingat ${bill.parsedPurpose.label} \"${bill.memberName}\" tersimpan.")
                 onSaved(bill)
+                launch {
+                    val pushRes = repository.tryPushBillOnline(bill, petugasName)
+                    if (pushRes != null) {
+                        pushRes.onSuccess { _events.tryEmit("Terekap online ke DATA JADWAL.") }
+                            .onFailure { err -> _events.tryEmit("Tersimpan lokal (belum terkirim): ${err.message}") }
+                    }
+                }
             }.onFailure { err ->
                 _events.tryEmit(err.message ?: "Gagal menyimpan pengingat.")
             }
@@ -413,6 +425,10 @@ class OfflineTagihKuViewModel(
             val label = if (bill.parsedPurpose == BillPurpose.KUNJUNGAN) "SELESAI" else "LUNAS"
             _events.tryEmit("${bill.parsedPurpose.label} \"${bill.memberName}\" masuk ke Histori Tagih ($label).")
             onDone()
+            val updated = repository.getBillDomainById(bill.id)
+            if (updated != null) {
+                repository.tryPushBillOnline(updated, activeAccount.value?.displayName.orEmpty())
+            }
         }
     }
 
@@ -421,6 +437,10 @@ class OfflineTagihKuViewModel(
             repository.reopenBill(bill.id, bill.dueDateMillis)
             _events.tryEmit("Pengingat \"${bill.memberName}\" dibuka kembali.")
             onDone()
+            val updated = repository.getBillDomainById(bill.id)
+            if (updated != null) {
+                repository.tryPushBillOnline(updated, activeAccount.value?.displayName.orEmpty())
+            }
         }
     }
 
@@ -431,6 +451,10 @@ class OfflineTagihKuViewModel(
                 if (enabled) "Pengingat untuk ${bill.memberName} aktif."
                 else "Pengingat untuk ${bill.memberName} dimatikan."
             )
+            val updated = repository.getBillDomainById(bill.id)
+            if (updated != null) {
+                repository.tryPushBillOnline(updated, activeAccount.value?.displayName.orEmpty())
+            }
         }
     }
 
@@ -439,32 +463,59 @@ class OfflineTagihKuViewModel(
             repository.deleteBill(bill.id)
             _events.tryEmit("Pengingat \"${bill.memberName}\" dihapus.")
             onDone()
+            repository.tryDeleteBillOnline(bill.id)
         }
     }
 
-    // --- Manual "Update Data" Sync & Import/Export ---
+    // --- Online Google Spreadsheet Config & Sync ---
     fun saveSpreadsheetUrl(url: String) {
         viewModelScope.launch {
             repository.updateSpreadsheetUrl(url)
             _events.tryEmit(
-                if (url.isBlank()) "Tautan CSV dikosongkan. Update Data menggunakan database lokal HP."
+                if (url.isBlank()) "Tautan CSV tambahan dikosongkan."
                 else "Tautan sinkronisasi CSV disimpan."
             )
         }
     }
 
-    fun triggerUpdateData() {
-        val acc = activeAccount.value
+    fun saveOnlineSyncConfig(
+        spreadsheetId: String,
+        appsScriptUrl: String,
+        autoSyncEnabled: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.updateOnlineSyncConfig(spreadsheetId, appsScriptUrl, autoSyncEnabled)
+            _events.tryEmit("Pengaturan database online Google Sheets disimpan.")
+        }
+    }
+
+    fun pushAllSchedulesOnline() {
+        val petugas = activeAccount.value?.displayName.orEmpty()
         viewModelScope.launch {
             _isSyncing.value = true
+            val result = repository.pushAllSchedulesOnline(petugas)
+            _isSyncing.value = false
+            result.onSuccess { msg -> _events.tryEmit(msg) }
+                .onFailure { err -> _events.tryEmit(err.message ?: "Gagal mengirim ke DATA JADWAL.") }
+        }
+    }
+
+    fun triggerUpdateData(silentIfFail: Boolean = false) {
+        val acc = activeAccount.value
+        viewModelScope.launch {
+            if (!silentIfFail) _isSyncing.value = true
             val result = repository.performManualUpdate(
                 remindDaysBefore = acc?.remindDaysBefore ?: 1,
                 reminderHour = acc?.reminderHour ?: 8,
-                reminderMinute = acc?.reminderMinute ?: 0
+                reminderMinute = acc?.reminderMinute ?: 0,
+                fallbackPetugas = acc?.displayName.orEmpty()
             )
-            _isSyncing.value = false
-            result.onSuccess { msg -> _events.tryEmit(msg) }
-                .onFailure { err -> _events.tryEmit(err.message ?: "Gagal memperbarui data.") }
+            if (!silentIfFail) _isSyncing.value = false
+            result.onSuccess { msg ->
+                if (!silentIfFail) _events.tryEmit(msg)
+            }.onFailure { err ->
+                if (!silentIfFail) _events.tryEmit(err.message ?: "Gagal menyinkronkan data online.")
+            }
         }
     }
 

@@ -43,6 +43,7 @@ class BillReminderReceiver : BroadcastReceiver() {
                 }
                 val prefs = NotificationPrefsStore.ensureLoaded(context)
                 val billId = intent.getStringExtra(ReminderScheduler.EXTRA_BILL_ID)
+                val phone = intent.getStringExtra(ReminderScheduler.EXTRA_PHONE).orEmpty()
                 val type = intent.getStringExtra(ReminderScheduler.EXTRA_TYPE) ?: ReminderScheduler.TYPE_BILL
                 val title = intent.getStringExtra(ReminderScheduler.EXTRA_TITLE) ?: "Pengingat Kramat Inget"
                 val message = intent.getStringExtra(ReminderScheduler.EXTRA_MESSAGE)
@@ -53,7 +54,8 @@ class BillReminderReceiver : BroadcastReceiver() {
                     type = type,
                     title = title,
                     message = message,
-                    delayMinutes = prefs.snoozeMinutes
+                    delayMinutes = prefs.snoozeMinutes,
+                    phone = phone
                 )
                 return
             }
@@ -61,6 +63,7 @@ class BillReminderReceiver : BroadcastReceiver() {
 
         val type = intent.getStringExtra(ReminderScheduler.EXTRA_TYPE) ?: ReminderScheduler.TYPE_BILL
         val billId = intent.getStringExtra(ReminderScheduler.EXTRA_BILL_ID)
+        val phone = intent.getStringExtra(ReminderScheduler.EXTRA_PHONE).orEmpty()
         val title = intent.getStringExtra(ReminderScheduler.EXTRA_TITLE) ?: "Pengingat Kramat Inget"
         val message = intent.getStringExtra(ReminderScheduler.EXTRA_MESSAGE)
             ?: "Periksa Aplikasi Kramat Inget untuk jadwal tagihan & kunjungan terbaru."
@@ -79,7 +82,8 @@ class BillReminderReceiver : BroadcastReceiver() {
             title = title,
             message = message,
             openBillId = billId,
-            type = type
+            type = type,
+            phone = phone
         )
     }
 }
