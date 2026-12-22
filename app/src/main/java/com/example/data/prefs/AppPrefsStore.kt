@@ -175,4 +175,53 @@ object AppPrefsStore {
         _state.value = normalized
         return normalized
     }
+
+    // --- Unread Chat Read Timestamp (per local account) ---
+    private const val KEY_CHAT_READ_PREFIX = "last_read_chat_ts_"
+    private val _chatReadTimestamps = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val chatReadTimestamps: StateFlow<Map<String, Long>> = _chatReadTimestamps.asStateFlow()
+
+    fun getLastReadChatMillis(context: Context, accountId: String): Long {
+        if (accountId.isBlank()) return 0L
+        val current = _chatReadTimestamps.value[accountId]
+        if (current != null) return current
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val saved = sp.getLong(KEY_CHAT_READ_PREFIX + accountId, 0L)
+        _chatReadTimestamps.value = _chatReadTimestamps.value + (accountId to saved)
+        return saved
+    }
+
+    fun setLastReadChatMillis(context: Context, accountId: String, timestampMillis: Long) {
+        if (accountId.isBlank()) return
+        val prev = getLastReadChatMillis(context, accountId)
+        val next = maxOf(prev, timestampMillis)
+        if (next == prev && _chatReadTimestamps.value.containsKey(accountId)) return
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        sp.edit().putLong(KEY_CHAT_READ_PREFIX + accountId, next).apply()
+        _chatReadTimestamps.value = _chatReadTimestamps.value + (accountId to next)
+    }
+
+    // --- Admin Incoming Bill Baseline Tracking ---
+    private const val KEY_ADMIN_SEEN_BILLS_INIT = "admin_seen_bills_initialized"
+    private const val KEY_ADMIN_SEEN_BILLS_SET = "admin_seen_bill_ids"
+
+    fun isAdminSeenBillsInitialized(context: Context): Boolean {
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return sp.getBoolean(KEY_ADMIN_SEEN_BILLS_INIT, false)
+    }
+
+    fun getAdminSeenBillIds(context: Context): Set<String> {
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return sp.getStringSet(KEY_ADMIN_SEEN_BILLS_SET, emptySet()).orEmpty().toSet()
+    }
+
+    fun saveAdminSeenBillIds(context: Context, ids: Set<String>) {
+        // Keep bounded to avoid unbounded SharedPreferences growth
+        val bounded = if (ids.size > 1500) ids.toList().takeLast(1500).toSet() else ids
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        sp.edit()
+            .putBoolean(KEY_ADMIN_SEEN_BILLS_INIT, true)
+            .putStringSet(KEY_ADMIN_SEEN_BILLS_SET, bounded)
+            .apply()
+    }
 }

@@ -53,7 +53,7 @@ data class OnlinePullResult(
 object GoogleSheetsOnlineSync {
     const val DEFAULT_SPREADSHEET_ID = "149QCvkQRquGtCKLQwqu-OvNrlY7uWXDavrMq_VY9r1U"
     const val DEFAULT_APPS_SCRIPT_URL =
-        "https://script.google.com/macros/s/AKfycbxNUcZXC79kfvXK8p0rA6w3arb9ZeqatoOb9-kgRxJ3KJbiXR_R3c94la58f1C6LbFX/exec"
+        "https://script.google.com/macros/s/AKfycbwr8mh0OZ8Trqi-Gwzs_sb_B-5n_m80BEkhOF5mjjgkK4i3TT8cSteVbXUZjTUecQD8/exec"
     const val SHEET_DATA_REMBUG = "DATA REMBUG"
     const val SHEET_DATA_JADWAL = "DATA JADWAL"
     const val SHEET_DATA_CHAT = "DATA CHAT"
@@ -88,7 +88,10 @@ object GoogleSheetsOnlineSync {
         return "https://docs.google.com/spreadsheets/d/$id/edit"
     }
 
-    suspend fun pullAll(spreadsheetIdRaw: String): OnlinePullResult = withContext(Dispatchers.IO) {
+    suspend fun pullAll(
+        spreadsheetIdRaw: String,
+        appsScriptUrl: String = DEFAULT_APPS_SCRIPT_URL
+    ): OnlinePullResult = withContext(Dispatchers.IO) {
         val id = extractSpreadsheetId(spreadsheetIdRaw)
 
         val rembugFetch = SpreadsheetParser.fetchCsvFromUrl(sheetCsvUrl(id, SHEET_DATA_REMBUG))
@@ -97,11 +100,9 @@ object GoogleSheetsOnlineSync {
         }
         val rembugError = rembugFetch.exceptionOrNull()?.let { formatSheetReadError(SHEET_DATA_REMBUG, it) }
 
-        val jadwalFetch = SpreadsheetParser.fetchCsvFromUrl(sheetCsvUrl(id, SHEET_DATA_JADWAL))
-        val jadwalRows = jadwalFetch.getOrNull()?.let { csv ->
-            parseJadwalCsv(csv)
-        }.orEmpty()
-        val jadwalError = jadwalFetch.exceptionOrNull()?.let { formatSheetReadError(SHEET_DATA_JADWAL, it) }
+        val jadwalPull = pullJadwal(id, appsScriptUrl)
+        val jadwalRows = jadwalPull.getOrNull().orEmpty()
+        val jadwalError = jadwalPull.exceptionOrNull()?.message
 
         OnlinePullResult(
             rembugResult = rembugResult,
@@ -109,6 +110,131 @@ object GoogleSheetsOnlineSync {
             rembugError = rembugError,
             jadwalError = jadwalError
         )
+    }
+
+    suspend fun pullJadwal(
+        spreadsheetIdRaw: String,
+        appsScriptUrl: String = DEFAULT_APPS_SCRIPT_URL
+    ): Result<List<OnlineScheduleRow>> = withContext(Dispatchers.IO) {
+        val cleanScriptUrl = appsScriptUrl.trim().ifBlank { DEFAULT_APPS_SCRIPT_URL }
+        var scriptError: Throwable? = null
+
+        // 1. Try Apps Script doGet?action=get_jadwal first (real-time live read, no gviz cache delay)
+        if (cleanScriptUrl.startsWith("https://", ignoreCase = true) ||
+            cleanScriptUrl.startsWith("http://", ignoreCase = true)
+        ) {
+            val sep = if (cleanScriptUrl.contains("?")) "&" else "?"
+            val url = "${cleanScriptUrl}${sep}action=get_jadwal"
+            val scriptResult = runCatching {
+                val req = Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("Accept", "application/json,text/plain,*/*")
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        throw IllegalStateException("HTTP ${resp.code}")
+                    }
+                    if (body.trimStart().startsWith("<!DOCTYPE html", ignoreCase = true) ||
+                        body.trimStart().startsWith("<html", ignoreCase = true)
+                    ) {
+                        throw IllegalStateException("Apps Script perlu akses 'Anyone'.")
+                    }
+                    val json = JSONObject(body)
+                    if (!json.optBoolean("ok", true)) {
+                        throw IllegalStateException(json.optString("error", "Gagal membaca DATA JADWAL."))
+                    }
+                    if (!json.has("items")) {
+                        throw IllegalStateException("Apps Script belum mendukung get_jadwal.")
+                    }
+                    parseJadwalJsonArray(json.optJSONArray("items") ?: JSONArray())
+                }
+            }
+            if (scriptResult.isSuccess) return@withContext scriptResult
+            scriptError = scriptResult.exceptionOrNull()
+        }
+
+        // 2. Fallback to gviz CSV read of DATA JADWAL
+        val id = extractSpreadsheetId(spreadsheetIdRaw)
+        val jadwalFetch = SpreadsheetParser.fetchCsvFromUrl(sheetCsvUrl(id, SHEET_DATA_JADWAL))
+        jadwalFetch.fold(
+            onSuccess = { csv -> Result.success(parseJadwalCsv(csv)) },
+            onFailure = { csvErr ->
+                val msg = scriptError?.message ?: formatSheetReadError(SHEET_DATA_JADWAL, csvErr)
+                Result.failure(IllegalStateException(msg))
+            }
+        )
+    }
+
+    fun parseJadwalJsonArray(array: JSONArray): List<OnlineScheduleRow> {
+        val rows = mutableListOf<OnlineScheduleRow>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val rawId = obj.optString("id").trim()
+            val memberName = obj.optString("nama").trim()
+            val rembugName = obj.optString("rembug").trim()
+            if (memberName.isBlank() && rembugName.isBlank()) continue
+
+            val village = obj.optString("desa").trim()
+            val purposeRaw = obj.optString("keperluan").trim()
+            val purpose = if (purposeRaw.contains("kunjung", ignoreCase = true)) {
+                BillPurpose.KUNJUNGAN
+            } else {
+                BillPurpose.TAGIHAN
+            }
+            val rawDate = obj.optString("tanggal").trim()
+            val rawTime = obj.optString("jam").trim()
+            val amount = obj.optLong("nominal", 0L).coerceIn(0L, 1_000_000_000_000L)
+            val status = parseJadwalStatus(obj.optString("status"))
+            val phone = obj.optString("telepon").trim()
+            val notes = obj.optString("catatan").trim()
+            val createdBy = obj.optString("petugas").trim()
+            val rawTitle = obj.optString("judul").trim()
+
+            val hasInputData = rawId.isNotBlank() ||
+                rawDate.isNotBlank() ||
+                rawTitle.isNotBlank() ||
+                amount > 0L ||
+                createdBy.isNotBlank()
+            if (!hasInputData) continue
+
+            val dueMillis = parseDateAndTimeMillis(rawDate, rawTime)
+            val title = rawTitle.ifBlank { "${purpose.label} • ${memberName.ifBlank { rembugName }}" }
+            val resolvedId = if (rawId.isNotBlank()) rawId.take(100) else {
+                sanitizeDocId("gs_${rembugName}_${memberName}_${dueMillis / 60_000L}", "gs")
+            }
+            val updatedMillis = parseTimestampMillis(obj.optString("diperbarui"))
+                .takeIf { it > 0L } ?: System.currentTimeMillis()
+            val reminderFlagRaw = obj.optString("pengingat_aktif").trim()
+            val reminderEnabled = when {
+                status == BillStatus.PAID -> false
+                reminderFlagRaw.equals("tidak", ignoreCase = true) ||
+                    reminderFlagRaw.equals("false", ignoreCase = true) ||
+                    reminderFlagRaw.equals("0", ignoreCase = true) -> false
+                else -> true
+            }
+            rows.add(
+                OnlineScheduleRow(
+                    id = resolvedId,
+                    purpose = purpose,
+                    memberName = memberName.ifBlank { rembugName }.take(120),
+                    memberCode = obj.optString("kode_anggota").trim().ifBlank { "AGT" }.take(40),
+                    memberPhone = phone.take(30),
+                    village = village.take(80),
+                    rembugName = rembugName.take(100),
+                    title = title.take(160),
+                    amount = amount,
+                    dueDateMillis = dueMillis,
+                    status = status,
+                    notes = notes.take(500),
+                    createdBy = createdBy.take(80),
+                    updatedAtMillis = updatedMillis,
+                    reminderEnabled = reminderEnabled
+                )
+            )
+        }
+        return rows
     }
 
     private fun formatSheetReadError(sheetName: String, err: Throwable): String {
@@ -917,6 +1043,14 @@ function getOrCreateSheet(name, headers) {
 function doGet(e) {
   try {
     const action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action).trim() : '';
+    if (action === 'get_jadwal') {
+      const jadwalSheet = getOrCreateSheet(SHEET_JADWAL, JADWAL_HEADERS);
+      const items = readJadwalRows(jadwalSheet);
+      return jsonOk('Data jadwal berhasil dimuat.', {
+        count: items.length,
+        items: items
+      });
+    }
     if (action === 'get_chat') {
       const chatSheet = getOrCreateSheet(SHEET_CHAT, CHAT_HEADERS);
       const limit = Math.min(Math.max(Number((e.parameter && e.parameter.limit) || 300), 1), 500);
@@ -1337,6 +1471,54 @@ function deleteAnggotaFlexible(sheet, d) {
     }
   }
   return removed;
+}
+
+function readJadwalRows(sheet) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+  const values = sheet.getRange(2, 1, lastRow - 1, JADWAL_HEADERS.length).getValues();
+  const list = [];
+  for (let i = 0; i < values.length; i++) {
+    const r = values[i];
+    const id = String(r[0] || '').trim();
+    const nama = String(r[4] || '').trim();
+    const rembug = String(r[3] || '').trim();
+    if (!nama && !rembug) continue;
+    const stripQuote = function(v) { return String(v == null ? '' : v).replace(/^'/, '').trim(); };
+    let tgl = r[9];
+    if (tgl instanceof Date) {
+      tgl = Utilities.formatDate(tgl, Session.getScriptTimeZone() || 'Asia/Jakarta', 'yyyy-MM-dd');
+    } else {
+      tgl = stripQuote(tgl);
+    }
+    let jam = r[10];
+    if (jam instanceof Date) {
+      jam = Utilities.formatDate(jam, Session.getScriptTimeZone() || 'Asia/Jakarta', 'HH:mm');
+    } else {
+      jam = stripQuote(jam);
+    }
+    list.push({
+      id: id,
+      keperluan: String(r[1] || 'Tagihan').trim(),
+      desa: String(r[2] || '').trim(),
+      rembug: rembug,
+      nama: nama,
+      kode_anggota: String(r[5] || '').trim(),
+      telepon: stripQuote(r[6]),
+      judul: String(r[7] || '').trim(),
+      nominal: Number(r[8] || 0),
+      tanggal: tgl,
+      jam: jam,
+      status: String(r[11] || 'MENUNGGU').trim(),
+      catatan: String(r[12] || '').trim(),
+      petugas: String(r[13] || '').trim(),
+      pengingat_aktif: String(r[14] || 'YA').trim(),
+      diperbarui: r[15] instanceof Date
+        ? Utilities.formatDate(r[15], Session.getScriptTimeZone() || 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss')
+        : stripQuote(r[15])
+    });
+  }
+  return list;
 }
 
 function readChatMessages(sheet, limit) {

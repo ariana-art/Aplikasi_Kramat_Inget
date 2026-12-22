@@ -35,7 +35,10 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -72,13 +75,18 @@ import com.example.data.model.Rembug
 import com.example.data.model.SyncSourceType
 import com.example.data.model.formatDateTime
 import com.example.data.model.formatRupiah
+import com.example.data.prefs.AppPrefsStore
 import com.example.data.spreadsheet.SpreadsheetParser
 import com.example.notifications.ReminderScheduler
+import com.example.ui.components.BottomBar3DContainer
+import com.example.ui.components.ChatUnreadBadge3D
 import com.example.ui.components.QuickThemePickerDialog
+import com.example.ui.components.raisedTile3D
 import com.example.ui.viewmodel.AdminTab
 import com.example.ui.viewmodel.GeneralTab
 import com.example.ui.viewmodel.OfflineTagihKuViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -123,7 +131,10 @@ fun MainAppScaffold(
     val importPreview by viewModel.importPreview.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
+    val isJadwalSyncing by viewModel.isJadwalSyncing.collectAsStateWithLifecycle()
+    val jadwalSyncSeq by viewModel.jadwalSyncSeq.collectAsStateWithLifecycle()
     val pendingOpenBillId by viewModel.pendingOpenBillId.collectAsStateWithLifecycle()
+    val chatReadMap by AppPrefsStore.chatReadTimestamps.collectAsStateWithLifecycle()
 
     // Apply optional Rembug filter for Akun Umum
     val rembugFilter = if (!isAdmin) activeAccount.rembugFilter.trim() else ""
@@ -169,6 +180,28 @@ fun MainAppScaffold(
 
     val detailBill = remember(allBills, detailBillId) {
         detailBillId?.let { id -> allBills.firstOrNull { it.id == id } }
+    }
+
+    // Load persisted last-read chat timestamp for active account and compute unread incoming count
+    LaunchedEffect(activeAccount.id) {
+        AppPrefsStore.getLastReadChatMillis(context, activeAccount.id)
+    }
+    val isViewingChat = (isAdmin && showAdminChat) || (!isAdmin && generalTab == GeneralTab.CHAT)
+    val lastReadChatMillis = chatReadMap[activeAccount.id] ?: 0L
+    val unreadChatCount = remember(chatMessages, lastReadChatMillis, activeAccount.displayName, activeAccount.role, isViewingChat) {
+        if (isViewingChat) 0
+        else chatMessages.count { msg ->
+            val isMine = msg.senderName.equals(activeAccount.displayName, ignoreCase = true) &&
+                msg.senderRole == activeAccount.role
+            !isMine && msg.createdAtMillis > lastReadChatMillis
+        }
+    }
+    // Clear unread count whenever user opens chat or receives new messages while viewing chat
+    LaunchedEffect(isViewingChat, chatMessages, activeAccount.id) {
+        if (isViewingChat) {
+            val latestTs = chatMessages.maxOfOrNull { it.createdAtMillis } ?: System.currentTimeMillis()
+            AppPrefsStore.setLastReadChatMillis(context, activeAccount.id, maxOf(latestTs, System.currentTimeMillis()))
+        }
     }
 
     // SAF file launchers (zero storage permission)
@@ -277,6 +310,53 @@ fun MainAppScaffold(
         }
     }
 
+    // Real-time auto-polling of DATA JADWAL every 10s while viewing Pengingat/Beranda/Histori
+    val shouldPollJadwal = if (isAdmin) {
+        !showAdminChat && (adminTab == AdminTab.HOME || adminTab == AdminTab.BILLS || adminTab == AdminTab.HISTORY)
+    } else {
+        generalTab == GeneralTab.REMINDER || generalTab == GeneralTab.HISTORY
+    }
+    LaunchedEffect(activeAccount.id, shouldPollJadwal) {
+        if (!shouldPollJadwal) return@LaunchedEffect
+        viewModel.refreshJadwalLive(silentIfFail = true)
+        while (true) {
+            delay(10_000L)
+            viewModel.refreshJadwalLive(silentIfFail = true)
+        }
+    }
+
+    // Background polling of DATA CHAT every 15s when NOT inside TeamChatScreen so unread badge updates live
+    LaunchedEffect(activeAccount.id, isViewingChat) {
+        if (isViewingChat) return@LaunchedEffect
+        viewModel.refreshChat(silentIfFail = true)
+        while (true) {
+            delay(15_000L)
+            viewModel.refreshChat(silentIfFail = true)
+        }
+    }
+
+    // Admin-only notification when new Tagihan / Kunjungan arrives from remote sync
+    LaunchedEffect(jadwalSyncSeq, isAdmin, activeAccount.displayName) {
+        if (!isAdmin || jadwalSyncSeq <= 0) return@LaunchedEffect
+        val initialized = AppPrefsStore.isAdminSeenBillsInitialized(context)
+        val currentIds = allBills.map { it.id }.toSet()
+        if (!initialized) {
+            AppPrefsStore.saveAdminSeenBillIds(context, currentIds)
+            return@LaunchedEffect
+        }
+        val seenIds = AppPrefsStore.getAdminSeenBillIds(context)
+        val newlyArrived = allBills.filter { bill ->
+            bill.id !in seenIds &&
+                !bill.syncPending &&
+                bill.parsedStatus != BillStatus.PAID &&
+                !bill.createdBy.equals(activeAccount.displayName, ignoreCase = true)
+        }
+        if (newlyArrived.isNotEmpty()) {
+            ReminderScheduler.showAdminIncomingDataNotification(context, newlyArrived)
+        }
+        AppPrefsStore.saveAdminSeenBillIds(context, seenIds + currentIds)
+    }
+
     LaunchedEffect(deepLinkBillId) {
         if (!deepLinkBillId.isNullOrBlank()) {
             viewModel.requestOpenBill(deepLinkBillId)
@@ -292,9 +372,10 @@ fun MainAppScaffold(
         }
     }
 
-    // Keep local alarms in sync with Room data & active account preferences
-    LaunchedEffect(scopedBills, scopedRembug, activeAccount) {
+    // Keep local alarms (plus Admin 30-min advance alarms) in sync with Room data & active account preferences
+    LaunchedEffect(allBills, scopedBills, scopedRembug, activeAccount) {
         ReminderScheduler.syncUpcomingBillAlarms(context, scopedBills)
+        ReminderScheduler.syncAdminAdvanceBillAlarms(context, allBills, isAdmin)
         ReminderScheduler.clearAllRembugAlarms(context, scopedRembug)
         val pendingCount = scopedBills.count { it.effectiveStatus() != BillStatus.PAID }
         val overdueCount = scopedBills.count { it.effectiveStatus() == BillStatus.OVERDUE }
@@ -387,55 +468,95 @@ fun MainAppScaffold(
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 if (!useRail && !(isAdmin && showAdminChat)) {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
-                        navItems.forEach { item ->
-                            val selected = currentNavKey == item.key
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { onSelectNav(item.key) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = stringResource(item.labelRes)
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(item.labelRes),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                        style = if (navItems.size >= 6) {
-                                            MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
-                                        } else {
-                                            MaterialTheme.typography.labelMedium
+                    BottomBar3DContainer {
+                        NavigationBar(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            tonalElevation = 0.dp
+                        ) {
+                            navItems.forEach { item ->
+                                val selected = currentNavKey == item.key
+                                val showChatBadge = item.key == GeneralTab.CHAT.name && unreadChatCount > 0
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = { onSelectNav(item.key) },
+                                    icon = {
+                                        BadgedBox(
+                                            badge = {
+                                                if (showChatBadge) {
+                                                    ChatUnreadBadge3D(
+                                                        count = unreadChatCount,
+                                                        compact = true
+                                                    )
+                                                }
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                                contentDescription = stringResource(item.labelRes)
+                                            )
                                         }
-                                    )
-                                },
-                                modifier = Modifier.testTag(item.testTag)
-                            )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = stringResource(item.labelRes),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = if (navItems.size >= 6) {
+                                                MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
+                                            } else {
+                                                MaterialTheme.typography.labelMedium
+                                            }
+                                        )
+                                    },
+                                    modifier = Modifier.testTag(item.testTag)
+                                )
+                            }
                         }
                     }
                 }
             },
             floatingActionButton = {
+                val fabElevation = FloatingActionButtonDefaults.elevation(
+                    defaultElevation = 10.dp,
+                    pressedElevation = 4.dp,
+                    hoveredElevation = 12.dp
+                )
                 if (isAdmin && !showAdminChat) {
                     when (adminTab) {
                         AdminTab.HOME, AdminTab.BILLS -> ExtendedFloatingActionButton(
                             onClick = { editingBill = null; preselectedMember = null; showBillForm = true },
                             icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                             text = { Text("Pengingat") },
+                            shape = RoundedCornerShape(18.dp),
+                            elevation = fabElevation,
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.testTag("fab_add_bill")
+                            modifier = Modifier
+                                .raisedTile3D(
+                                    shape = RoundedCornerShape(18.dp),
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    elevation = 10.dp,
+                                    lipDepth = 3.5.dp
+                                )
+                                .testTag("fab_add_bill")
                         )
                         AdminTab.REMBUG -> ExtendedFloatingActionButton(
                             onClick = { editingRembug = null; showRembugForm = true },
                             icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                             text = { Text("Rembug") },
+                            shape = RoundedCornerShape(18.dp),
+                            elevation = fabElevation,
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.testTag("fab_add_rembug")
+                            modifier = Modifier
+                                .raisedTile3D(
+                                    shape = RoundedCornerShape(18.dp),
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    elevation = 10.dp,
+                                    lipDepth = 3.5.dp
+                                )
+                                .testTag("fab_add_rembug")
                         )
                         else -> Unit
                     }
@@ -444,9 +565,18 @@ fun MainAppScaffold(
                         onClick = { editingBill = null; preselectedMember = null; showBillForm = true },
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                         text = { Text("Pengingat") },
+                        shape = RoundedCornerShape(18.dp),
+                        elevation = fabElevation,
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.testTag("fab_add_reminder_general")
+                        modifier = Modifier
+                            .raisedTile3D(
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                elevation = 10.dp,
+                                lipDepth = 3.5.dp
+                            )
+                            .testTag("fab_add_reminder_general")
                     )
                 }
             }
@@ -463,14 +593,26 @@ fun MainAppScaffold(
                     ) {
                         navItems.forEach { item ->
                             val selected = currentNavKey == item.key
+                            val showChatBadge = item.key == GeneralTab.CHAT.name && unreadChatCount > 0
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { onSelectNav(item.key) },
                                 icon = {
-                                    Icon(
-                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = stringResource(item.labelRes)
-                                    )
+                                    BadgedBox(
+                                        badge = {
+                                            if (showChatBadge) {
+                                                ChatUnreadBadge3D(
+                                                    count = unreadChatCount,
+                                                    compact = true
+                                                )
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                            contentDescription = stringResource(item.labelRes)
+                                        )
+                                    }
                                 },
                                 label = { Text(stringResource(item.labelRes)) },
                                 modifier = Modifier.testTag(item.testTag)
@@ -523,6 +665,7 @@ fun MainAppScaffold(
                                     if (!ok) viewModel.emitMessage("Pastikan WhatsApp terpasang atau atur nomor HP anggota.")
                                 },
                                 latestChatMessage = chatMessages.lastOrNull(),
+                                unreadChatCount = unreadChatCount,
                                 onOpenChatClick = { showAdminChat = true }
                             )
                             AdminTab.BILLS -> BillsScreen(
@@ -540,7 +683,9 @@ fun MainAppScaffold(
                                     viewModel.toggleBillReminder(bill, enabled)
                                     if (enabled) ReminderScheduler.scheduleBillReminder(context, bill.copy(reminderEnabled = true))
                                     else ReminderScheduler.cancelBillReminder(context, bill.id)
-                                }
+                                },
+                                isSyncing = isJadwalSyncing || isSyncing,
+                                onRefreshClick = { viewModel.refreshJadwalLive(silentIfFail = false) }
                             )
                             AdminTab.HISTORY -> HistoriTagihScreen(
                                 bills = allBills,
@@ -682,17 +827,17 @@ fun MainAppScaffold(
                         when (generalTab) {
                             GeneralTab.REMINDER -> GeneralReminderHomeScreen(
                                 account = activeAccount,
-                                bills = scopedBills,
+                                bills = allBills,
                                 rembugList = scopedRembug,
                                 syncConfig = syncConfig,
-                                isSyncing = isSyncing,
+                                isSyncing = isJadwalSyncing || isSyncing,
                                 hasNotificationPermission = hasNotificationPermission,
                                 selectedFilter = billFilter,
                                 searchQuery = billSearch,
                                 onFilterChange = viewModel::setBillFilter,
                                 onSearchQueryChange = viewModel::setBillSearchQuery,
                                 onRequestNotificationPermission = requestNotifPermission,
-                                onUpdateDataClick = { viewModel.triggerUpdateData() },
+                                onUpdateDataClick = { viewModel.refreshJadwalLive(silentIfFail = false) },
                                 onImportAdminFileClick = {
                                     openJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                                 },
@@ -711,7 +856,7 @@ fun MainAppScaffold(
                                 onSwitchAccountClick = { viewModel.switchAccount() }
                             )
                             GeneralTab.HISTORY -> HistoriTagihScreen(
-                                bills = scopedBills,
+                                bills = allBills,
                                 selectedFilter = historyFilter,
                                 searchQuery = historySearch,
                                 onFilterChange = viewModel::setHistoryFilter,

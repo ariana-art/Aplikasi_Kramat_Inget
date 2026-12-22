@@ -20,6 +20,10 @@
     <string name="notif_channel_summary_desc">Ringkasan harian tagihan &amp; jadwal rembug yang perlu ditindaklanjuti</string>
     <string name="notif_channel_rembug_name">Pengingat Jadwal Rembug</string>
     <string name="notif_channel_rembug_desc">Notifikasi jadwal pertemuan rembug anggota</string>
+    <string name="notif_channel_admin_incoming_name">Data Masuk Baru (Admin)</string>
+    <string name="notif_channel_admin_incoming_desc">Notifikasi khusus Admin saat ada data tagihan atau kunjungan baru masuk dari tim</string>
+    <string name="notif_channel_admin_advance_name">Pengingat 30 Menit Sebelumnya (Admin)</string>
+    <string name="notif_channel_admin_advance_desc">Notifikasi khusus Admin 30 menit sebelum jadwal pengingat agar bisa mengingatkan lebih dulu</string>
 
     <string name="empty_bills_title">Belum Ada Tagihan</string>
     <string name="empty_bills_desc">Tambahkan tagihan di tampilan Admin atau klik Update Data untuk menarik data dari Admin.</string>

@@ -92,9 +92,10 @@ fun BillStatusBadge(
         )
     }
 
-    Surface(
-        color = bg,
-        shape = RoundedCornerShape(999.dp),
+    Pill3D(
+        backgroundColor = bg,
+        borderColor = fg.copy(alpha = 0.25f),
+        elevation = 3.dp,
         modifier = modifier
     ) {
         Row(
@@ -121,10 +122,11 @@ fun BillStatusBadge(
 @Composable
 fun BillSourceTag(source: BillSource, modifier: Modifier = Modifier) {
     val isSheet = source == BillSource.SPREADSHEET
-    Surface(
-        color = if (isSheet) MaterialTheme.colorScheme.tertiaryContainer
+    Pill3D(
+        backgroundColor = if (isSheet) MaterialTheme.colorScheme.tertiaryContainer
         else MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(8.dp),
+        elevation = 2.dp,
         modifier = modifier
     ) {
         Row(
@@ -153,10 +155,11 @@ fun BillSourceTag(source: BillSource, modifier: Modifier = Modifier) {
 @Composable
 fun BillPurposeTag(purpose: BillPurpose, modifier: Modifier = Modifier) {
     val isVisit = purpose == BillPurpose.KUNJUNGAN
-    Surface(
-        color = if (isVisit) MaterialTheme.colorScheme.tertiaryContainer
+    Pill3D(
+        backgroundColor = if (isVisit) MaterialTheme.colorScheme.tertiaryContainer
         else MaterialTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(8.dp),
+        elevation = 2.dp,
         modifier = modifier
     ) {
         Row(
@@ -235,44 +238,55 @@ fun TagihKuSearchBar(
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = modifier.fillMaxWidth(),
-        placeholder = {
-            Text(
-                text = placeholder,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .surface3D(
+                shape = RoundedCornerShape(18.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                elevation = 6.dp,
+                lipDepth = 2.dp
             )
-        },
-        leadingIcon = {
-            Icon(
-                imageVector = Icons.Filled.Search,
-                contentDescription = "Cari",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "Hapus pencarian"
-                    )
+    ) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = "Cari",
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = "Hapus pencarian"
+                        )
+                    }
                 }
-            }
-        },
-        singleLine = true,
-        shape = RoundedCornerShape(16.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(18.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = Color.Transparent
+            )
         )
-    )
+    }
 }
 
 @Composable
@@ -284,10 +298,11 @@ fun EmptyStateCard(
     showIllustration: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+    Card3D(
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        elevation = 8.dp,
+        lipDepth = 3.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -348,12 +363,10 @@ fun InitialsAvatar(
         .take(2)
         .joinToString("") { it.first().uppercase() }
         .ifEmpty { "AG" }
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(accentColor)
+    IconOrb3D(
+        baseColor = accentColor,
+        size = size,
+        elevation = 5.dp
     ) {
         Text(
             text = initials,
@@ -413,9 +426,12 @@ fun dueCountdownLabel(bill: Bill): String {
 
 @Composable
 fun ErrorBanner(message: String, modifier: Modifier = Modifier) {
-    Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = RoundedCornerShape(14.dp),
+    Card3D(
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f),
+        shape = RoundedCornerShape(16.dp),
+        elevation = 6.dp,
+        lipDepth = 2.5.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(

@@ -70,7 +70,10 @@ import com.example.data.model.INDONESIAN_DAYS
 import com.example.data.model.Member
 import com.example.data.model.Rembug
 import com.example.data.model.formatRupiah
+import com.example.ui.components.Card3D
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.IconOrb3D
+import com.example.ui.components.Pill3D
 import com.example.ui.components.TagihKuSearchBar
 
 @Composable
@@ -290,13 +293,14 @@ private fun RembugCard(
     onDelete: () -> Unit,
     onToggleReminder: (Boolean) -> Unit
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
+    Card3D(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(20.dp),
+        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f),
+        elevation = 8.dp,
+        lipDepth = 3.dp,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -306,12 +310,10 @@ private fun RembugCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.tertiaryContainer)
+                IconOrb3D(
+                    baseColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    size = 44.dp,
+                    elevation = 5.dp
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Groups,
@@ -465,12 +467,13 @@ private fun RembugDetailSheet(
                         .heightIn(max = 360.dp)
                 ) {
                     items(filteredMembers, key = { it.id }) { m ->
-                        Surface(
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onCreateReminder(m) }
+                        Card3D(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = RoundedCornerShape(14.dp),
+                            elevation = 4.dp,
+                            lipDepth = 2.dp,
+                            onClick = { onCreateReminder(m) },
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
                                 Row(

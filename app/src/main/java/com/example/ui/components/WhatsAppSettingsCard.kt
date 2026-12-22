@@ -84,10 +84,13 @@ fun WhatsAppSettingsCard(
         )
     }
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    Card3D(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, WhatsAppGreen.copy(alpha = 0.35f)),
+        borderColor = WhatsAppGreen.copy(alpha = 0.35f),
+        elevation = 10.dp,
+        lipDepth = 3.5.dp,
+        shadowTint = WhatsAppGreen.copy(alpha = 0.22f),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(

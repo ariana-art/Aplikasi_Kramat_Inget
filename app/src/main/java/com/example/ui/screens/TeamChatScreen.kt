@@ -65,7 +65,12 @@ import com.example.data.model.AccountRole
 import com.example.data.model.LocalAccount
 import com.example.data.model.TeamChatMessage
 import com.example.data.model.startOfDayMillis
+import com.example.ui.components.Card3D
+import com.example.ui.components.IconOrb3D
 import com.example.ui.components.InitialsAvatar
+import com.example.ui.components.Pill3D
+import com.example.ui.components.raisedTile3D
+import com.example.ui.components.surface3D
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -112,10 +117,11 @@ fun TeamChatScreen(
             .fillMaxSize()
             .imePadding()
     ) {
-        // Header bar
+        // Header bar (3D elevated)
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            shadowElevation = 1.dp,
+            shadowElevation = 8.dp,
+            tonalElevation = 2.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -137,19 +143,17 @@ fun TeamChatScreen(
                 } else {
                     Spacer(modifier = Modifier.width(8.dp))
                 }
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = CircleShape,
-                    modifier = Modifier.size(40.dp)
+                IconOrb3D(
+                    baseColor = MaterialTheme.colorScheme.primaryContainer,
+                    size = 42.dp,
+                    elevation = 5.dp
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Chat,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Chat,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -240,19 +244,17 @@ fun TeamChatScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                        shape = CircleShape,
-                        modifier = Modifier.size(72.dp)
+                    IconOrb3D(
+                        baseColor = MaterialTheme.colorScheme.primaryContainer,
+                        size = 76.dp,
+                        elevation = 9.dp
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Chat,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(34.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Chat,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(34.dp)
+                        )
                     }
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
@@ -344,6 +346,13 @@ fun TeamChatScreen(
                     ),
                     modifier = Modifier
                         .size(48.dp)
+                        .raisedTile3D(
+                            shape = CircleShape,
+                            containerColor = if (draft.isNotBlank()) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            elevation = if (draft.isNotBlank()) 8.dp else 2.dp,
+                            lipDepth = 2.5.dp
+                        )
                         .testTag("chat_send_button")
                 ) {
                     if (isSending) {
@@ -386,14 +395,14 @@ fun TeamChatScreen(
 
 @Composable
 private fun DateDividerPill(text: String, modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    Pill3D(
+        backgroundColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        elevation = 3.dp,
         modifier = modifier
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
         )
@@ -437,12 +446,17 @@ private fun ChatMessageBubble(
             InitialsAvatar(name = message.senderName, size = 32.dp)
             Spacer(modifier = Modifier.width(8.dp))
         }
-        Surface(
-            shape = bubbleShape,
-            color = bubbleColor,
-            border = if (isMine) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        Box(
             modifier = Modifier
                 .widthIn(max = 285.dp)
+                .surface3D(
+                    shape = bubbleShape,
+                    containerColor = bubbleColor,
+                    elevation = 6.dp,
+                    lipDepth = 2.5.dp,
+                    borderColor = if (isMine) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                )
                 .combinedClickable(
                     onClick = {},
                     onLongClick = if (canDelete) onDeleteRequest else null

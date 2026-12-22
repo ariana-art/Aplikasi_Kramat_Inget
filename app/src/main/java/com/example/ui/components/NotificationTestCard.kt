@@ -126,14 +126,13 @@ fun NotificationTestSettingsCard(
         }
     }
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(
-            1.dp,
-            if (hasNotificationPermission) PaidGreen.copy(alpha = 0.35f)
-            else DueTodayAmber.copy(alpha = 0.5f)
-        ),
+    Card3D(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(24.dp),
+        borderColor = if (hasNotificationPermission) PaidGreen.copy(alpha = 0.35f)
+        else DueTodayAmber.copy(alpha = 0.5f),
+        elevation = 10.dp,
+        lipDepth = 3.5.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(

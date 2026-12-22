@@ -79,7 +79,9 @@ import com.example.data.model.formatShortDate
 import com.example.data.model.formatTimeHM
 import com.example.data.local.OfflineTagihKuRepository
 import com.example.data.spreadsheet.SpreadsheetParser
+import com.example.ui.components.Card3D
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.IconOrb3D
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.NotificationTestSettingsCard
 import com.example.ui.components.OnlineSyncSettingsCard
@@ -200,10 +202,12 @@ fun DatabaseScreen(
 
         // Bundled Dataset Reload Card (17 Desa, 152 Rembug, 4.110 Anggota)
         item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.3f)),
+            Card3D(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(24.dp),
+                borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.3f),
+                elevation = 9.dp,
+                lipDepth = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -214,12 +218,11 @@ fun DatabaseScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.tertiaryContainer)
+                        IconOrb3D(
+                            baseColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            size = 42.dp,
+                            shape = RoundedCornerShape(13.dp),
+                            elevation = 5.dp
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Dataset,
@@ -266,10 +269,12 @@ fun DatabaseScreen(
 
         // Admin <-> Akun Umum Offline Backup Package Card (.json)
         item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+            Card3D(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(24.dp),
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                elevation = 9.dp,
+                lipDepth = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -341,10 +346,12 @@ fun DatabaseScreen(
 
         // Google Sheets Manual Sync URL Card
         item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+            Card3D(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(24.dp),
+                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                elevation = 9.dp,
+                lipDepth = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -443,10 +450,12 @@ fun DatabaseScreen(
 
         // CSV / TSV Import & Export Card
         item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+            Card3D(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(24.dp),
+                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                elevation = 9.dp,
+                lipDepth = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -547,10 +556,12 @@ fun DatabaseScreen(
 
         // Notification Settings Card
         item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+            Card3D(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(24.dp),
+                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                elevation = 9.dp,
+                lipDepth = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -667,10 +678,12 @@ fun DatabaseScreen(
 
         // Local Accounts Management Card
         item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+            Card3D(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(24.dp),
+                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                elevation = 9.dp,
+                lipDepth = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(

@@ -21,6 +21,7 @@ import com.example.data.model.sanitizeDocId
 import com.example.data.model.startOfDayMillis
 import com.example.data.spreadsheet.DatabaseBackupCodec
 import com.example.data.spreadsheet.GoogleSheetsOnlineSync
+import com.example.data.spreadsheet.OnlineScheduleRow
 import com.example.data.spreadsheet.SpreadsheetParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -103,7 +104,8 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
 
         val previousAppsScriptUrls = setOf(
             "https://script.google.com/macros/s/AKfycbzHeQ3Scix2FPxir0e5Lo15dJaIY7hpLE-Uq4YCllxmG8FXG5MK_Psc1sqaEN5poLtY/exec",
-            "https://script.google.com/macros/s/AKfycbwJrouX6eZy3vdS-ZJ-hTFjv_e2bHMi-M_p_fKD6q2acIoYdMs4Abrcd1-QU85wawc/exec"
+            "https://script.google.com/macros/s/AKfycbwJrouX6eZy3vdS-ZJ-hTFjv_e2bHMi-M_p_fKD6q2acIoYdMs4Abrcd1-QU85wawc/exec",
+            "https://script.google.com/macros/s/AKfycbxNUcZXC79kfvXK8p0rA6w3arb9ZeqatoOb9-kgRxJ3KJbiXR_R3c94la58f1C6LbFX/exec"
         )
         val currentCfg = dao.getSyncConfigOnce()
         if (currentCfg == null) {
@@ -617,7 +619,7 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         }
 
         // 2. Pull both DATA REMBUG and DATA JADWAL from the online Google Spreadsheet
-        val pull = GoogleSheetsOnlineSync.pullAll(spreadsheetId)
+        val pull = GoogleSheetsOnlineSync.pullAll(spreadsheetId, effectiveScriptUrl)
         var addedRembug = 0
         var addedMembers = 0
         var deletedRembug = 0
@@ -636,51 +638,9 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
             deletedMembers = mirror.deletedMembers
         }
 
-        if (pull.jadwalRows.isNotEmpty()) {
-            val existingById = dao.getAllBillsOnce().associateBy { it.id }
-            val toUpsert = mutableListOf<BillEntity>()
-            for (row in pull.jadwalRows) {
-                val existing = existingById[row.id]
-                // Keep newer local edits that are still waiting to be pushed
-                if (existing != null && existing.syncPending && existing.updatedAtMillis > row.updatedAtMillis) {
-                    continue
-                }
-                val resolvedStatus = when {
-                    row.status == BillStatus.PAID -> BillStatus.PAID
-                    startOfDayMillis(row.dueDateMillis) < startOfDayMillis(now) -> BillStatus.OVERDUE
-                    else -> BillStatus.PENDING
-                }
-                toUpsert.add(
-                    BillEntity(
-                        id = row.id,
-                        memberId = existing?.memberId ?: sanitizeDocId("mbr_${row.village}_${row.rembugName}_${row.memberName}", "mbr"),
-                        memberCode = row.memberCode,
-                        memberName = row.memberName,
-                        memberPhone = row.memberPhone.ifBlank { existing?.memberPhone.orEmpty() },
-                        village = row.village,
-                        rembugName = row.rembugName,
-                        purpose = row.purpose.name,
-                        title = row.title,
-                        amount = row.amount,
-                        dueDateMillis = row.dueDateMillis,
-                        reminderTimeMillis = row.dueDateMillis,
-                        status = resolvedStatus.name,
-                        source = BillSource.SPREADSHEET.name,
-                        reminderEnabled = row.reminderEnabled && resolvedStatus != BillStatus.PAID,
-                        notes = row.notes,
-                        paidAtMillis = if (resolvedStatus == BillStatus.PAID) existing?.paidAtMillis ?: row.updatedAtMillis else null,
-                        createdBy = row.createdBy.ifBlank { existing?.createdBy.orEmpty() },
-                        syncPending = false,
-                        updatedAtMillis = row.updatedAtMillis
-                    )
-                )
-            }
-            if (toUpsert.isNotEmpty()) {
-                toUpsert.chunked(250).forEach { dao.upsertBills(it) }
-                syncedJadwal = toUpsert.size
-            }
-        }
         if (pull.jadwalError == null) {
+            val (upserted, _) = applyJadwalMirror(pull.jadwalRows, now)
+            syncedJadwal = upserted
             purgePlaceholderWaitingBills()
         }
 
@@ -1120,6 +1080,99 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
                 Result.failure(error)
             }
         )
+    }
+
+    suspend fun syncJadwalOnly(fallbackPetugas: String = ""): Result<Pair<Int, Int>> = withContext(Dispatchers.IO) {
+        val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
+        val spreadsheetId = GoogleSheetsOnlineSync.extractSpreadsheetId(config.spreadsheetId)
+        val effectiveScriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+        val now = System.currentTimeMillis()
+
+        // 1. Push any pending local edits first so nothing gets overwritten
+        if (effectiveScriptUrl.isNotBlank()) {
+            val pendingBills = dao.getAllBillsOnce().filter { it.syncPending }.map { it.toDomain() }
+            if (pendingBills.isNotEmpty()) {
+                val pushRes = GoogleSheetsOnlineSync.pushAllSchedules(
+                    appsScriptUrl = effectiveScriptUrl,
+                    spreadsheetId = spreadsheetId,
+                    bills = pendingBills,
+                    fallbackPetugas = fallbackPetugas
+                )
+                if (pushRes.isSuccess) {
+                    pendingBills.forEach { dao.updateBillSyncPending(it.id, false) }
+                }
+            }
+        }
+
+        // 2. Pull live DATA JADWAL (prefers Apps Script get_jadwal for real-time updates)
+        val pullRes = GoogleSheetsOnlineSync.pullJadwal(spreadsheetId, effectiveScriptUrl)
+        pullRes.fold(
+            onSuccess = { remoteRows ->
+                val result = applyJadwalMirror(remoteRows, now)
+                purgePlaceholderWaitingBills()
+                Result.success(result)
+            },
+            onFailure = { err -> Result.failure(err) }
+        )
+    }
+
+    private suspend fun applyJadwalMirror(
+        jadwalRows: List<OnlineScheduleRow>,
+        now: Long
+    ): Pair<Int, Int> {
+        val existingList = dao.getAllBillsOnce()
+        val existingById = existingList.associateBy { it.id }
+        val remoteIds = jadwalRows.map { it.id }.toSet()
+
+        // Delete local non-pending bills that were deleted in DATA JADWAL by another account/admin
+        val staleSyncedIds = existingList
+            .filter { !it.syncPending && it.id !in remoteIds }
+            .map { it.id }
+        if (staleSyncedIds.isNotEmpty()) {
+            staleSyncedIds.chunked(300).forEach { dao.deleteBillsByIds(it) }
+        }
+
+        val toUpsert = mutableListOf<BillEntity>()
+        for (row in jadwalRows) {
+            val existing = existingById[row.id]
+            // Keep newer local edits that are still waiting to be pushed
+            if (existing != null && existing.syncPending && existing.updatedAtMillis > row.updatedAtMillis) {
+                continue
+            }
+            val resolvedStatus = when {
+                row.status == BillStatus.PAID -> BillStatus.PAID
+                startOfDayMillis(row.dueDateMillis) < startOfDayMillis(now) -> BillStatus.OVERDUE
+                else -> BillStatus.PENDING
+            }
+            toUpsert.add(
+                BillEntity(
+                    id = row.id,
+                    memberId = existing?.memberId ?: sanitizeDocId("mbr_${row.village}_${row.rembugName}_${row.memberName}", "mbr"),
+                    memberCode = row.memberCode,
+                    memberName = row.memberName,
+                    memberPhone = row.memberPhone.ifBlank { existing?.memberPhone.orEmpty() },
+                    village = row.village,
+                    rembugName = row.rembugName,
+                    purpose = row.purpose.name,
+                    title = row.title,
+                    amount = row.amount,
+                    dueDateMillis = row.dueDateMillis,
+                    reminderTimeMillis = row.dueDateMillis,
+                    status = resolvedStatus.name,
+                    source = BillSource.SPREADSHEET.name,
+                    reminderEnabled = row.reminderEnabled && resolvedStatus != BillStatus.PAID,
+                    notes = row.notes,
+                    paidAtMillis = if (resolvedStatus == BillStatus.PAID) existing?.paidAtMillis ?: row.updatedAtMillis else null,
+                    createdBy = row.createdBy.ifBlank { existing?.createdBy.orEmpty() },
+                    syncPending = false,
+                    updatedAtMillis = row.updatedAtMillis
+                )
+            )
+        }
+        if (toUpsert.isNotEmpty()) {
+            toUpsert.chunked(250).forEach { dao.upsertBills(it) }
+        }
+        return toUpsert.size to staleSyncedIds.size
     }
 
     suspend fun logExport(sourceType: SyncSourceType, fileName: String, summary: String) {

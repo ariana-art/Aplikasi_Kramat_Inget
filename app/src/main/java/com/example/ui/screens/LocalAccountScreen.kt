@@ -66,9 +66,13 @@ import com.example.R
 import com.example.data.model.AccountRole
 import com.example.data.model.LocalAccount
 import com.example.data.model.Rembug
+import com.example.ui.components.Card3D
 import com.example.ui.components.ErrorBanner
+import com.example.ui.components.IconOrb3D
 import com.example.ui.components.InitialsAvatar
+import com.example.ui.components.Pill3D
 import com.example.ui.components.QuickThemePickerDialog
+import com.example.ui.components.raisedTile3D
 
 @Composable
 fun LocalAccountScreen(
@@ -147,9 +151,9 @@ fun LocalAccountScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Spacer(modifier = Modifier.width(48.dp))
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(999.dp)
+                            Pill3D(
+                                backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                                elevation = 4.dp
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -173,11 +177,18 @@ fun LocalAccountScreen(
                                 onClick = { showThemeDialog = true },
                                 modifier = Modifier.testTag("auth_theme_picker_button")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Palette,
-                                    contentDescription = "Pilih Tema Warna",
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+                                IconOrb3D(
+                                    baseColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    size = 38.dp,
+                                    elevation = 5.dp
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Palette,
+                                        contentDescription = "Pilih Tema Warna",
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -186,16 +197,17 @@ fun LocalAccountScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(44.dp)
+                            IconOrb3D(
+                                baseColor = MaterialTheme.colorScheme.primary,
+                                size = 48.dp,
+                                shape = RoundedCornerShape(16.dp),
+                                elevation = 8.dp
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.NotificationsActive,
                                     contentDescription = "Ikon Aplikasi Kramat Inget",
                                     tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.padding(10.dp)
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                             Text(
@@ -205,10 +217,12 @@ fun LocalAccountScreen(
                             )
                         }
 
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest
+                        Card3D(
+                            shape = RoundedCornerShape(24.dp),
+                            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            elevation = 12.dp,
+                            lipDepth = 4.dp
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.img_auth_hero),
@@ -217,7 +231,7 @@ fun LocalAccountScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(155.dp)
-                                    .clip(RoundedCornerShape(22.dp))
+                                    .clip(RoundedCornerShape(24.dp))
                             )
                         }
 
@@ -264,19 +278,18 @@ fun LocalAccountScreen(
                                     color = MaterialTheme.colorScheme.onBackground
                                 )
                                 generalAccounts.forEach { acc ->
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                        shape = RoundedCornerShape(18.dp),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-                                        ),
+                                    Card3D(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                        shape = RoundedCornerShape(20.dp),
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                        elevation = 8.dp,
+                                        lipDepth = 3.dp,
+                                        onClick = {
+                                            if (acc.hasPin) pinPromptAccount = acc
+                                            else onLoginAccount(acc, "") {}
+                                        },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable {
-                                                if (acc.hasPin) pinPromptAccount = acc
-                                                else onLoginAccount(acc, "") {}
-                                            }
                                             .testTag("local_account_${acc.username}")
                                     ) {
                                         Row(
@@ -321,12 +334,16 @@ fun LocalAccountScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Surface(
-                                onClick = { showCreateDialog = true },
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.primary,
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .raisedTile3D(
+                                        shape = RoundedCornerShape(20.dp),
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        elevation = 12.dp,
+                                        lipDepth = 4.dp
+                                    )
+                                    .clickable { showCreateDialog = true }
                                     .testTag("create_general_account_button")
                             ) {
                                 Row(

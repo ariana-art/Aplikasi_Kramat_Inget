@@ -108,6 +108,12 @@ class OfflineTagihKuViewModel(
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
 
+    private val _isJadwalSyncing = MutableStateFlow(false)
+    val isJadwalSyncing: StateFlow<Boolean> = _isJadwalSyncing.asStateFlow()
+
+    private val _jadwalSyncSeq = MutableStateFlow(0)
+    val jadwalSyncSeq: StateFlow<Int> = _jadwalSyncSeq.asStateFlow()
+
     private val _isChatSyncing = MutableStateFlow(false)
     val isChatSyncing: StateFlow<Boolean> = _isChatSyncing.asStateFlow()
 
@@ -561,9 +567,35 @@ class OfflineTagihKuViewModel(
             )
             if (!silentIfFail) _isSyncing.value = false
             result.onSuccess { msg ->
+                _jadwalSyncSeq.value = _jadwalSyncSeq.value + 1
                 if (!silentIfFail) _events.tryEmit(msg)
             }.onFailure { err ->
                 if (!silentIfFail) _events.tryEmit(err.message ?: "Gagal menyinkronkan data online.")
+            }
+        }
+    }
+
+    fun refreshJadwalLive(silentIfFail: Boolean = true) {
+        if (_isJadwalSyncing.value || _isSyncing.value) return
+        val petugas = activeAccount.value?.displayName.orEmpty()
+        viewModelScope.launch {
+            _isJadwalSyncing.value = true
+            val result = repository.syncJadwalOnly(fallbackPetugas = petugas)
+            _isJadwalSyncing.value = false
+            result.onSuccess { (synced, deleted) ->
+                _jadwalSyncSeq.value = _jadwalSyncSeq.value + 1
+                if (!silentIfFail) {
+                    val info = buildString {
+                        append("Pengingat diperbarui ($synced data")
+                        if (deleted > 0) append(", $deleted dihapus")
+                        append(").")
+                    }
+                    _events.tryEmit(info)
+                }
+            }.onFailure { err ->
+                if (!silentIfFail) {
+                    _events.tryEmit(err.message ?: "Gagal memuat pengingat terbaru.")
+                }
             }
         }
     }

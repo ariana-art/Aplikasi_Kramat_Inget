@@ -73,7 +73,9 @@ import com.example.data.model.BillStatus
 import com.example.data.model.Member
 import com.example.data.model.Rembug
 import com.example.data.model.formatRupiah
+import com.example.ui.components.Card3D
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.IconOrb3D
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.TagihKuSearchBar
 
@@ -219,10 +221,12 @@ fun MembersScreen(
 
         // Quick-add card based on existing Desa & Rembug data
         item(key = "quick_add_card") {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+            Card3D(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(22.dp),
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                elevation = 10.dp,
+                lipDepth = 3.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -231,19 +235,19 @@ fun MembersScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(10.dp)
+                        IconOrb3D(
+                            baseColor = MaterialTheme.colorScheme.primaryContainer,
+                            size = 38.dp,
+                            shape = RoundedCornerShape(12.dp),
+                            elevation = 5.dp
                         ) {
                             Icon(
                                 Icons.Filled.PersonAdd,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .padding(6.dp)
-                                    .size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
@@ -557,13 +561,14 @@ private fun MemberItemCard(
     onDelete: () -> Unit,
     onAddBill: () -> Unit
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onEdit)
+    Card3D(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(20.dp),
+        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        elevation = 8.dp,
+        lipDepth = 3.dp,
+        onClick = onEdit,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {

@@ -34,6 +34,8 @@ object ReminderScheduler {
     const val CHANNEL_BILLS_ID = "kramat_inget_bill_reminders"
     const val CHANNEL_SUMMARY_ID = "kramat_inget_daily_summary"
     const val CHANNEL_REMBUG_ID = "kramat_inget_rembug_reminders"
+    const val CHANNEL_ADMIN_INCOMING_ID = "kramat_inget_admin_incoming"
+    const val CHANNEL_ADMIN_ADVANCE_ID = "kramat_inget_admin_advance"
 
     const val ACTION_MARK_DONE = "com.example.kramatinget.ACTION_MARK_DONE"
     const val ACTION_SNOOZE = "com.example.kramatinget.ACTION_SNOOZE"
@@ -42,6 +44,8 @@ object ReminderScheduler {
     const val TYPE_BILL = "bill"
     const val TYPE_SUMMARY = "summary"
     const val TYPE_REMBUG = "rembug"
+    const val TYPE_ADMIN_INCOMING = "admin_incoming"
+    const val TYPE_ADMIN_ADVANCE = "admin_advance"
 
     const val EXTRA_BILL_ID = "extra_bill_id"
     const val EXTRA_TITLE = "extra_title"
@@ -51,17 +55,21 @@ object ReminderScheduler {
     const val EXTRA_NOTIF_ID = "extra_notif_id"
 
     private const val DAILY_SUMMARY_REQUEST_CODE = 900_001
+    private const val ADMIN_ADVANCE_OFFSET_MS = 30L * 60_000L
     private const val TAG = "ReminderScheduler"
     private const val ALARM_PREFS_NAME = "kramat_inget_alarm_registry"
     private const val KEY_BILL_CODES = "bill_request_codes"
     private const val KEY_REMBUG_CODES = "rembug_request_codes"
+    private const val KEY_ADMIN_ADVANCE_CODES = "admin_advance_request_codes"
     private const val KEY_ORPHAN_CLEANUP_DONE_V1 = "orphan_alarm_cleanup_v1"
 
     private const val MAX_BILL_ALARMS = 60
     private const val MAX_REMBUG_ALARMS = 30
+    private const val MAX_ADMIN_ADVANCE_ALARMS = 40
 
     private val scheduledBillSignatures = mutableMapOf<Int, String>()
     private val scheduledRembugSignatures = mutableMapOf<Int, String>()
+    private val scheduledAdminAdvanceSignatures = mutableMapOf<Int, String>()
     private val alarmLock = Any()
 
     private fun alarmPrefs(context: Context) =
@@ -160,6 +168,23 @@ object ReminderScheduler {
                 channelName = context.getString(R.string.notif_channel_rembug_name) + " (${prefs.soundMode.label})",
                 channelDesc = context.getString(R.string.notif_channel_rembug_desc),
                 prefs = prefs
+            )
+            // High-importance Admin-only channels
+            createConfiguredChannel(
+                context = context,
+                manager = manager,
+                channelId = resolveDynamicChannelId(CHANNEL_ADMIN_INCOMING_ID, prefs),
+                channelName = context.getString(R.string.notif_channel_admin_incoming_name),
+                channelDesc = context.getString(R.string.notif_channel_admin_incoming_desc),
+                prefs = prefs.copy(headsUpEnabled = true)
+            )
+            createConfiguredChannel(
+                context = context,
+                manager = manager,
+                channelId = resolveDynamicChannelId(CHANNEL_ADMIN_ADVANCE_ID, prefs),
+                channelName = context.getString(R.string.notif_channel_admin_advance_name),
+                channelDesc = context.getString(R.string.notif_channel_admin_advance_desc),
+                prefs = prefs.copy(headsUpEnabled = true)
             )
         }
     }
@@ -366,6 +391,102 @@ object ReminderScheduler {
             }
         }
         writeCodeSet(context, KEY_BILL_CODES, activeCodes)
+    }
+
+    /**
+     * Schedules Admin-only 30-minute advance reminder alarms so Admin can follow up
+     * and remind team members beforehand. Strictly capped at MAX_ADMIN_ADVANCE_ALARMS
+     * and automatically cleared when switching to a non-Admin account.
+     */
+    fun syncAdminAdvanceBillAlarms(context: Context, bills: List<Bill>, isAdmin: Boolean) {
+        if (!isAdmin) {
+            clearAllAdminAdvanceAlarms(context, bills)
+            return
+        }
+        ensureNotificationChannels(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        resetOrphanedAlarmsOnceIfNeeded(context, alarmManager)
+
+        val now = System.currentTimeMillis()
+        val desiredItems = bills
+            .filter { it.reminderEnabled && it.parsedStatus != BillStatus.PAID }
+            .mapNotNull { bill ->
+                val baseTime = if (bill.reminderTimeMillis > 0L) bill.reminderTimeMillis else bill.dueDateMillis
+                val advanceTrigger = baseTime - ADMIN_ADVANCE_OFFSET_MS
+                if (advanceTrigger > now) {
+                    val code = ("adv30_${bill.id}").hashCode() and 0x7FFFFFFF
+                    Triple(bill, code, advanceTrigger)
+                } else {
+                    null
+                }
+            }
+            .sortedBy { it.third }
+            .take(MAX_ADMIN_ADVANCE_ALARMS)
+        val desiredCodes = desiredItems.map { it.second }.toSet()
+
+        val previousTracked = readCodeSet(context, KEY_ADMIN_ADVANCE_CODES)
+        val staleCodes = previousTracked - desiredCodes
+        staleCodes.forEach { code ->
+            cancelByRequestCode(context, alarmManager, code)
+            synchronized(alarmLock) { scheduledAdminAdvanceSignatures.remove(code) }
+        }
+        bills.forEach { bill ->
+            val code = ("adv30_${bill.id}").hashCode() and 0x7FFFFFFF
+            if (code !in desiredCodes && code !in staleCodes) {
+                cancelByRequestCode(context, alarmManager, code)
+                synchronized(alarmLock) { scheduledAdminAdvanceSignatures.remove(code) }
+            }
+        }
+
+        val activeCodes = mutableSetOf<Int>()
+        for ((bill, code, triggerAt) in desiredItems) {
+            val purposeLabel = bill.parsedPurpose.label
+            val amountPart = if (bill.amount > 0L) " • ${formatRupiah(bill.amount)}" else ""
+            val villagePart = if (bill.village.isNotBlank()) " (${bill.village})" else ""
+            val creatorPart = if (bill.createdBy.isNotBlank()) " • Petugas: ${bill.createdBy}" else ""
+            val title = "30 Menit Lagi ($purposeLabel): ${bill.memberName}"
+            val message = "Segera ingatkan terlebih dahulu • ${bill.groupName}$villagePart$amountPart$creatorPart"
+            val sig = "$triggerAt|${title.hashCode()}|${message.hashCode()}"
+            val unchanged = synchronized(alarmLock) { scheduledAdminAdvanceSignatures[code] == sig }
+            if (unchanged) {
+                activeCodes.add(code)
+                continue
+            }
+            val intent = Intent(context, BillReminderReceiver::class.java).apply {
+                putExtra(EXTRA_TYPE, TYPE_ADMIN_ADVANCE)
+                putExtra(EXTRA_BILL_ID, bill.id)
+                putExtra(EXTRA_PHONE, bill.memberPhone)
+                putExtra(EXTRA_TITLE, title)
+                putExtra(EXTRA_MESSAGE, message)
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                code,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (scheduleCompat(alarmManager, triggerAt, pendingIntent)) {
+                activeCodes.add(code)
+                synchronized(alarmLock) { scheduledAdminAdvanceSignatures[code] = sig }
+            } else {
+                break
+            }
+        }
+        writeCodeSet(context, KEY_ADMIN_ADVANCE_CODES, activeCodes)
+    }
+
+    fun clearAllAdminAdvanceAlarms(context: Context, bills: List<Bill> = emptyList()) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val tracked = readCodeSet(context, KEY_ADMIN_ADVANCE_CODES)
+        tracked.forEach { code -> cancelByRequestCode(context, alarmManager, code) }
+        bills.forEach { bill ->
+            val code = ("adv30_${bill.id}").hashCode() and 0x7FFFFFFF
+            cancelByRequestCode(context, alarmManager, code)
+        }
+        synchronized(alarmLock) {
+            scheduledAdminAdvanceSignatures.clear()
+        }
+        writeCodeSet(context, KEY_ADMIN_ADVANCE_CODES, emptySet())
     }
 
     fun scheduleRembugReminder(context: Context, rembug: Rembug, ensureChannels: Boolean = true) {
@@ -762,6 +883,58 @@ object ReminderScheduler {
             message = "Pengingat 1 jam sebelum pertemuan rembug $rembugName aktif dan siap berbunyi.",
             type = TYPE_REMBUG
         )
+    }
+
+    /**
+     * Immediately notifies Admin when new Tagihan or Kunjungan entries arrive from
+     * another account/team via DATA JADWAL sync.
+     */
+    fun showAdminIncomingDataNotification(context: Context, newBills: List<Bill>): Boolean {
+        if (newBills.isEmpty()) return false
+        ensureNotificationChannels(context)
+        if (!hasNotificationPermission(context)) return false
+        return if (newBills.size <= 2) {
+            var anyShown = false
+            newBills.forEach { bill ->
+                val purposeLabel = bill.parsedPurpose.label
+                val amountPart = if (bill.amount > 0L) " • ${formatRupiah(bill.amount)}" else ""
+                val senderPart = bill.createdBy.takeIf { it.isNotBlank() }?.let { "Oleh: $it • " }.orEmpty()
+                val title = "$purposeLabel Baru Masuk: ${bill.memberName}"
+                val message = "$senderPart${bill.groupName}$amountPart • Jadwal ${formatShortDate(bill.dueDateMillis)}"
+                val notifId = ("incoming_${bill.id}").hashCode() and 0x7FFFFFFF
+                val shown = showNotification(
+                    context = context,
+                    notificationId = notifId,
+                    channelId = CHANNEL_ADMIN_INCOMING_ID,
+                    title = title,
+                    message = message,
+                    openBillId = bill.id,
+                    type = TYPE_ADMIN_INCOMING,
+                    forceStyle = NotificationDisplayStyle.DETAILED,
+                    phone = bill.memberPhone
+                )
+                if (shown) anyShown = true
+            }
+            anyShown
+        } else {
+            val tagihanCount = newBills.count { it.parsedPurpose == com.example.data.model.BillPurpose.TAGIHAN }
+            val kunjunganCount = newBills.count { it.parsedPurpose == com.example.data.model.BillPurpose.KUNJUNGAN }
+            val breakdown = listOfNotNull(
+                if (tagihanCount > 0) "$tagihanCount Tagihan" else null,
+                if (kunjunganCount > 0) "$kunjunganCount Kunjungan" else null
+            ).joinToString(" & ").ifBlank { "${newBills.size} Data" }
+            val senders = newBills.mapNotNull { it.createdBy.takeIf(String::isNotBlank) }.distinct().take(3)
+            val senderInfo = if (senders.isNotEmpty()) "Dari: ${senders.joinToString(", ")}. " else ""
+            showNotification(
+                context = context,
+                notificationId = 801_001,
+                channelId = CHANNEL_ADMIN_INCOMING_ID,
+                title = "${newBills.size} Data Baru Masuk ($breakdown)",
+                message = "${senderInfo}Ketuk untuk memeriksa daftar pengingat terbaru.",
+                type = TYPE_ADMIN_INCOMING,
+                forceStyle = NotificationDisplayStyle.DETAILED
+            )
+        }
     }
 
     fun formatWhatsAppPreview(

@@ -27,11 +27,13 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -70,10 +72,13 @@ import com.example.data.model.SyncConfig
 import com.example.data.model.computeNextRembugMeetingMillis
 import com.example.data.model.formatShortDate
 import com.example.data.model.formatTimeHM
+import com.example.ui.components.Card3D
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.IconOrb3D
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.NotificationTestSettingsCard
 import com.example.ui.components.OnlineSyncSettingsCard
+import com.example.ui.components.Pill3D
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TagihKuSearchBar
 import com.example.ui.components.ThemePickerCard
@@ -106,15 +111,18 @@ fun GeneralReminderHomeScreen(
     val generalFilters = remember {
         listOf(BillFilter.ALL, BillFilter.OVERDUE, BillFilter.TODAY, BillFilter.UPCOMING)
     }
-    val filteredBills = remember(bills, selectedFilter, searchQuery) {
+    var onlyMyRembug by remember { mutableStateOf(false) }
+    val filteredBills = remember(bills, selectedFilter, searchQuery, onlyMyRembug, account.rembugFilter) {
         val now = System.currentTimeMillis()
         val q = searchQuery.trim().lowercase()
+        val rf = account.rembugFilter.trim()
         bills.filter { bill ->
             val isPlaceholderWaiting = bill.parsedSource == com.example.data.model.BillSource.SPREADSHEET &&
                 bill.id.startsWith("gs_") &&
                 bill.createdBy.isBlank() &&
                 bill.amount <= 0L
             if (isPlaceholderWaiting) return@filter false
+            val matchRembugScope = !onlyMyRembug || rf.isBlank() || bill.groupName.equals(rf, ignoreCase = true)
             val effective = bill.effectiveStatus(now)
             val matchStatus = when (selectedFilter) {
                 BillFilter.ALL -> effective != BillStatus.PAID
@@ -126,8 +134,9 @@ fun GeneralReminderHomeScreen(
             val matchQuery = q.isEmpty() ||
                 bill.memberName.lowercase().contains(q) ||
                 bill.groupName.lowercase().contains(q) ||
-                bill.title.lowercase().contains(q)
-            matchStatus && matchQuery
+                bill.title.lowercase().contains(q) ||
+                bill.createdBy.lowercase().contains(q)
+            matchRembugScope && matchStatus && matchQuery
         }.sortedBy { it.dueDateMillis }
     }
 
@@ -151,10 +160,11 @@ fun GeneralReminderHomeScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.padding(top = 4.dp)
+                    Pill3D(
+                        backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                        elevation = 4.dp,
+                        modifier = Modifier.padding(top = 6.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -175,26 +185,65 @@ fun GeneralReminderHomeScreen(
                         }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    IconButton(
+                        onClick = onUpdateDataClick,
+                        enabled = !isSyncing,
+                        modifier = Modifier.testTag("general_refresh_bills_button")
+                    ) {
+                        IconOrb3D(
+                            baseColor = MaterialTheme.colorScheme.primaryContainer,
+                            size = 38.dp,
+                            elevation = 5.dp
+                        ) {
+                            if (isSyncing) {
+                                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = "Muat ulang pengingat",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                    }
                     IconButton(
                         onClick = onOpenThemePicker,
                         modifier = Modifier.testTag("general_theme_picker_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Palette,
-                            contentDescription = "Pilih Tema Warna",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        IconOrb3D(
+                            baseColor = MaterialTheme.colorScheme.secondaryContainer,
+                            size = 38.dp,
+                            elevation = 5.dp
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Palette,
+                                contentDescription = "Pilih Tema Warna",
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onSwitchAccountClick,
                         modifier = Modifier.testTag("general_switch_account_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.SwapHoriz,
-                            contentDescription = "Ganti Akun",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        IconOrb3D(
+                            baseColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            size = 38.dp,
+                            elevation = 5.dp
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SwapHoriz,
+                                contentDescription = "Ganti Akun",
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -208,37 +257,29 @@ fun GeneralReminderHomeScreen(
 
         if (account.rembugFilter.isNotBlank()) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.FilterAlt,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Menampilkan khusus Rembug: ${account.rembugFilter}",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                    }
+                    FilterChip(
+                        selected = !onlyMyRembug,
+                        onClick = { onlyMyRembug = false },
+                        label = { Text("Semua Akun") }
+                    )
+                    FilterChip(
+                        selected = onlyMyRembug,
+                        onClick = { onlyMyRembug = true },
+                        label = { Text("Rembug: ${account.rembugFilter}") }
+                    )
                 }
             }
         }
 
-
-
         item {
             SectionHeader(
                 title = "Daftar Pengingat Aktif",
-                subtitle = "${filteredBills.size} pengingat Tagihan & Kunjungan aktif"
+                subtitle = "${filteredBills.size} pengingat dari semua akun (Real-time)"
             )
         }
 
@@ -246,7 +287,7 @@ fun GeneralReminderHomeScreen(
             TagihKuSearchBar(
                 query = searchQuery,
                 onQueryChange = onSearchQueryChange,
-                placeholder = "Cari nama anggota, rembug, atau tagihan",
+                placeholder = "Cari anggota, rembug, atau petugas",
                 modifier = Modifier.testTag("general_search_input")
             )
         }
@@ -358,10 +399,12 @@ fun GeneralAccountScreen(
 
         // Profile Summary Card
         item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+            Card3D(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(24.dp),
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                elevation = 10.dp,
+                lipDepth = 3.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -374,9 +417,9 @@ fun GeneralAccountScreen(
                         Text(account.displayName, style = MaterialTheme.typography.titleMedium)
                         Text("@${account.username} • Akun Umum (Lokal HP)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(999.dp)
+                    Pill3D(
+                        backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                        elevation = 3.dp
                     ) {
                         Text(
                             text = "Pengingat",
@@ -426,10 +469,12 @@ fun GeneralAccountScreen(
 
         // Notification & Rembug Filter Settings
         item {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                shape = RoundedCornerShape(22.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+            Card3D(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(24.dp),
+                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                elevation = 9.dp,
+                lipDepth = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

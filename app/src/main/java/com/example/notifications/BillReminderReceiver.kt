@@ -71,9 +71,14 @@ class BillReminderReceiver : BroadcastReceiver() {
         val channelId = when (type) {
             ReminderScheduler.TYPE_SUMMARY -> ReminderScheduler.CHANNEL_SUMMARY_ID
             ReminderScheduler.TYPE_REMBUG -> ReminderScheduler.CHANNEL_REMBUG_ID
+            ReminderScheduler.TYPE_ADMIN_ADVANCE -> ReminderScheduler.CHANNEL_ADMIN_ADVANCE_ID
+            ReminderScheduler.TYPE_ADMIN_INCOMING -> ReminderScheduler.CHANNEL_ADMIN_INCOMING_ID
             else -> ReminderScheduler.CHANNEL_BILLS_ID
         }
-        val notifId = (billId ?: "$type:$title").hashCode() and 0x7FFFFFFF
+        val notifId = when (type) {
+            ReminderScheduler.TYPE_ADMIN_ADVANCE -> ("adv30_${billId ?: title}").hashCode() and 0x7FFFFFFF
+            else -> (billId ?: "$type:$title").hashCode() and 0x7FFFFFFF
+        }
 
         ReminderScheduler.showNotification(
             context = context,

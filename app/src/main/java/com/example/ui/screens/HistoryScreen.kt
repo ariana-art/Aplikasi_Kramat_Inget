@@ -47,6 +47,7 @@ import com.example.data.model.BillStatus
 import com.example.data.model.formatDateTime
 import com.example.data.model.formatRupiah
 import com.example.ui.components.BillPurposeTag
+import com.example.ui.components.Card3D
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.TagihKuSearchBar
@@ -198,13 +199,15 @@ private fun HistoryItemCard(
     onReopen: () -> Unit
 ) {
     val completedTime = bill.paidAtMillis ?: bill.updatedAtMillis
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, PaidGreen.copy(alpha = 0.25f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
+    Card3D(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(20.dp),
+        borderColor = PaidGreen.copy(alpha = 0.28f),
+        elevation = 8.dp,
+        lipDepth = 3.dp,
+        shadowTint = PaidGreen.copy(alpha = 0.22f),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier

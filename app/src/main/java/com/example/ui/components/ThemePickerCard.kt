@@ -57,10 +57,12 @@ fun ThemePickerCard(
     LaunchedEffect(Unit) { AppPrefsStore.ensureLoaded(context) }
     val appPrefs by AppPrefsStore.state.collectAsStateWithLifecycle()
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    Card3D(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+        elevation = 10.dp,
+        lipDepth = 3.5.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(

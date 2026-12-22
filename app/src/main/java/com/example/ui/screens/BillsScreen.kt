@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,7 +49,9 @@ import com.example.data.model.formatShortDate
 import com.example.ui.components.BillPurposeTag
 import com.example.ui.components.BillSourceTag
 import com.example.ui.components.BillStatusBadge
+import com.example.ui.components.Card3D
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.IconOrb3D
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.TagihKuSearchBar
 import com.example.ui.components.dueCountdownLabel
@@ -67,6 +71,8 @@ fun BillsScreen(
     onAddBillClick: () -> Unit,
     onBillClick: (Bill) -> Unit,
     onToggleReminder: (Bill, Boolean) -> Unit,
+    isSyncing: Boolean = false,
+    onRefreshClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -75,13 +81,43 @@ fun BillsScreen(
             .padding(horizontal = 16.dp)
     ) {
         Spacer(modifier = Modifier.height(14.dp))
-        Text("Daftar Pengingat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
-        Text(
-            text = if (isAdmin) "Pengingat Tagihan & Kunjungan aktif (Online Tim)"
-            else "Daftar pengingat aktif dari Google Sheets Tim",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Daftar Pengingat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
+                Text(
+                    text = if (isAdmin) "Semua pengingat dari semua akun (Real-time)"
+                    else "Semua pengingat tim dari database (Real-time)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(
+                onClick = onRefreshClick,
+                enabled = !isSyncing,
+                modifier = Modifier.testTag("bills_refresh_button")
+            ) {
+                IconOrb3D(
+                    baseColor = MaterialTheme.colorScheme.primaryContainer,
+                    size = 38.dp,
+                    elevation = 5.dp
+                ) {
+                    if (isSyncing) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Muat ulang pengingat",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
         TagihKuSearchBar(
@@ -149,7 +185,8 @@ fun BillsScreen(
                     bill.memberCode.lowercase().contains(q) ||
                     bill.village.lowercase().contains(q) ||
                     bill.title.lowercase().contains(q) ||
-                    bill.groupName.lowercase().contains(q)
+                    bill.groupName.lowercase().contains(q) ||
+                    bill.createdBy.lowercase().contains(q)
                 matchStatus && matchSource && matchQuery
             }.sortedBy { it.dueDateMillis }
         }
@@ -191,15 +228,15 @@ fun BillListItemCard(
     val effective = bill.effectiveStatus()
     val isPaid = effective == BillStatus.PAID
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(
-            1.dp,
-            if (effective == BillStatus.OVERDUE) OverdueRed.copy(alpha = 0.35f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-        ),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+    Card3D(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(20.dp),
+        borderColor = if (effective == BillStatus.OVERDUE) OverdueRed.copy(alpha = 0.35f)
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        elevation = 8.dp,
+        lipDepth = 3.dp,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),

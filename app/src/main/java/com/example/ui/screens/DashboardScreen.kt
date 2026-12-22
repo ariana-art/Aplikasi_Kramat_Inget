@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,10 +67,15 @@ import com.example.data.model.formatShortDate
 import com.example.ui.components.BillPurposeTag
 import com.example.ui.components.BillSourceTag
 import com.example.ui.components.BillStatusBadge
+import com.example.ui.components.Card3D
+import com.example.ui.components.ChatUnreadBadge3D
 import com.example.ui.components.CollectionProgressRing
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.IconOrb3D
+import com.example.ui.components.Pill3D
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.dueCountdownLabel
+import com.example.ui.components.raisedTile3D
 import com.example.ui.theme.DueTodayAmber
 import com.example.ui.theme.DueTodayAmberContainer
 import com.example.ui.theme.LocalAppAccents
@@ -98,6 +104,7 @@ fun AdminDashboardScreen(
     onMarkPaidClick: (Bill) -> Unit,
     onWhatsAppClick: (Bill) -> Unit,
     latestChatMessage: TeamChatMessage? = null,
+    unreadChatCount: Int = 0,
     onOpenChatClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -124,10 +131,11 @@ fun AdminDashboardScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.padding(top = 4.dp)
+                    Pill3D(
+                        backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
+                        borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f),
+                        elevation = 4.dp,
+                        modifier = Modifier.padding(top = 6.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -148,36 +156,68 @@ fun AdminDashboardScreen(
                         }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     IconButton(
                         onClick = onOpenChatClick,
                         modifier = Modifier.testTag("admin_open_chat_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Chat,
-                            contentDescription = "Chat Semua Tim",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        BadgedBox(
+                            badge = {
+                                if (unreadChatCount > 0) {
+                                    ChatUnreadBadge3D(count = unreadChatCount, compact = true)
+                                }
+                            }
+                        ) {
+                            IconOrb3D(
+                                baseColor = MaterialTheme.colorScheme.primaryContainer,
+                                size = 38.dp,
+                                elevation = 5.dp
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Chat,
+                                    contentDescription = "Chat Semua Tim",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
                     }
                     IconButton(
                         onClick = onOpenThemePicker,
                         modifier = Modifier.testTag("admin_theme_picker_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Palette,
-                            contentDescription = "Pilih Tema Warna",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        IconOrb3D(
+                            baseColor = MaterialTheme.colorScheme.secondaryContainer,
+                            size = 38.dp,
+                            elevation = 5.dp
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Palette,
+                                contentDescription = "Pilih Tema Warna",
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onSwitchAccountClick,
                         modifier = Modifier.testTag("switch_account_top_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.SwapHoriz,
-                            contentDescription = "Ganti Akun",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        IconOrb3D(
+                            baseColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            size = 38.dp,
+                            elevation = 5.dp
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SwapHoriz,
+                                contentDescription = "Ganti Akun",
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -234,33 +274,41 @@ fun AdminDashboardScreen(
             }
         }
 
-        // Chat Semua Tim shortcut card
+        // Chat Semua Tim 3D shortcut card with unread bubble count
         item {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+            Card3D(
+                shape = RoundedCornerShape(22.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                elevation = 10.dp,
+                lipDepth = 3.5.dp,
+                onClick = onOpenChatClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onOpenChatClick)
                     .testTag("admin_chat_card")
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = CircleShape,
-                        modifier = Modifier.size(44.dp)
+                    BadgedBox(
+                        badge = {
+                            if (unreadChatCount > 0) {
+                                ChatUnreadBadge3D(count = unreadChatCount)
+                            }
+                        }
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        IconOrb3D(
+                            baseColor = MaterialTheme.colorScheme.primaryContainer,
+                            size = 48.dp,
+                            elevation = 6.dp
+                        ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Chat,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(23.dp)
                             )
                         }
                     }
@@ -268,7 +316,7 @@ fun AdminDashboardScreen(
                         Text(
                             text = "Chat Semua Tim",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -280,8 +328,11 @@ fun AdminDashboardScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                    if (unreadChatCount > 0) {
+                        ChatUnreadBadge3D(count = unreadChatCount)
+                    }
                     TextButton(onClick = onOpenChatClick) {
-                        Text("Buka")
+                        Text("Buka", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -306,10 +357,12 @@ fun UpdateDataCard(
         if (pendingSyncCount > 0) append(" • $pendingSyncCount belum kirim")
         else if (hasScript) append(" • 2 arah")
     }
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+    Card3D(
+        shape = RoundedCornerShape(20.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+        elevation = 8.dp,
+        lipDepth = 3.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -358,10 +411,12 @@ fun UpdateDataCard(
 
 @Composable
 fun NotificationPermissionCard(onRequestPermission: () -> Unit) {
-    Surface(
-        color = DueTodayAmberContainer,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, DueTodayAmber.copy(alpha = 0.35f)),
+    Card3D(
+        containerColor = DueTodayAmberContainer,
+        shape = RoundedCornerShape(20.dp),
+        borderColor = DueTodayAmber.copy(alpha = 0.35f),
+        elevation = 8.dp,
+        lipDepth = 3.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -437,10 +492,12 @@ fun HeroSummaryCard(
     val gradient = Brush.linearGradient(
         colors = LocalAppAccents.current.heroGradient
     )
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = Color.Transparent,
-        tonalElevation = 4.dp,
+    Card3D(
+        shape = RoundedCornerShape(26.dp),
+        containerColor = LocalAppAccents.current.heroGradient.first(),
+        elevation = 14.dp,
+        lipDepth = 4.dp,
+        borderColor = Color.White.copy(alpha = 0.35f),
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(modifier = Modifier.background(gradient).padding(20.dp)) {
@@ -495,16 +552,33 @@ private fun QuickActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(onClick = onClick, color = containerColor, shape = RoundedCornerShape(18.dp), modifier = modifier) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .raisedTile3D(
+                shape = RoundedCornerShape(20.dp),
+                containerColor = containerColor,
+                elevation = 8.dp,
+                lipDepth = 3.5.dp
+            )
+            .clickable(onClick = onClick)
+    ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(icon, contentDescription = label.replace('\n', ' '), tint = contentColor, modifier = Modifier.size(22.dp))
+            IconOrb3D(
+                baseColor = Color.White.copy(alpha = 0.42f),
+                size = 38.dp,
+                shape = RoundedCornerShape(12.dp),
+                elevation = 3.dp
+            ) {
+                Icon(icon, contentDescription = label.replace('\n', ' '), tint = contentColor, modifier = Modifier.size(21.dp))
+            }
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = contentColor,
                 minLines = 2,
                 maxLines = 2,
@@ -523,21 +597,36 @@ fun MiniMetricTile(
     icon: ImageVector,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+    Card3D(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(20.dp),
+        borderColor = accent.copy(alpha = 0.22f),
+        elevation = 8.dp,
+        lipDepth = 3.dp,
+        shadowTint = accent.copy(alpha = 0.26f),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(bg)
+            IconOrb3D(
+                baseColor = bg,
+                size = 34.dp,
+                shape = RoundedCornerShape(11.dp),
+                elevation = 4.dp
             ) {
-                Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(16.dp))
+                Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(18.dp))
             }
-            Text(count.toString(), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                count.toString(),
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -555,14 +644,17 @@ fun UrgentBillCard(
     val borderAccent = when {
         effective == BillStatus.OVERDUE -> OverdueRed.copy(alpha = 0.35f)
         isToday -> DueTodayAmber.copy(alpha = 0.4f)
-        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     }
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, borderAccent),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+    Card3D(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        shape = RoundedCornerShape(22.dp),
+        borderColor = borderAccent,
+        elevation = 9.dp,
+        lipDepth = 3.5.dp,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
