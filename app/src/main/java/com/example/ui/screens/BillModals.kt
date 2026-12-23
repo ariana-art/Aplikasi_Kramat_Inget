@@ -64,6 +64,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -126,8 +127,11 @@ fun BillFormBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // 1. Keperluan (Tagihan / Kunjungan)
-    var selectedPurpose by remember {
-        mutableStateOf(editingBill?.parsedPurpose ?: BillPurpose.TAGIHAN)
+    var selectedPurposeName by rememberSaveable {
+        mutableStateOf((editingBill?.parsedPurpose ?: BillPurpose.TAGIHAN).name)
+    }
+    val selectedPurpose = remember(selectedPurposeName) {
+        BillPurpose.entries.firstOrNull { it.name == selectedPurposeName } ?: BillPurpose.TAGIHAN
     }
 
     // 2. Rembug (auto-linked from editingBill / preselectedMember)
@@ -140,8 +144,11 @@ fun BillFormBottomSheet(
                 (targetVillage.isBlank() || it.village.equals(targetVillage, ignoreCase = true))
         } ?: rembugList.firstOrNull { it.name.equals(targetName, ignoreCase = true) }
     }
-    var selectedRembug by remember { mutableStateOf(initialRembug) }
-    var showRembugPicker by remember { mutableStateOf(false) }
+    var selectedRembugId by rememberSaveable { mutableStateOf(initialRembug?.id) }
+    val selectedRembug = remember(selectedRembugId, rembugList, initialRembug) {
+        selectedRembugId?.let { id -> rembugList.firstOrNull { it.id == id } } ?: initialRembug
+    }
+    var showRembugPicker by rememberSaveable { mutableStateOf(false) }
 
     // 3. Anggota (OTOMATIS tergantung Rembug yang dipilih)
     val membersInSelectedRembug = remember(selectedRembug, members) {
@@ -154,12 +161,19 @@ fun BillFormBottomSheet(
         }.sortedBy { it.fullName.lowercase() }
     }
 
-    var selectedMember by remember {
-        mutableStateOf(
-            preselectedMember ?: members.firstOrNull { it.id == editingBill?.memberId }
-        )
+    val initialMember = remember(editingBill, preselectedMember, members) {
+        preselectedMember ?: members.firstOrNull { it.id == editingBill?.memberId }
     }
-    var showMemberPicker by remember { mutableStateOf(false) }
+    var selectedMemberId by rememberSaveable { mutableStateOf(initialMember?.id) }
+    var memberResetByRembug by rememberSaveable { mutableStateOf(false) }
+    val selectedMember = remember(selectedMemberId, memberResetByRembug, members, initialMember) {
+        when {
+            memberResetByRembug -> selectedMemberId?.let { id -> members.firstOrNull { it.id == id } }
+            selectedMemberId != null -> members.firstOrNull { it.id == selectedMemberId } ?: initialMember
+            else -> initialMember
+        }
+    }
+    var showMemberPicker by rememberSaveable { mutableStateOf(false) }
 
     // 4. Tanggal & Jam
     val initialCal = remember(editingBill, defaultReminderHour, defaultReminderMinute) {
@@ -175,11 +189,11 @@ fun BillFormBottomSheet(
             set(Calendar.MILLISECOND, 0)
         }
     }
-    var selectedDateMillis by remember { mutableLongStateOf(initialCal.timeInMillis) }
-    var selectedHour by remember { mutableIntStateOf(initialCal.get(Calendar.HOUR_OF_DAY)) }
-    var selectedMinute by remember { mutableIntStateOf(initialCal.get(Calendar.MINUTE)) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
+    var selectedDateMillis by rememberSaveable { mutableLongStateOf(initialCal.timeInMillis) }
+    var selectedHour by rememberSaveable { mutableIntStateOf(initialCal.get(Calendar.HOUR_OF_DAY)) }
+    var selectedMinute by rememberSaveable { mutableIntStateOf(initialCal.get(Calendar.MINUTE)) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
 
     val combinedDateTimeMillis = remember(selectedDateMillis, selectedHour, selectedMinute) {
         Calendar.getInstance().apply {
@@ -192,25 +206,28 @@ fun BillFormBottomSheet(
     }
 
     // Optional collapsible extras
-    var showExtras by remember {
+    var showExtras by rememberSaveable {
         mutableStateOf(
             (editingBill?.amount ?: 0L) > 0L ||
                 !editingBill?.memberPhone.isNullOrBlank() ||
                 !editingBill?.notes.isNullOrBlank()
         )
     }
-    var amountText by remember {
+    var amountText by rememberSaveable {
         mutableStateOf(editingBill?.amount?.takeIf { it > 0L }?.toString().orEmpty())
     }
-    var phoneText by remember {
+    var phoneText by rememberSaveable {
         mutableStateOf(editingBill?.memberPhone ?: preselectedMember?.phone.orEmpty())
     }
-    var notesText by remember { mutableStateOf(editingBill?.notes.orEmpty()) }
-    var reminderEnabled by remember { mutableStateOf(editingBill?.reminderEnabled ?: true) }
-    var selectedRecurrence by remember {
-        mutableStateOf(editingBill?.parsedRecurrence ?: RecurrenceRule.NONE)
+    var notesText by rememberSaveable { mutableStateOf(editingBill?.notes.orEmpty()) }
+    var reminderEnabled by rememberSaveable { mutableStateOf(editingBill?.reminderEnabled ?: true) }
+    var selectedRecurrenceName by rememberSaveable {
+        mutableStateOf((editingBill?.parsedRecurrence ?: RecurrenceRule.NONE).name)
     }
-    var validationError by remember { mutableStateOf<String?>(null) }
+    val selectedRecurrence = remember(selectedRecurrenceName) {
+        RecurrenceRule.entries.firstOrNull { it.name == selectedRecurrenceName } ?: RecurrenceRule.NONE
+    }
+    var validationError by rememberSaveable { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -241,14 +258,14 @@ fun BillFormBottomSheet(
                         label = "Tagihan",
                         icon = Icons.Filled.ReceiptLong,
                         selected = selectedPurpose == BillPurpose.TAGIHAN,
-                        onClick = { selectedPurpose = BillPurpose.TAGIHAN },
+                        onClick = { selectedPurposeName = BillPurpose.TAGIHAN.name },
                         modifier = Modifier.weight(1f).testTag("purpose_tagihan_button")
                     )
                     PurposeOptionCard(
                         label = "Kunjungan",
                         icon = Icons.Filled.DirectionsWalk,
                         selected = selectedPurpose == BillPurpose.KUNJUNGAN,
-                        onClick = { selectedPurpose = BillPurpose.KUNJUNGAN },
+                        onClick = { selectedPurposeName = BillPurpose.KUNJUNGAN.name },
                         modifier = Modifier.weight(1f).testTag("purpose_kunjungan_button")
                     )
                 }
@@ -360,7 +377,7 @@ fun BillFormBottomSheet(
                     RecurrenceRule.entries.forEach { rule ->
                         FilterChip(
                             selected = selectedRecurrence == rule,
-                            onClick = { selectedRecurrence = rule },
+                            onClick = { selectedRecurrenceName = rule.name },
                             leadingIcon = if (rule != RecurrenceRule.NONE && selectedRecurrence == rule) {
                                 {
                                     Icon(
@@ -525,9 +542,10 @@ fun BillFormBottomSheet(
             onDismiss = { showRembugPicker = false },
             onSelect = { picked ->
                 if (picked != null && picked.id != selectedRembug?.id) {
-                    selectedRembug = picked
+                    selectedRembugId = picked.id
                     // Auto-reset member so it always belongs to the chosen Rembug
-                    selectedMember = null
+                    selectedMemberId = null
+                    memberResetByRembug = true
                 }
                 showRembugPicker = false
             }
@@ -541,7 +559,8 @@ fun BillFormBottomSheet(
             selectedMember = selectedMember,
             onDismiss = { showMemberPicker = false },
             onSelect = { picked ->
-                selectedMember = picked
+                selectedMemberId = picked.id
+                memberResetByRembug = false
                 if (phoneText.isBlank() && picked.phone.isNotBlank()) {
                     phoneText = picked.phone
                 }

@@ -22,6 +22,7 @@ class KramatFcmService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
+        FcmTopicManager.ensureFirebaseInitialized(applicationContext)
         Log.d(TAG, "Refreshed FCM token received")
         AppPrefsStore.update(applicationContext) {
             it.copy(
@@ -43,6 +44,7 @@ class KramatFcmService : FirebaseMessagingService() {
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         super.onMessageReceived(remoteMessage)
         val appCtx = applicationContext
+        FcmTopicManager.ensureFirebaseInitialized(appCtx)
         ReminderScheduler.ensureNotificationChannels(appCtx)
         AppPrefsStore.ensureLoaded(appCtx)
         NotificationPrefsStore.ensureLoaded(appCtx)

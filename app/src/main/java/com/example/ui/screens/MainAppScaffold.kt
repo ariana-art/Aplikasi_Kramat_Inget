@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -165,18 +166,70 @@ fun MainAppScaffold(
         )
     }
 
-    // Modal state
-    var showBillForm by remember { mutableStateOf(false) }
-    var editingBill by remember { mutableStateOf<Bill?>(null) }
-    var preselectedMember by remember { mutableStateOf<Member?>(null) }
-    var detailBillId by remember { mutableStateOf<String?>(null) }
-    var showMemberForm by remember { mutableStateOf(false) }
-    var editingMember by remember { mutableStateOf<Member?>(null) }
-    var preselectedMemberRembug by remember { mutableStateOf<Rembug?>(null) }
-    var showRembugForm by remember { mutableStateOf(false) }
+    // Save active tab names so returning from external pickers after OS recreation restores the exact screen
+    var savedAdminTabName by rememberSaveable { mutableStateOf(adminTab.name) }
+    var savedGeneralTabName by rememberSaveable { mutableStateOf(generalTab.name) }
+    var hasRestoredTabs by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val restoredAdmin = AdminTab.entries.firstOrNull { it.name == savedAdminTabName }
+        if (restoredAdmin != null && restoredAdmin != adminTab) {
+            viewModel.selectAdminTab(restoredAdmin)
+        }
+        val restoredGeneral = GeneralTab.entries.firstOrNull { it.name == savedGeneralTabName }
+        if (restoredGeneral != null && restoredGeneral != generalTab) {
+            viewModel.selectGeneralTab(restoredGeneral)
+        }
+        hasRestoredTabs = true
+    }
+    LaunchedEffect(adminTab, hasRestoredTabs) {
+        if (hasRestoredTabs) savedAdminTabName = adminTab.name
+    }
+    LaunchedEffect(generalTab, hasRestoredTabs) {
+        if (hasRestoredTabs) savedGeneralTabName = generalTab.name
+    }
+
+    // Modal state saved across external Activity round-trips (e.g., Contact Picker)
+    var showBillForm by rememberSaveable { mutableStateOf(false) }
+    var editingBillId by rememberSaveable { mutableStateOf<String?>(null) }
+    var preselectedMemberId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingBillMem by remember { mutableStateOf<Bill?>(null) }
+    var preselectedMemberMem by remember { mutableStateOf<Member?>(null) }
+    val editingBill = remember(editingBillId, editingBillMem, allBills) {
+        editingBillId?.let { id -> allBills.firstOrNull { it.id == id } ?: editingBillMem?.takeIf { it.id == id } }
+    }
+    val preselectedMember = remember(preselectedMemberId, preselectedMemberMem, allMembers) {
+        preselectedMemberId?.let { id -> allMembers.firstOrNull { it.id == id } ?: preselectedMemberMem?.takeIf { it.id == id } }
+    }
+    fun updateBillFormTarget(bill: Bill?, member: Member?) {
+        editingBillMem = bill
+        editingBillId = bill?.id
+        preselectedMemberMem = member
+        preselectedMemberId = member?.id
+    }
+
+    var detailBillId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showMemberForm by rememberSaveable { mutableStateOf(false) }
+    var editingMemberId by rememberSaveable { mutableStateOf<String?>(null) }
+    var preselectedMemberRembugId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingMemberMem by remember { mutableStateOf<Member?>(null) }
+    var preselectedMemberRembugMem by remember { mutableStateOf<Rembug?>(null) }
+    val editingMember = remember(editingMemberId, editingMemberMem, allMembers) {
+        editingMemberId?.let { id -> allMembers.firstOrNull { it.id == id } ?: editingMemberMem?.takeIf { it.id == id } }
+    }
+    val preselectedMemberRembug = remember(preselectedMemberRembugId, preselectedMemberRembugMem, allRembug) {
+        preselectedMemberRembugId?.let { id -> allRembug.firstOrNull { it.id == id } ?: preselectedMemberRembugMem?.takeIf { it.id == id } }
+    }
+    fun updateMemberFormTarget(member: Member?, rembug: Rembug?) {
+        editingMemberMem = member
+        editingMemberId = member?.id
+        preselectedMemberRembugMem = rembug
+        preselectedMemberRembugId = rembug?.id
+    }
+
+    var showRembugForm by rememberSaveable { mutableStateOf(false) }
     var editingRembug by remember { mutableStateOf<Rembug?>(null) }
-    var showThemeDialog by remember { mutableStateOf(false) }
-    var showAdminChat by remember { mutableStateOf(false) }
+    var showThemeDialog by rememberSaveable { mutableStateOf(false) }
+    var showAdminChat by rememberSaveable { mutableStateOf(false) }
     var promiseTargetBill by remember { mutableStateOf<Bill?>(null) }
     var whatsAppTargetBill by remember { mutableStateOf<Bill?>(null) }
     val pendingSyncCount = remember(allBills) { allBills.count { it.syncPending } }
@@ -586,7 +639,7 @@ fun MainAppScaffold(
                     icon = Icons.Filled.Add,
                     accentColor = Color(0xFF0284C7),
                     testTag = "home_quick_add_reminder",
-                    onClick = { editingBill = null; preselectedMember = null; showBillForm = true }
+                    onClick = { updateBillFormTarget(null, null); showBillForm = true }
                 ),
                 HomeMenuIcon(
                     id = "gen_history",
@@ -657,7 +710,7 @@ fun MainAppScaffold(
             if (isAdmin && !showAdminChat) {
                 when (adminTab) {
                     AdminTab.HOME, AdminTab.BILLS -> ExtendedFloatingActionButton(
-                        onClick = { editingBill = null; preselectedMember = null; showBillForm = true },
+                        onClick = { updateBillFormTarget(null, null); showBillForm = true },
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                         text = { Text("Pengingat") },
                         shape = RoundedCornerShape(18.dp),
@@ -694,7 +747,7 @@ fun MainAppScaffold(
                 }
             } else if (!isAdmin && (generalTab == GeneralTab.HOME || generalTab == GeneralTab.REMINDER)) {
                 ExtendedFloatingActionButton(
-                    onClick = { editingBill = null; preselectedMember = null; showBillForm = true },
+                    onClick = { updateBillFormTarget(null, null); showBillForm = true },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                     text = { Text("Pengingat") },
                     shape = RoundedCornerShape(18.dp),
@@ -779,7 +832,7 @@ fun MainAppScaffold(
                             onFilterChange = viewModel::setBillFilter,
                             onSourceFilterChange = viewModel::setBillSourceFilter,
                             onSearchQueryChange = viewModel::setBillSearchQuery,
-                            onAddBillClick = { editingBill = null; preselectedMember = null; showBillForm = true },
+                            onAddBillClick = { updateBillFormTarget(null, null); showBillForm = true },
                             onBillClick = { detailBillId = it.id },
                             onToggleReminder = { bill, enabled ->
                                 viewModel.toggleBillReminder(bill, enabled)
@@ -818,21 +871,18 @@ fun MainAppScaffold(
                             onToggleReminder = { _, _ -> },
                             onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
                             onAddMemberToRembug = { r ->
-                                editingMember = null
-                                preselectedMemberRembug = r
+                                updateMemberFormTarget(null, r)
                                 showMemberForm = true
                             },
                             onEditMember = { mbr ->
-                                editingMember = mbr
-                                preselectedMemberRembug = null
+                                updateMemberFormTarget(mbr, null)
                                 showMemberForm = true
                             },
                             onDeleteMember = { mbr ->
                                 viewModel.deleteMember(mbr)
                             },
                             onCreateReminderForMember = { mbr ->
-                                editingBill = null
-                                preselectedMember = mbr
+                                updateBillFormTarget(null, mbr)
                                 showBillForm = true
                             }
                         )
@@ -857,21 +907,18 @@ fun MainAppScaffold(
                                 )
                             },
                             onAddMemberClick = {
-                                editingMember = null
-                                preselectedMemberRembug = null
+                                updateMemberFormTarget(null, null)
                                 showMemberForm = true
                             },
                             onEditMemberClick = { mbr ->
-                                editingMember = mbr
-                                preselectedMemberRembug = null
+                                updateMemberFormTarget(mbr, null)
                                 showMemberForm = true
                             },
                             onDeleteMember = { mbr ->
                                 viewModel.deleteMember(mbr)
                             },
                             onCreateBillForMember = { mbr ->
-                                editingBill = null
-                                preselectedMember = mbr
+                                updateBillFormTarget(null, mbr)
                                 showBillForm = true
                             }
                         )
@@ -1070,8 +1117,7 @@ fun MainAppScaffold(
                             onToggleReminder = { _, _ -> },
                             onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
                             onCreateReminderForMember = { mbr ->
-                                editingBill = null
-                                preselectedMember = mbr
+                                updateBillFormTarget(null, mbr)
                                 showBillForm = true
                             }
                         )
@@ -1139,7 +1185,7 @@ fun MainAppScaffold(
             defaultReminderHour = activeAccount.reminderHour,
             defaultReminderMinute = activeAccount.reminderMinute,
             isBusy = isBusy,
-            onDismiss = { showBillForm = false; editingBill = null; preselectedMember = null },
+            onDismiss = { showBillForm = false; updateBillFormTarget(null, null) },
             onSave = { existingId, existingStatus, memberId, memberCode, memberName, memberPhone, village, rembugName, purpose, title, amount, dueDateMillis, reminderTimeMillis, reminderEnabled, notes, source, recurrence ->
                 viewModel.saveBill(
                     existingId = existingId,
@@ -1166,8 +1212,7 @@ fun MainAppScaffold(
                         else ReminderScheduler.cancelBillReminder(context, savedBill.id)
                     }
                     showBillForm = false
-                    editingBill = null
-                    preselectedMember = null
+                    updateBillFormTarget(null, null)
                 }
             }
         )
@@ -1195,8 +1240,7 @@ fun MainAppScaffold(
             onEdit = {
                 if (canEditBill) {
                     detailBillId = null
-                    editingBill = bill
-                    preselectedMember = null
+                    updateBillFormTarget(bill, null)
                     showBillForm = true
                 }
             },
@@ -1242,7 +1286,7 @@ fun MainAppScaffold(
             preselectedRembug = preselectedMemberRembug,
             rembugList = allRembug,
             isBusy = isBusy,
-            onDismiss = { showMemberForm = false; editingMember = null; preselectedMemberRembug = null },
+            onDismiss = { showMemberForm = false; updateMemberFormTarget(null, null) },
             onSave = { existingId, memberCode, fullName, phone, village, rembugId, rembugName, address, notes ->
                 viewModel.saveMember(
                     existingId = existingId,
@@ -1256,8 +1300,7 @@ fun MainAppScaffold(
                     notes = notes
                 ) {
                     showMemberForm = false
-                    editingMember = null
-                    preselectedMemberRembug = null
+                    updateMemberFormTarget(null, null)
                 }
             }
         )

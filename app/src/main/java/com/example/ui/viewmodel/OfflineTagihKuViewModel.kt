@@ -54,7 +54,7 @@ class OfflineTagihKuViewModel(
 ) : ViewModel() {
 
     val accounts: StateFlow<List<LocalAccount>> = repository.accountsFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val rembugList: StateFlow<List<Rembug>> = repository.rembugFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -69,7 +69,7 @@ class OfflineTagihKuViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     val syncConfig: StateFlow<SyncConfig> = repository.syncConfigFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), SyncConfig())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SyncConfig())
 
     val chatMessages: StateFlow<List<TeamChatMessage>> = repository.chatMessagesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
@@ -77,9 +77,28 @@ class OfflineTagihKuViewModel(
     val activityLogs: StateFlow<List<ActivityLog>> = repository.activityLogsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    data class SessionUiState(
+        val isLoaded: Boolean = false,
+        val activeAccount: LocalAccount? = null
+    )
+
+    val sessionState: StateFlow<SessionUiState> = combine(
+        repository.accountsFlow,
+        repository.syncConfigFlow
+    ) { list, cfg ->
+        val active = cfg.activeAccountId?.let { id -> list.firstOrNull { it.id == id } }
+        SessionUiState(isLoaded = true, activeAccount = active)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, SessionUiState())
+
     val activeAccount: StateFlow<LocalAccount?> = combine(accounts, syncConfig) { list, cfg ->
         cfg.activeAccountId?.let { id -> list.firstOrNull { it.id == id } }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val isSessionLoaded: StateFlow<Boolean> = combine(
+        repository.accountsFlow,
+        repository.syncConfigFlow
+    ) { _, _ -> true }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _adminTab = MutableStateFlow(AdminTab.HOME)
     val adminTab: StateFlow<AdminTab> = _adminTab.asStateFlow()

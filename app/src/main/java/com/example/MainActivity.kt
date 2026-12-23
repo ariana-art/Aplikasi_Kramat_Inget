@@ -5,6 +5,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,11 +70,11 @@ class MainActivity : ComponentActivity() {
 
                 val accounts by viewModel.accounts.collectAsStateWithLifecycle()
                 val rembugList by viewModel.rembugList.collectAsStateWithLifecycle()
-                val activeAccount by viewModel.activeAccount.collectAsStateWithLifecycle()
+                val sessionState by viewModel.sessionState.collectAsStateWithLifecycle()
+                val isSessionLoaded = sessionState.isLoaded
+                val currentAccount = sessionState.activeAccount
                 val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
                 val isSeeding by viewModel.isSeeding.collectAsStateWithLifecycle()
-
-                val currentAccount = activeAccount
                 var previousAccountId by remember { mutableStateOf<String?>(null) }
                 LaunchedEffect(currentAccount?.id) {
                     val newId = currentAccount?.id
@@ -91,7 +94,9 @@ class MainActivity : ComponentActivity() {
                 DisposableEffect(lifecycleOwner, appPrefs.appLockEnabled) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_STOP && !isChangingConfigurations && appPrefs.appLockEnabled) {
-                            isAppLocked = true
+                            if (!com.example.ui.components.ExternalPickerGuard.consumeSkipLock()) {
+                                isAppLocked = true
+                            }
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -104,6 +109,11 @@ class MainActivity : ComponentActivity() {
                         expectedSalt = appPrefs.appLockPinSalt,
                         onUnlocked = { isAppLocked = false }
                     )
+                } else if (!isSessionLoaded) {
+                    Surface(
+                        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {}
                 } else if (currentAccount == null) {
                     val hasGeneralAccount = remember(accounts) {
                         accounts.any { it.role == AccountRole.UMUM }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,10 +67,15 @@ fun WhatsAppSettingsCard(
     val appPrefs by AppPrefsStore.state.collectAsStateWithLifecycle()
     val accents = LocalAppAccents.current
 
-    var templateText by remember { mutableStateOf(appPrefs.waTemplate) }
-    var countryCode by remember { mutableStateOf(appPrefs.waCountryCode) }
-    var teamName by remember { mutableStateOf(appPrefs.waTeamName) }
-    var testPhone by remember { mutableStateOf(appPrefs.waTestPhone) }
+    var templateText by rememberSaveable { mutableStateOf(appPrefs.waTemplate) }
+    var countryCode by rememberSaveable { mutableStateOf(appPrefs.waCountryCode) }
+    var teamName by rememberSaveable { mutableStateOf(appPrefs.waTeamName) }
+    var testPhone by rememberSaveable { mutableStateOf(appPrefs.waTestPhone) }
+    LaunchedEffect(appPrefs.waTestPhone) {
+        if (appPrefs.waTestPhone.isNotBlank() && testPhone.isBlank()) {
+            testPhone = appPrefs.waTestPhone
+        }
+    }
 
     LaunchedEffect(appPrefs.waTemplate) {
         if (templateText != appPrefs.waTemplate && templateText.isBlank()) {
@@ -301,7 +307,10 @@ fun WhatsAppSettingsCard(
                     trailingIcon = {
                         ContactPickerIconButton(
                             testTag = "wa_test_pick_contact_button",
-                            onContactPicked = { picked -> testPhone = picked.phone }
+                            onContactPicked = { picked ->
+                                testPhone = picked.phone
+                                AppPrefsStore.update(context) { it.copy(waTestPhone = picked.phone) }
+                            }
                         )
                     },
                     modifier = Modifier.weight(1f)

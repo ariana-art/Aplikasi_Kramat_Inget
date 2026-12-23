@@ -55,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -696,24 +697,28 @@ fun MemberFormBottomSheet(
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var memberCode by remember { mutableStateOf(editingMember?.memberCode.orEmpty()) }
-    var fullName by remember { mutableStateOf(editingMember?.fullName.orEmpty()) }
-    var phone by remember { mutableStateOf(editingMember?.phone.orEmpty()) }
-    var selectedRembug by remember {
+    var memberCode by rememberSaveable { mutableStateOf(editingMember?.memberCode.orEmpty()) }
+    var fullName by rememberSaveable { mutableStateOf(editingMember?.fullName.orEmpty()) }
+    var phone by rememberSaveable { mutableStateOf(editingMember?.phone.orEmpty()) }
+    val initialRembug = remember(editingMember, preselectedRembug, rembugList) {
+        preselectedRembug ?: rembugList.firstOrNull {
+            it.id == editingMember?.rembugId ||
+                (it.name.equals(editingMember?.rembugName, ignoreCase = true) &&
+                    (editingMember?.village.isNullOrBlank() || it.village.equals(editingMember?.village, ignoreCase = true)))
+        }
+    }
+    var selectedRembugId by rememberSaveable { mutableStateOf(initialRembug?.id) }
+    var selectedRembug by remember(selectedRembugId, rembugList) {
         mutableStateOf(
-            preselectedRembug ?: rembugList.firstOrNull {
-                it.id == editingMember?.rembugId ||
-                    (it.name.equals(editingMember?.rembugName, ignoreCase = true) &&
-                        (editingMember?.village.isNullOrBlank() || it.village.equals(editingMember?.village, ignoreCase = true)))
-            }
+            selectedRembugId?.let { id -> rembugList.firstOrNull { it.id == id } } ?: initialRembug
         )
     }
-    var village by remember { mutableStateOf(editingMember?.village ?: preselectedRembug?.village.orEmpty()) }
-    var showRembugPicker by remember { mutableStateOf(false) }
-    var address by remember { mutableStateOf(editingMember?.address.orEmpty()) }
-    var notes by remember { mutableStateOf(editingMember?.notes.orEmpty()) }
-    var showOptionalFields by remember { mutableStateOf(editingMember != null) }
-    var validationError by remember { mutableStateOf<String?>(null) }
+    var village by rememberSaveable { mutableStateOf(editingMember?.village ?: preselectedRembug?.village.orEmpty()) }
+    var showRembugPicker by rememberSaveable { mutableStateOf(false) }
+    var address by rememberSaveable { mutableStateOf(editingMember?.address.orEmpty()) }
+    var notes by rememberSaveable { mutableStateOf(editingMember?.notes.orEmpty()) }
+    var showOptionalFields by rememberSaveable { mutableStateOf(editingMember != null) }
+    var validationError by rememberSaveable { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -867,6 +872,7 @@ fun MemberFormBottomSheet(
             selectedRembug = selectedRembug,
             onDismiss = { showRembugPicker = false },
             onSelect = { picked ->
+                selectedRembugId = picked?.id
                 selectedRembug = picked
                 if (picked != null && picked.village.isNotBlank()) {
                     village = picked.village

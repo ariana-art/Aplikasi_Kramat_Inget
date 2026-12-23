@@ -58,6 +58,31 @@ fun readContactFromUri(context: Context, uri: Uri): PickedContact? {
     }.getOrNull()
 }
 
+/**
+ * Guards App Lock from locking the screen while the user is picking a phone number
+ * from the system Contacts app.
+ */
+object ExternalPickerGuard {
+    @Volatile
+    private var launchedAtMillis: Long = 0L
+
+    fun markLaunched() {
+        launchedAtMillis = System.currentTimeMillis()
+    }
+
+    fun clear() {
+        launchedAtMillis = 0L
+    }
+
+    fun consumeSkipLock(): Boolean {
+        val ts = launchedAtMillis
+        if (ts == 0L) return false
+        launchedAtMillis = 0L
+        // Only suppress lock for a normal contact-pick round trip (up to 3 minutes)
+        return (System.currentTimeMillis() - ts) in 0L..180_000L
+    }
+}
+
 @Composable
 fun rememberContactPickerLauncher(
     onContactPicked: (PickedContact) -> Unit
@@ -66,6 +91,7 @@ fun rememberContactPickerLauncher(
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
+        ExternalPickerGuard.clear()
         if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
         val uri = result.data?.data ?: return@rememberLauncherForActivityResult
         val picked = readContactFromUri(context, uri)
@@ -77,7 +103,9 @@ fun rememberContactPickerLauncher(
     }
     return {
         val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        ExternalPickerGuard.markLaunched()
         runCatching { launcher.launch(intent) }.onFailure {
+            ExternalPickerGuard.clear()
             Toast.makeText(context, "Aplikasi Kontak tidak tersedia di perangkat ini.", Toast.LENGTH_SHORT).show()
         }
     }
