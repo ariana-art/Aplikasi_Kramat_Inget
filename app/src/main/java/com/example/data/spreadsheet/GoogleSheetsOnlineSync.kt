@@ -53,7 +53,7 @@ data class OnlinePullResult(
 object GoogleSheetsOnlineSync {
     const val DEFAULT_SPREADSHEET_ID = "149QCvkQRquGtCKLQwqu-OvNrlY7uWXDavrMq_VY9r1U"
     const val DEFAULT_APPS_SCRIPT_URL =
-        "https://script.google.com/macros/s/AKfycbwr8mh0OZ8Trqi-Gwzs_sb_B-5n_m80BEkhOF5mjjgkK4i3TT8cSteVbXUZjTUecQD8/exec"
+        "https://script.google.com/macros/s/AKfycbxntkvxIiPSAsAFzuux9e-LlNEQY_XU3EmLveWelZ_eLSEuGKCI2ClYAZb7wRtdWXUo/exec"
     const val SHEET_DATA_REMBUG = "DATA REMBUG"
     const val SHEET_DATA_JADWAL = "DATA JADWAL"
     const val SHEET_DATA_CHAT = "DATA CHAT"
@@ -989,6 +989,7 @@ const SPREADSHEET_ID = '149QCvkQRquGtCKLQwqu-OvNrlY7uWXDavrMq_VY9r1U';
 const SHEET_JADWAL = 'DATA JADWAL';
 const SHEET_REMBUG = 'DATA REMBUG';
 const SHEET_CHAT = 'DATA CHAT';
+const DEFAULT_FCM_PROJECT_ID = 'gen-lang-client-0772216523';
 
 const JADWAL_HEADERS = [
   'ID', 'KEPERLUAN', 'DESA', 'REMBUG', 'NAMA ANGGOTA', 'KODE ANGGOTA',
@@ -1090,6 +1091,26 @@ function doPost(e) {
     if (action === 'upsert_jadwal' && body.data) {
       ensureJadwalHeaders(sheet);
       const id = upsertRowSingle(sheet, body.data);
+      try {
+        const keperluan = String(body.data.keperluan || 'Jadwal').trim();
+        const nama = String(body.data.nama || '').trim();
+        const rembug = String(body.data.rembug || '').trim();
+        const petugas = String(body.data.petugas || 'Petugas').trim();
+        const telepon = String(body.data.telepon || '').trim();
+        const status = String(body.data.status || 'MENUNGGU').trim();
+        sendFcmTopicPush('admin_kramat', {
+          type: 'admin_incoming',
+          title: 'Data Baru • ' + keperluan,
+          body: (nama || rembug || 'Data baru') +
+                (rembug && nama ? ' (' + rembug + ')' : '') +
+                ' • ' + status + ' • Input: ' + petugas,
+          billId: id,
+          senderName: petugas,
+          phone: telepon
+        });
+      } catch (pushErr) {
+        Logger.log('FCM push upsert_jadwal dilewati: ' + String(pushErr));
+      }
       return jsonOk('Jadwal berhasil direkap ke DATA JADWAL.', { id: id });
     }
 
@@ -1144,6 +1165,20 @@ function doPost(e) {
     if (action === 'send_chat' && body.data) {
       const cSheet = getOrCreateSheet(SHEET_CHAT, CHAT_HEADERS);
       const id = appendChatMessage(cSheet, body.data);
+      try {
+        const pengirim = String(body.data.pengirim || 'Petugas').trim();
+        const pesan = String(body.data.pesan || '').trim().substring(0, 180);
+        if (pesan) {
+          sendFcmTopicPush('tim_kramat', {
+            type: 'team_chat',
+            title: 'Chat Tim • ' + pengirim,
+            body: pesan,
+            senderName: pengirim
+          });
+        }
+      } catch (pushErr) {
+        Logger.log('FCM push send_chat dilewati: ' + String(pushErr));
+      }
       return jsonOk('Pesan terkirim ke DATA CHAT.', { id: id });
     }
 
@@ -1565,6 +1600,95 @@ function appendChatMessage(sheet, d) {
   const peran = String(d.peran || 'UMUM').trim().toUpperCase();
   sheet.appendRow([id, waktu, pengirim, peran, pesan, ts]);
   return id;
+}
+
+function base64UrlEncode_(input) {
+  return Utilities.base64EncodeWebSafe(input).replace(/=+$/, '');
+}
+
+function getFcmAccessToken_() {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get('fcm_access_token_v1');
+  if (cached) return cached;
+
+  const props = PropertiesService.getScriptProperties();
+  const clientEmail = String(props.getProperty('FCM_CLIENT_EMAIL') || '').trim();
+  const rawKey = String(props.getProperty('FCM_PRIVATE_KEY') || '').trim();
+  if (!clientEmail || !rawKey) {
+    throw new Error('Script Properties FCM_CLIENT_EMAIL / FCM_PRIVATE_KEY belum diisi.');
+  }
+  const privateKey = rawKey.replace(/\\n/g, '\n');
+
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64UrlEncode_(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claim = base64UrlEncode_(JSON.stringify({
+    iss: clientEmail,
+    scope: 'https://www.googleapis.com/auth/firebase.messaging',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: now,
+    exp: now + 3600
+  }));
+  const unsignedJwt = header + '.' + claim;
+  const sigBytes = Utilities.computeRsaSha256Signature(unsignedJwt, privateKey);
+  const signedJwt = unsignedJwt + '.' + base64UrlEncode_(sigBytes);
+
+  const resp = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+    method: 'post',
+    contentType: 'application/x-www-form-urlencoded',
+    payload: {
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion: signedJwt
+    },
+    muteHttpExceptions: true
+  });
+
+  const code = resp.getResponseCode();
+  const json = JSON.parse(resp.getContentText() || '{}');
+  if (code < 200 || code >= 300 || !json.access_token) {
+    throw new Error('Gagal ambil token OAuth FCM (' + code + '): ' + resp.getContentText());
+  }
+
+  cache.put('fcm_access_token_v1', json.access_token, 3000);
+  return json.access_token;
+}
+
+function sendFcmTopicPush(topic, dataPayload) {
+  const props = PropertiesService.getScriptProperties();
+  const projectId = String(props.getProperty('FCM_PROJECT_ID') || DEFAULT_FCM_PROJECT_ID).trim();
+  const cleanTopic = String(topic || '').trim();
+  if (!projectId || !cleanTopic) return false;
+
+  const strData = {};
+  Object.keys(dataPayload || {}).forEach(function(key) {
+    strData[key] = String(dataPayload[key] == null ? '' : dataPayload[key]);
+  });
+
+  const token = getFcmAccessToken_();
+  const url = 'https://fcm.googleapis.com/v1/projects/' + encodeURIComponent(projectId) + '/messages:send';
+  const payload = {
+    message: {
+      topic: cleanTopic,
+      data: strData,
+      android: {
+        priority: 'HIGH'
+      }
+    }
+  };
+
+  const resp = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + token },
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true
+  });
+
+  const code = resp.getResponseCode();
+  if (code < 200 || code >= 300) {
+    Logger.log('FCM send error (' + code + '): ' + resp.getContentText());
+    return false;
+  }
+  return true;
 }
 
 /**

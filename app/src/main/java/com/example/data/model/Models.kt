@@ -241,7 +241,7 @@ data class SyncLog(
 
 data class SyncConfig(
     val spreadsheetId: String = "149QCvkQRquGtCKLQwqu-OvNrlY7uWXDavrMq_VY9r1U",
-    val appsScriptUrl: String = "https://script.google.com/macros/s/AKfycbwr8mh0OZ8Trqi-Gwzs_sb_B-5n_m80BEkhOF5mjjgkK4i3TT8cSteVbXUZjTUecQD8/exec",
+    val appsScriptUrl: String = "https://script.google.com/macros/s/AKfycbxntkvxIiPSAsAFzuux9e-LlNEQY_XU3EmLveWelZ_eLSEuGKCI2ClYAZb7wRtdWXUo/exec",
     val autoSyncEnabled: Boolean = true,
     val spreadsheetUrl: String = "",
     val lastSyncAtMillis: Long = 0L,

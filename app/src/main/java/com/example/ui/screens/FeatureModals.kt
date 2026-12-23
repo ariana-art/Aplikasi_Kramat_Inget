@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,12 +29,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.BatteryAlert
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -42,6 +45,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Schedule
@@ -71,6 +75,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -82,6 +87,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +97,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.local.PinHasher
 import com.example.data.model.ActivityLog
 import com.example.data.model.Bill
@@ -804,23 +813,16 @@ fun AdminActivityAndSecurityCard(
                 }
             }
 
-            // Activity Log summary + button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Button(
+                onClick = { showLogsDialog = true },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("open_activity_logs_button")
             ) {
-                Button(
-                    onClick = { showLogsDialog = true },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("open_activity_logs_button")
-                ) {
-                    Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Lihat Riwayat Aktivitas (${activityLogs.size})")
-                }
+                Icon(Icons.Filled.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Lihat Riwayat Aktivitas (${activityLogs.size})")
             }
         }
     }
@@ -1155,14 +1157,50 @@ private fun ActivityLogRowItem(log: ActivityLog) {
 @Composable
 fun InstantPushGuideCard(
     isSyncing: Boolean,
-    onCheckNowClick: () -> Unit
+    bgSyncIntervalMinutes: Long = 5L,
+    lastBgSyncAtMillis: Long = 0L,
+    lastBgSyncSummary: String = "",
+    hasNotificationPermission: Boolean = true,
+    onChangeInterval: (Long) -> Unit = {},
+    onRequestPermission: () -> Unit = {},
+    onCheckNowClick: () -> Unit,
+    onSendInstantTestNotification: () -> Unit = {},
+    fcmStatusText: String = "",
+    fcmToken: String = "",
+    fcmTopicsText: String = "",
+    onRefreshFcm: () -> Unit = {},
+    onCopyFcmToken: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var expanded by remember { mutableStateOf(false) }
+    var notifActive by remember(hasNotificationPermission) {
+        mutableStateOf(ReminderScheduler.hasNotificationPermission(context))
+    }
+    var batteryFree by remember {
+        mutableStateOf(ReminderScheduler.isBatteryOptimizationIgnored(context))
+    }
+    var exactAlarmOk by remember {
+        mutableStateOf(ReminderScheduler.canScheduleExactAlarmsCompat(context))
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notifActive = ReminderScheduler.hasNotificationPermission(context)
+                batteryFree = ReminderScheduler.isBatteryOptimizationIgnored(context)
+                exactAlarmOk = ReminderScheduler.canScheduleExactAlarmsCompat(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Card3D(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = RoundedCornerShape(24.dp),
-        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.3f),
+        borderColor = if (notifActive && batteryFree) PaidGreen.copy(alpha = 0.35f)
+        else DueTodayAmber.copy(alpha = 0.45f),
         elevation = 9.dp,
         lipDepth = 3.dp,
         modifier = Modifier.fillMaxWidth()
@@ -1176,90 +1214,213 @@ fun InstantPushGuideCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 IconOrb3D(
-                    baseColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    baseColor = if (notifActive) PaidGreenContainer else OverdueRedContainer,
                     size = 42.dp,
                     shape = RoundedCornerShape(13.dp),
                     elevation = 5.dp
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Bolt,
+                        imageVector = if (notifActive) Icons.Filled.Bolt else Icons.Filled.NotificationsOff,
                         contentDescription = "Notifikasi Instan",
-                        tint = MaterialTheme.colorScheme.tertiary
+                        tint = if (notifActive) PaidGreen else OverdueRed
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Notifikasi Instan (Real-Time / FCM)",
+                        text = "Aktivasi & Diagnostik Notifikasi",
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "Status sinkron & panduan push langsung tanpa buka aplikasi",
+                        text = "Aktifkan notifikasi masuk & latar belakang tanpa instal ulang",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
+            // Live 3-step diagnostics checklist
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DiagnosticStatusRow(
+                    icon = if (notifActive) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsOff,
+                    title = "Izin Notifikasi HP",
+                    statusText = if (notifActive) "Aktif" else "Belum Aktif / Diblokir",
+                    ok = notifActive,
+                    actionLabel = if (notifActive) null else "Aktifkan",
+                    onActionClick = {
+                        if (ReminderScheduler.hasRuntimeNotificationPermission(context)) {
+                            ReminderScheduler.openAppNotificationSettings(context)
+                        } else {
+                            onRequestPermission()
+                        }
+                    }
+                )
+                DiagnosticStatusRow(
+                    icon = if (batteryFree) Icons.Filled.BatteryChargingFull else Icons.Filled.BatteryAlert,
+                    title = "Bebas Hemat Baterai",
+                    statusText = if (batteryFree) "Optimal (Tidak dibatasi)" else "Dibatasi OS (bisa tunda notif)",
+                    ok = batteryFree,
+                    actionLabel = if (batteryFree) null else "Atur",
+                    onActionClick = { ReminderScheduler.openBatteryOptimizationSettings(context) }
+                )
+                DiagnosticStatusRow(
+                    icon = if (exactAlarmOk) Icons.Filled.Schedule else Icons.Filled.ErrorOutline,
+                    title = "Alarm Tepat Waktu",
+                    statusText = if (exactAlarmOk) "Aktif" else "Mode Standar",
+                    ok = exactAlarmOk,
+                    actionLabel = if (exactAlarmOk) null else "Izinkan",
+                    onActionClick = { ReminderScheduler.openExactAlarmSettings(context) }
+                )
+            }
+
+            // Speed selector for background polling
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Kecepatan Cek Notifikasi Latar Belakang",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        3L to "3 mnt (Cepat)",
+                        5L to "5 mnt (Normal)",
+                        15L to "15 mnt (Hemat)"
+                    ).forEach { (mins, label) ->
+                        FilterChip(
+                            selected = bgSyncIntervalMinutes == mins,
+                            onClick = { onChangeInterval(mins) },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("bg_sync_interval_${mins}m")
+                        )
+                    }
+                }
+                Text(
+                    text = if (lastBgSyncAtMillis > 0L) {
+                        "Terakhir cek otomatis: ${formatDateTime(lastBgSyncAtMillis)}" +
+                            if (lastBgSyncSummary.isNotBlank()) " • $lastBgSyncSummary" else ""
+                    } else {
+                        "Belum ada log cek otomatis. Tekan tombol di bawah untuk menguji."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Pill3D(
-                    backgroundColor = PaidGreenContainer,
-                    borderColor = PaidGreen.copy(alpha = 0.3f),
-                    elevation = 3.dp
+                Button(
+                    onClick = onCheckNowClick,
+                    enabled = !isSyncing,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("check_notifications_now_button")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = PaidGreen, modifier = Modifier.size(14.dp))
-                        Text(
-                            text = "Latar Belakang: Aktif (15 mnt)",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color(0xFF14532D)
+                    if (isSyncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Cek...", maxLines = 1)
+                    } else {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Cek Sekarang", maxLines = 1)
                     }
                 }
-                Pill3D(
-                    backgroundColor = DueTodayAmberContainer,
-                    borderColor = DueTodayAmber.copy(alpha = 0.3f),
-                    elevation = 3.dp
+                OutlinedButton(
+                    onClick = onSendInstantTestNotification,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("test_instant_notif_button")
                 ) {
-                    Text(
-                        text = "FCM: Perlu Setup Console",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color(0xFF78350F),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-            }
-
-            Button(
-                onClick = onCheckNowClick,
-                enabled = !isSyncing,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("check_notifications_now_button")
-            ) {
-                if (isSyncing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Mengecek Data Baru...")
-                } else {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Cek Notifikasi Sekarang")
+                    Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Tes Muncul", maxLines = 1)
                 }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            // Live FCM registration panel
+            val fcmOk = fcmToken.isNotBlank()
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (fcmOk) PaidGreenContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(
+                    1.dp,
+                    if (fcmOk) PaidGreen.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (fcmOk) Icons.Filled.Bolt else Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = if (fcmOk) PaidGreen else DueTodayAmber,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Firebase Cloud Messaging (FCM)",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = fcmStatusText.ifBlank { "Menunggu registrasi..." },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (fcmOk) Color(0xFF14532D) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (fcmTopicsText.isNotBlank()) {
+                        Text(
+                            text = "Topik aktif: $fcmTopicsText",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (fcmToken.isNotBlank()) {
+                        Text(
+                            text = "Token: ${fcmToken.take(22)}...${fcmToken.takeLast(12)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onRefreshFcm,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).testTag("refresh_fcm_button")
+                        ) {
+                            Text("Daftar Ulang", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = onCopyFcmToken,
+                            enabled = fcmToken.isNotBlank(),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).testTag("copy_fcm_token_button")
+                        ) {
+                            Text("Salin Token", maxLines = 1)
+                        }
+                    }
+                }
+            }
 
             Row(
                 modifier = Modifier
@@ -1270,13 +1431,13 @@ fun InstantPushGuideCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Panduan Aktivasi Push Instan (< 2 detik)",
+                    text = "Langkah Terakhir di Google Apps Script",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary
                 )
                 Icon(
                     imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = "Tampilkan panduan FCM",
+                    contentDescription = "Tampilkan panduan Apps Script FCM",
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
@@ -1289,26 +1450,85 @@ fun InstantPushGuideCard(
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Untuk push instan lewat Firebase Cloud Messaging (FCM), aktifkan manual:",
+                            text = "Aplikasi Android sudah siap menerima FCM untuk proyek gen-lang-client-0772216523.",
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
                         )
                         Text(
-                            text = "1. Buat proyek di Firebase Console & unduh google-services.json ke folder app/.",
+                            text = "1. Di Google Cloud / Firebase Console, aktifkan Firebase Cloud Messaging API (V1) lalu buat Service Account key (JSON).",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "2. Aktifkan Cloud Messaging API (HTTP v1) dan simpan Service Account key.",
+                            text = "2. Di Apps Script → Project Settings → Script Properties, tambahkan FCM_PROJECT_ID, FCM_CLIENT_EMAIL, dan FCM_PRIVATE_KEY.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "3. Tambahkan FirebaseMessagingService di Android + kirim FCM dari Google Apps Script saat baris baru masuk.",
+                            text = "3. Tambahkan fungsi sendFcmTopicPush() ke doPost() lalu Deploy ulang versi baru.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticStatusRow(
+    icon: ImageVector,
+    title: String,
+    statusText: String,
+    ok: Boolean,
+    actionLabel: String?,
+    onActionClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (ok) PaidGreenContainer.copy(alpha = 0.55f) else DueTodayAmberContainer.copy(alpha = 0.65f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (ok) PaidGreen else DueTodayAmber,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (ok) Color(0xFF14532D) else Color(0xFF78350F)
+                )
+            }
+            if (actionLabel != null) {
+                TextButton(
+                    onClick = onActionClick,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = "Aktif",
+                    tint = PaidGreen,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }

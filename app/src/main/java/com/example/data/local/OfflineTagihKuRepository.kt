@@ -111,7 +111,8 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         val previousAppsScriptUrls = setOf(
             "https://script.google.com/macros/s/AKfycbzHeQ3Scix2FPxir0e5Lo15dJaIY7hpLE-Uq4YCllxmG8FXG5MK_Psc1sqaEN5poLtY/exec",
             "https://script.google.com/macros/s/AKfycbwJrouX6eZy3vdS-ZJ-hTFjv_e2bHMi-M_p_fKD6q2acIoYdMs4Abrcd1-QU85wawc/exec",
-            "https://script.google.com/macros/s/AKfycbxNUcZXC79kfvXK8p0rA6w3arb9ZeqatoOb9-kgRxJ3KJbiXR_R3c94la58f1C6LbFX/exec"
+            "https://script.google.com/macros/s/AKfycbxNUcZXC79kfvXK8p0rA6w3arb9ZeqatoOb9-kgRxJ3KJbiXR_R3c94la58f1C6LbFX/exec",
+            "https://script.google.com/macros/s/AKfycbwr8mh0OZ8Trqi-Gwzs_sb_B-5n_m80BEkhOF5mjjgkK4i3TT8cSteVbXUZjTUecQD8/exec"
         )
         val currentCfg = dao.getSyncConfigOnce()
         if (currentCfg == null) {
@@ -1249,7 +1250,11 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
                     paidAtMillis = if (resolvedStatus == BillStatus.PAID) existing?.paidAtMillis ?: row.updatedAtMillis else null,
                     createdBy = row.createdBy.ifBlank { existing?.createdBy.orEmpty() },
                     syncPending = false,
-                    updatedAtMillis = row.updatedAtMillis
+                    updatedAtMillis = row.updatedAtMillis,
+                    recurrence = existing?.recurrence ?: RecurrenceRule.NONE.name,
+                    promiseDateMillis = existing?.promiseDateMillis,
+                    promiseNote = existing?.promiseNote.orEmpty(),
+                    promiseCount = existing?.promiseCount ?: 0
                 )
             )
         }

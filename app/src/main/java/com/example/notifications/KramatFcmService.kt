@@ -1,0 +1,110 @@
+package com.example.notifications
+
+import android.util.Log
+import com.example.data.local.OfflineTagihKuRepository
+import com.example.data.local.TagihKuDatabase
+import com.example.data.model.AccountRole
+import com.example.data.prefs.AppPrefsStore
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/**
+ * Receives real-time Firebase Cloud Messaging (FCM) pushes from Google Apps Script / server
+ * so notifications appear within seconds even when the app is closed.
+ */
+class KramatFcmService : FirebaseMessagingService() {
+
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+        Log.d(TAG, "Refreshed FCM token received")
+        AppPrefsStore.update(applicationContext) {
+            it.copy(
+                fcmToken = token,
+                fcmStatusText = "FCM Aktif & Terdaftar"
+            )
+        }
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                val repo = OfflineTagihKuRepository(TagihKuDatabase.getInstance(applicationContext).dao())
+                val activeAccount = repo.getActiveAccountDomainOnce()
+                if (activeAccount != null) {
+                    FcmTopicManager.syncForAccount(applicationContext, activeAccount)
+                }
+            }
+        }
+    }
+
+    override fun onMessageReceived(remoteMessage: RemoteMessage) {
+        super.onMessageReceived(remoteMessage)
+        val appCtx = applicationContext
+        ReminderScheduler.ensureNotificationChannels(appCtx)
+        AppPrefsStore.ensureLoaded(appCtx)
+        NotificationPrefsStore.ensureLoaded(appCtx)
+
+        val data = remoteMessage.data
+        val type = data["type"]?.trim().orEmpty().ifBlank { ReminderScheduler.TYPE_ADMIN_INCOMING }
+        val senderName = data["senderName"]?.trim().orEmpty()
+        val billId = data["billId"]?.trim().takeIf { !it.isNullOrBlank() }
+        val phone = data["phone"]?.trim().orEmpty()
+        val title = data["title"]?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: remoteMessage.notification?.title
+            ?: "Aplikasi Kramat Inget"
+        val body = data["body"]?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: remoteMessage.notification?.body
+            ?: "Ada pembaruan data terbaru di Kramat Inget."
+
+        CoroutineScope(Dispatchers.IO).launch {
+            val repo = OfflineTagihKuRepository(TagihKuDatabase.getInstance(appCtx).dao())
+            val activeAccount = repo.getActiveAccountDomainOnce() ?: return@launch
+
+            // Keep Admin-only pushes strictly for Admin devices
+            if (type == ReminderScheduler.TYPE_ADMIN_INCOMING && activeAccount.role != AccountRole.ADMIN) {
+                return@launch
+            }
+            // Don't notify the sender about their own entry/chat
+            if (senderName.isNotBlank() &&
+                senderName.equals(activeAccount.displayName.trim(), ignoreCase = true)
+            ) {
+                return@launch
+            }
+
+            val channelId = when (type) {
+                ReminderScheduler.TYPE_CHAT -> ReminderScheduler.CHANNEL_CHAT_ID
+                ReminderScheduler.TYPE_ADMIN_ADVANCE -> ReminderScheduler.CHANNEL_ADMIN_ADVANCE_ID
+                ReminderScheduler.TYPE_ADMIN_INCOMING -> ReminderScheduler.CHANNEL_ADMIN_INCOMING_ID
+                ReminderScheduler.TYPE_REMBUG -> ReminderScheduler.CHANNEL_REMBUG_ID
+                ReminderScheduler.TYPE_SUMMARY -> ReminderScheduler.CHANNEL_SUMMARY_ID
+                else -> ReminderScheduler.CHANNEL_BILLS_ID
+            }
+            val notifId = when {
+                type == ReminderScheduler.TYPE_CHAT -> 802_001
+                !billId.isNullOrBlank() -> ("fcm_${type}_$billId").hashCode() and 0x7FFFFFFF
+                else -> (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+            }
+
+            ReminderScheduler.showNotification(
+                context = appCtx,
+                notificationId = notifId,
+                channelId = channelId,
+                title = title,
+                message = body,
+                openBillId = billId,
+                type = type,
+                forceStyle = NotificationDisplayStyle.DETAILED,
+                phone = phone
+            )
+
+            // Sync local database & alarms immediately after receiving push
+            BackgroundSyncReceiver.triggerImmediateCheck(appCtx)
+        }
+    }
+
+    companion object {
+        private const val TAG = "KramatFcmService"
+    }
+}

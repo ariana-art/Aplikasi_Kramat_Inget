@@ -119,7 +119,13 @@ data class AppPrefs(
     val waTestPhone: String = "",
     val appLockEnabled: Boolean = false,
     val appLockPinHash: String = "",
-    val appLockPinSalt: String = ""
+    val appLockPinSalt: String = "",
+    val bgSyncIntervalMinutes: Long = 5L,
+    val lastBgSyncAtMillis: Long = 0L,
+    val lastBgSyncSummary: String = "",
+    val fcmToken: String = "",
+    val fcmStatusText: String = "Menunggu registrasi...",
+    val fcmTopicsText: String = ""
 )
 
 object AppPrefsStore {
@@ -134,6 +140,12 @@ object AppPrefsStore {
     private const val KEY_APP_LOCK_ENABLED = "admin_app_lock_enabled"
     private const val KEY_APP_LOCK_HASH = "admin_app_lock_hash"
     private const val KEY_APP_LOCK_SALT = "admin_app_lock_salt"
+    private const val KEY_BG_SYNC_INTERVAL_MIN = "bg_sync_interval_minutes"
+    private const val KEY_LAST_BG_SYNC_MS = "last_bg_sync_at_ms"
+    private const val KEY_LAST_BG_SYNC_SUMMARY = "last_bg_sync_summary"
+    private const val KEY_FCM_TOKEN = "fcm_device_token"
+    private const val KEY_FCM_STATUS = "fcm_status_text"
+    private const val KEY_FCM_TOPICS = "fcm_topics_text"
 
     private val _state = MutableStateFlow(AppPrefs())
     val state: StateFlow<AppPrefs> = _state.asStateFlow()
@@ -155,7 +167,13 @@ object AppPrefsStore {
                 waTestPhone = sp.getString(KEY_WA_TEST_PHONE, "").orEmpty(),
                 appLockEnabled = sp.getBoolean(KEY_APP_LOCK_ENABLED, false),
                 appLockPinHash = sp.getString(KEY_APP_LOCK_HASH, "").orEmpty(),
-                appLockPinSalt = sp.getString(KEY_APP_LOCK_SALT, "").orEmpty()
+                appLockPinSalt = sp.getString(KEY_APP_LOCK_SALT, "").orEmpty(),
+                bgSyncIntervalMinutes = sp.getLong(KEY_BG_SYNC_INTERVAL_MIN, 5L).coerceIn(2L, 60L),
+                lastBgSyncAtMillis = sp.getLong(KEY_LAST_BG_SYNC_MS, 0L),
+                lastBgSyncSummary = sp.getString(KEY_LAST_BG_SYNC_SUMMARY, "").orEmpty(),
+                fcmToken = sp.getString(KEY_FCM_TOKEN, "").orEmpty(),
+                fcmStatusText = sp.getString(KEY_FCM_STATUS, "Menunggu registrasi...").orEmpty().ifBlank { "Menunggu registrasi..." },
+                fcmTopicsText = sp.getString(KEY_FCM_TOPICS, "").orEmpty()
             )
             _state.value = prefs
             loaded = true
@@ -169,7 +187,8 @@ object AppPrefsStore {
         val cleanTemplate = updated.waTemplate.ifBlank { WhatsAppTemplateDefaults.DEFAULT_TEMPLATE }
         val normalized = updated.copy(
             waCountryCode = cleanCountry,
-            waTemplate = cleanTemplate
+            waTemplate = cleanTemplate,
+            bgSyncIntervalMinutes = updated.bgSyncIntervalMinutes.coerceIn(2L, 60L)
         )
         val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         sp.edit()
@@ -183,6 +202,12 @@ object AppPrefsStore {
             .putBoolean(KEY_APP_LOCK_ENABLED, normalized.appLockEnabled)
             .putString(KEY_APP_LOCK_HASH, normalized.appLockPinHash)
             .putString(KEY_APP_LOCK_SALT, normalized.appLockPinSalt)
+            .putLong(KEY_BG_SYNC_INTERVAL_MIN, normalized.bgSyncIntervalMinutes)
+            .putLong(KEY_LAST_BG_SYNC_MS, normalized.lastBgSyncAtMillis)
+            .putString(KEY_LAST_BG_SYNC_SUMMARY, normalized.lastBgSyncSummary)
+            .putString(KEY_FCM_TOKEN, normalized.fcmToken)
+            .putString(KEY_FCM_STATUS, normalized.fcmStatusText)
+            .putString(KEY_FCM_TOPICS, normalized.fcmTopicsText)
             .apply()
         _state.value = normalized
         return normalized

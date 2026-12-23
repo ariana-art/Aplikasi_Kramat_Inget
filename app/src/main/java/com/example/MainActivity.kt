@@ -75,8 +75,10 @@ class MainActivity : ComponentActivity() {
                     if (previousAccountId != null && newId == null) {
                         ReminderScheduler.clearAllAccountNotificationsAndAlarms(applicationContext)
                         ReminderScheduler.cancelBackgroundSync(applicationContext)
+                        com.example.notifications.FcmTopicManager.clearOnSignOut(applicationContext)
                     } else if (previousAccountId != null && newId != null && previousAccountId != newId) {
                         ReminderScheduler.clearAllAccountNotificationsAndAlarms(applicationContext)
+                        com.example.notifications.FcmTopicManager.clearOnSignOut(applicationContext)
                     }
                     previousAccountId = newId
                 }

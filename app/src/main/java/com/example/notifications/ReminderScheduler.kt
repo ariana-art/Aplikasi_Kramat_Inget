@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -251,7 +253,7 @@ object ReminderScheduler {
         }
     }
 
-    fun hasNotificationPermission(context: Context): Boolean {
+    fun hasRuntimeNotificationPermission(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 context,
@@ -259,6 +261,68 @@ object ReminderScheduler {
             ) == PackageManager.PERMISSION_GRANTED
         } else {
             true
+        }
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        val runtimeOk = hasRuntimeNotificationPermission(context)
+        val systemEnabled = runCatching {
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }.getOrDefault(true)
+        return runtimeOk && systemEnabled
+    }
+
+    fun isBatteryOptimizationIgnored(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+        } else {
+            true
+        }
+    }
+
+    fun canScheduleExactAlarmsCompat(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+            am?.canScheduleExactAlarms() ?: false
+        } else {
+            true
+        }
+    }
+
+    fun openAppNotificationSettings(context: Context) {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${context.packageName}")
+            }
+        }.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun openBatteryOptimizationSettings(context: Context) {
+        val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }.onFailure {
+            openAppNotificationSettings(context)
+        }
+    }
+
+    fun openExactAlarmSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                data = Uri.parse("package:${context.packageName}")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching { context.startActivity(intent) }.onFailure {
+                openAppNotificationSettings(context)
+            }
         }
     }
 
@@ -532,9 +596,10 @@ object ReminderScheduler {
      * so notifications can fire even when the app is closed.
      * Uses a single fixed requestCode so it never risks hitting Android's 500-alarm cap.
      */
-    fun scheduleNextBackgroundSync(context: Context, delayMinutes: Long = 15L) {
+    fun scheduleNextBackgroundSync(context: Context, delayMinutes: Long? = null) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val safeDelayMs = delayMinutes.coerceIn(2L, 120L) * 60_000L
+        val chosenMinutes = delayMinutes ?: AppPrefsStore.ensureLoaded(context).bgSyncIntervalMinutes
+        val safeDelayMs = chosenMinutes.coerceIn(2L, 120L) * 60_000L
         val triggerAt = System.currentTimeMillis() + safeDelayMs
         val intent = Intent(context, BackgroundSyncReceiver::class.java)
         val pendingIntent = PendingIntent.getBroadcast(
@@ -543,11 +608,7 @@ object ReminderScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        runCatching {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-        }.onFailure { err ->
-            Log.w(TAG, "Failed to schedule background sync alarm", err)
-        }
+        scheduleCompat(alarmManager, triggerAt, pendingIntent)
     }
 
     fun cancelBackgroundSync(context: Context) {

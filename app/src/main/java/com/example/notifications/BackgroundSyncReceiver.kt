@@ -13,9 +13,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * Periodically wakes up via AlarmManager (setAndAllowWhileIdle) while the app is closed
- * to pull live DATA JADWAL & DATA CHAT updates for the currently signed-in account,
- * fire per-account notifications, and keep local scheduled alarms up to date.
+ * Periodically wakes up via AlarmManager (setExactAndAllowWhileIdle when permitted,
+ * falling back to setAndAllowWhileIdle) while the app is closed to pull live
+ * DATA JADWAL & DATA CHAT updates for the active account, fire per-account
+ * notifications, and keep scheduled alarms up to date.
  */
 class BackgroundSyncReceiver : BroadcastReceiver() {
 
@@ -24,9 +25,10 @@ class BackgroundSyncReceiver : BroadcastReceiver() {
         val appCtx = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             var shouldReschedule = true
+            var summary = "Selesai"
             try {
                 ReminderScheduler.ensureNotificationChannels(appCtx)
-                AppPrefsStore.ensureLoaded(appCtx)
+                val prefs = AppPrefsStore.ensureLoaded(appCtx)
                 NotificationPrefsStore.ensureLoaded(appCtx)
 
                 val dao = TagihKuDatabase.getInstance(appCtx).dao()
@@ -40,6 +42,7 @@ class BackgroundSyncReceiver : BroadcastReceiver() {
 
                 val isAdmin = activeAccount.role == AccountRole.ADMIN
                 val accountName = activeAccount.displayName.trim()
+                var notifSentCount = 0
 
                 // 1. Sync DATA JADWAL (best-effort online pull)
                 val jadwalResult = repo.syncJadwalOnly(fallbackPetugas = accountName)
@@ -60,7 +63,9 @@ class BackgroundSyncReceiver : BroadcastReceiver() {
                                 !bill.createdBy.trim().equals(accountName, ignoreCase = true)
                         }
                         if (newlyArrived.isNotEmpty()) {
-                            ReminderScheduler.showAdminIncomingDataNotification(appCtx, newlyArrived)
+                            if (ReminderScheduler.showAdminIncomingDataNotification(appCtx, newlyArrived)) {
+                                notifSentCount += newlyArrived.size
+                            }
                         }
                         AppPrefsStore.saveAdminSeenBillIds(appCtx, seenIds + currentIds)
                     }
@@ -103,7 +108,9 @@ class BackgroundSyncReceiver : BroadcastReceiver() {
                                 !isMine && msg.createdAtMillis > baselineTs
                             }
                             if (unread.isNotEmpty()) {
-                                ReminderScheduler.showTeamChatNotification(appCtx, unread)
+                                if (ReminderScheduler.showTeamChatNotification(appCtx, unread)) {
+                                    notifSentCount += unread.size
+                                }
                                 AppPrefsStore.setLastNotifiedChatMillis(
                                     appCtx,
                                     activeAccount.id,
@@ -113,14 +120,45 @@ class BackgroundSyncReceiver : BroadcastReceiver() {
                         }
                     }
                 }
-            } catch (_: Exception) {
-                // Keep quiet on transient network/OS errors; retry on next cycle
-            } finally {
-                if (shouldReschedule) {
-                    ReminderScheduler.scheduleNextBackgroundSync(appCtx, delayMinutes = 15L)
+
+                summary = when {
+                    !ReminderScheduler.hasNotificationPermission(appCtx) -> "Izin notifikasi belum aktif"
+                    jadwalResult.isFailure && chatResult.isFailure -> "Gagal terhubung ke server"
+                    notifSentCount > 0 -> "$notifSentCount notifikasi dikirim"
+                    else -> "Aktif • tidak ada data baru"
                 }
+
+                AppPrefsStore.update(appCtx) { current ->
+                    current.copy(
+                        lastBgSyncAtMillis = System.currentTimeMillis(),
+                        lastBgSyncSummary = summary
+                    )
+                }
+
+                // Keep using latest configured interval
+                if (shouldReschedule) {
+                    ReminderScheduler.scheduleNextBackgroundSync(appCtx, prefs.bgSyncIntervalMinutes)
+                }
+            } catch (_: Exception) {
+                AppPrefsStore.update(appCtx) { current ->
+                    current.copy(
+                        lastBgSyncAtMillis = System.currentTimeMillis(),
+                        lastBgSyncSummary = "Gangguan sementara, akan dicoba ulang"
+                    )
+                }
+                if (shouldReschedule) {
+                    ReminderScheduler.scheduleNextBackgroundSync(appCtx)
+                }
+            } finally {
                 pendingResult.finish()
             }
+        }
+    }
+
+    companion object {
+        fun triggerImmediateCheck(context: Context) {
+            val intent = Intent(context.applicationContext, BackgroundSyncReceiver::class.java)
+            context.applicationContext.sendBroadcast(intent)
         }
     }
 }

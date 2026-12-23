@@ -129,6 +129,16 @@ fun DatabaseScreen(
     onUpdateAppLock: (enabled: Boolean, newPinHash: String?, newPinSalt: String?) -> Unit = { _, _, _ -> },
     onClearActivityLogs: () -> Unit = {},
     onCheckNotificationsNow: () -> Unit = {},
+    bgSyncIntervalMinutes: Long = 5L,
+    lastBgSyncAtMillis: Long = 0L,
+    lastBgSyncSummary: String = "",
+    onChangeBgSyncInterval: (Long) -> Unit = {},
+    onSendInstantTestNotification: () -> Unit = {},
+    fcmStatusText: String = "",
+    fcmToken: String = "",
+    fcmTopicsText: String = "",
+    onRefreshFcm: () -> Unit = {},
+    onCopyFcmToken: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var sheetUrl by remember { mutableStateOf(syncConfig.spreadsheetUrl) }
@@ -204,7 +214,19 @@ fun DatabaseScreen(
         item {
             InstantPushGuideCard(
                 isSyncing = isSyncing,
-                onCheckNowClick = onCheckNotificationsNow
+                bgSyncIntervalMinutes = bgSyncIntervalMinutes,
+                lastBgSyncAtMillis = lastBgSyncAtMillis,
+                lastBgSyncSummary = lastBgSyncSummary,
+                hasNotificationPermission = hasNotificationPermission,
+                onChangeInterval = onChangeBgSyncInterval,
+                onRequestPermission = onRequestNotificationPermission,
+                onCheckNowClick = onCheckNotificationsNow,
+                onSendInstantTestNotification = onSendInstantTestNotification,
+                fcmStatusText = fcmStatusText,
+                fcmToken = fcmToken,
+                fcmTopicsText = fcmTopicsText,
+                onRefreshFcm = onRefreshFcm,
+                onCopyFcmToken = onCopyFcmToken
             )
         }
 

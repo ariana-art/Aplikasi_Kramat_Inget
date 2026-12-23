@@ -34,6 +34,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AccountRole
 import com.example.data.model.Bill
@@ -57,6 +61,9 @@ import com.example.data.model.formatDateTime
 import com.example.data.model.formatRupiah
 import com.example.data.prefs.AppPrefsStore
 import com.example.data.spreadsheet.SpreadsheetParser
+import com.example.notifications.BackgroundSyncReceiver
+import com.example.notifications.FcmTopicManager
+import com.example.notifications.NotificationDisplayStyle
 import com.example.notifications.ReminderScheduler
 import com.example.ui.components.QuickThemePickerDialog
 import com.example.ui.components.raisedTile3D
@@ -133,13 +140,26 @@ fun MainAppScaffold(
     var hasNotificationPermission by remember {
         mutableStateOf(ReminderScheduler.hasNotificationPermission(context))
     }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPermission = ReminderScheduler.hasNotificationPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        hasNotificationPermission = granted
+        hasNotificationPermission = ReminderScheduler.hasNotificationPermission(context)
         viewModel.emitMessage(
-            if (granted) "Izin notifikasi aktif! Alarm tagihan, kunjungan & rembug siap."
-            else "Izin notifikasi ditolak. Aktifkan lewat Pengaturan HP."
+            when {
+                hasNotificationPermission -> "Izin notifikasi aktif! Alarm tagihan, kunjungan & chat siap."
+                granted -> "Notifikasi masih diblokir di Pengaturan HP. Ketuk 'Aktifkan' untuk membukanya."
+                else -> "Izin notifikasi ditolak. Aktifkan lewat Pengaturan HP."
+            }
         )
     }
 
@@ -296,9 +316,10 @@ fun MainAppScaffold(
         viewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
     }
 
-    // Silent background online sync on launch + schedule periodic closed-app sync notifications
-    LaunchedEffect(activeAccount.id) {
-        ReminderScheduler.scheduleNextBackgroundSync(context, delayMinutes = 15L)
+    // Silent background online sync on launch + register FCM topics + schedule periodic closed-app sync
+    LaunchedEffect(activeAccount.id, activeAccount.role, activeAccount.displayName, appPrefs.bgSyncIntervalMinutes) {
+        FcmTopicManager.syncForAccount(context, activeAccount)
+        ReminderScheduler.scheduleNextBackgroundSync(context, appPrefs.bgSyncIntervalMinutes)
         if (syncConfig.autoSyncEnabled) {
             viewModel.triggerUpdateData(silentIfFail = true)
         }
@@ -319,7 +340,7 @@ fun MainAppScaffold(
         }
     }
 
-    // Background polling of DATA CHAT every 15s when NOT inside TeamChatScreen so unread badge updates live
+    // Background polling of DATA CHAT every 15s when NOT inside TeamChatScreen so unread badge & notif update live
     LaunchedEffect(activeAccount.id, isViewingChat) {
         if (isViewingChat) return@LaunchedEffect
         viewModel.refreshChat(silentIfFail = true)
@@ -329,9 +350,35 @@ fun MainAppScaffold(
         }
     }
 
+    // Fire Team Chat notification immediately in foreground too when new messages arrive outside Chat screen
+    LaunchedEffect(chatMessages, isViewingChat, activeAccount.id, activeAccount.displayName, activeAccount.role) {
+        if (isViewingChat || chatMessages.isEmpty()) return@LaunchedEffect
+        val latestTs = chatMessages.maxOf { it.createdAtMillis }
+        val lastReadTs = AppPrefsStore.getLastReadChatMillis(context, activeAccount.id)
+        val lastNotifiedTs = AppPrefsStore.getLastNotifiedChatMillis(context, activeAccount.id)
+        if (lastReadTs == 0L && lastNotifiedTs == 0L) {
+            AppPrefsStore.setLastNotifiedChatMillis(context, activeAccount.id, latestTs)
+            return@LaunchedEffect
+        }
+        val baselineTs = maxOf(lastReadTs, lastNotifiedTs)
+        val unread = chatMessages.filter { msg ->
+            val isMine = msg.senderName.trim().equals(activeAccount.displayName.trim(), ignoreCase = true) &&
+                msg.senderRole == activeAccount.role
+            !isMine && msg.createdAtMillis > baselineTs
+        }
+        if (unread.isNotEmpty()) {
+            ReminderScheduler.showTeamChatNotification(context, unread)
+            AppPrefsStore.setLastNotifiedChatMillis(
+                context,
+                activeAccount.id,
+                unread.maxOf { it.createdAtMillis }
+            )
+        }
+    }
+
     // Admin-only notification when new Tagihan / Kunjungan arrives from remote sync
-    LaunchedEffect(jadwalSyncSeq, isAdmin, activeAccount.displayName) {
-        if (!isAdmin || jadwalSyncSeq <= 0) return@LaunchedEffect
+    LaunchedEffect(jadwalSyncSeq, allBills, isAdmin, activeAccount.displayName) {
+        if (!isAdmin || jadwalSyncSeq <= 0 || allBills.isEmpty()) return@LaunchedEffect
         val initialized = AppPrefsStore.isAdminSeenBillsInitialized(context)
         val currentIds = allBills.map { it.id }.toSet()
         if (!initialized) {
@@ -339,16 +386,19 @@ fun MainAppScaffold(
             return@LaunchedEffect
         }
         val seenIds = AppPrefsStore.getAdminSeenBillIds(context)
+        val myName = activeAccount.displayName.trim()
         val newlyArrived = allBills.filter { bill ->
             bill.id !in seenIds &&
                 !bill.syncPending &&
                 bill.parsedStatus != BillStatus.PAID &&
-                !bill.createdBy.equals(activeAccount.displayName, ignoreCase = true)
+                !bill.createdBy.trim().equals(myName, ignoreCase = true)
         }
         if (newlyArrived.isNotEmpty()) {
             ReminderScheduler.showAdminIncomingDataNotification(context, newlyArrived)
         }
-        AppPrefsStore.saveAdminSeenBillIds(context, seenIds + currentIds)
+        if (!currentIds.all { it in seenIds }) {
+            AppPrefsStore.saveAdminSeenBillIds(context, seenIds + currentIds)
+        }
     }
 
     LaunchedEffect(deepLinkBillId) {
@@ -404,10 +454,15 @@ fun MainAppScaffold(
     }
 
     val requestNotifPermission: () -> Unit = {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !ReminderScheduler.hasRuntimeNotificationPermission(context)
+        ) {
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (!ReminderScheduler.hasNotificationPermission(context)) {
+            ReminderScheduler.openAppNotificationSettings(context)
         } else {
             hasNotificationPermission = true
+            viewModel.emitMessage("Izin notifikasi sudah aktif.")
         }
     }
 
@@ -883,9 +938,60 @@ fun MainAppScaffold(
                             },
                             onClearActivityLogs = { viewModel.clearActivityLogs() },
                             onCheckNotificationsNow = {
-                                viewModel.refreshJadwalLive(silentIfFail = false)
-                                viewModel.refreshChat(silentIfFail = true)
-                                viewModel.emitMessage("Mengecek notifikasi & data terbaru dari server...")
+                                if (!ReminderScheduler.hasNotificationPermission(context)) {
+                                    requestNotifPermission()
+                                    viewModel.emitMessage("Aktifkan izin notifikasi terlebih dahulu agar pesan muncul.")
+                                } else {
+                                    BackgroundSyncReceiver.triggerImmediateCheck(context)
+                                    viewModel.refreshJadwalLive(silentIfFail = false)
+                                    viewModel.refreshChat(silentIfFail = true)
+                                    ReminderScheduler.scheduleNextBackgroundSync(context, appPrefs.bgSyncIntervalMinutes)
+                                    viewModel.emitMessage("Pengecekan notifikasi langsung sedang berjalan...")
+                                }
+                            },
+                            bgSyncIntervalMinutes = appPrefs.bgSyncIntervalMinutes,
+                            lastBgSyncAtMillis = appPrefs.lastBgSyncAtMillis,
+                            lastBgSyncSummary = appPrefs.lastBgSyncSummary,
+                            onChangeBgSyncInterval = { mins ->
+                                AppPrefsStore.update(context) { it.copy(bgSyncIntervalMinutes = mins) }
+                                ReminderScheduler.scheduleNextBackgroundSync(context, mins)
+                                viewModel.emitMessage("Cek notifikasi otomatis diatur tiap $mins menit.")
+                            },
+                            onSendInstantTestNotification = {
+                                if (!ReminderScheduler.hasNotificationPermission(context)) {
+                                    requestNotifPermission()
+                                    viewModel.emitMessage("Notifikasi diblokir! Izinkan notifikasi di Pengaturan HP.")
+                                } else {
+                                    val ok = ReminderScheduler.showNotification(
+                                        context = context,
+                                        notificationId = 801_999,
+                                        channelId = ReminderScheduler.CHANNEL_ADMIN_INCOMING_ID,
+                                        title = "Tes Notifikasi Instan Berhasil",
+                                        message = "Notifikasi Aplikasi Kramat Inget aktif dan siap menampilkan tagihan, kunjungan, dan chat baru.",
+                                        type = ReminderScheduler.TYPE_ADMIN_INCOMING,
+                                        forceStyle = NotificationDisplayStyle.DETAILED
+                                    )
+                                    viewModel.emitMessage(
+                                        if (ok) "Tes notifikasi instan dikirim! Periksa bilah atas HP Anda."
+                                        else "Gagal menampilkan notifikasi. Cek izin di Pengaturan HP."
+                                    )
+                                }
+                            },
+                            fcmStatusText = appPrefs.fcmStatusText,
+                            fcmToken = appPrefs.fcmToken,
+                            fcmTopicsText = appPrefs.fcmTopicsText,
+                            onRefreshFcm = {
+                                FcmTopicManager.syncForAccount(context, activeAccount)
+                                viewModel.emitMessage("Mendaftarkan ulang perangkat ke FCM...")
+                            },
+                            onCopyFcmToken = {
+                                if (appPrefs.fcmToken.isNotBlank()) {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("FCM Token", appPrefs.fcmToken))
+                                    viewModel.emitMessage("Token FCM disalin!")
+                                } else {
+                                    viewModel.emitMessage("Token FCM belum tersedia.")
+                                }
                             }
                         )
                     }
