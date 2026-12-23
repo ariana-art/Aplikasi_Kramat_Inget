@@ -198,7 +198,11 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         username: String,
         role: AccountRole,
         pin: String,
-        rembugFilter: String = ""
+        rembugFilter: String = "",
+        reminderHour: Int = 8,
+        reminderMinute: Int = 0,
+        remindDaysBefore: Int = 1,
+        dailySummaryEnabled: Boolean = true
     ): Result<LocalAccount> = runCatching {
         val cleanName = displayName.trim()
         val cleanUser = username.trim().lowercase().replace(Regex("[^a-z0-9_.-]"), "")
@@ -219,10 +223,10 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
             pinHash = hash,
             pinSalt = salt,
             rembugFilter = rembugFilter.trim(),
-            reminderHour = 8,
-            reminderMinute = 0,
-            remindDaysBefore = 1,
-            dailySummaryEnabled = true,
+            reminderHour = reminderHour.coerceIn(0, 23),
+            reminderMinute = reminderMinute.coerceIn(0, 59),
+            remindDaysBefore = remindDaysBefore.coerceIn(0, 30),
+            dailySummaryEnabled = dailySummaryEnabled,
             createdAtMillis = System.currentTimeMillis()
         )
         dao.upsertAccount(entity)

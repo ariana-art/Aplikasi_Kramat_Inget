@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Context
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -1183,6 +1185,9 @@ fun InstantPushGuideCard(
     var exactAlarmOk by remember {
         mutableStateOf(ReminderScheduler.canScheduleExactAlarmsCompat(context))
     }
+    var fullScreenOk by remember {
+        mutableStateOf(com.example.notifications.NotificationPrefsStore.canUseFullScreenIntent(context))
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1190,6 +1195,7 @@ fun InstantPushGuideCard(
                 notifActive = ReminderScheduler.hasNotificationPermission(context)
                 batteryFree = ReminderScheduler.isBatteryOptimizationIgnored(context)
                 exactAlarmOk = ReminderScheduler.canScheduleExactAlarmsCompat(context)
+                fullScreenOk = com.example.notifications.NotificationPrefsStore.canUseFullScreenIntent(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -1270,6 +1276,16 @@ fun InstantPushGuideCard(
                     actionLabel = if (exactAlarmOk) null else "Izinkan",
                     onActionClick = { ReminderScheduler.openExactAlarmSettings(context) }
                 )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    DiagnosticStatusRow(
+                        icon = Icons.Filled.Fullscreen,
+                        title = "Layar Penuh Saat Layar Mati",
+                        statusText = if (fullScreenOk) "Diizinkan" else "Belum Diizinkan (Opsional)",
+                        ok = fullScreenOk,
+                        actionLabel = if (fullScreenOk) null else "Izinkan",
+                        onActionClick = { com.example.notifications.NotificationPrefsStore.openFullScreenIntentSettings(context) }
+                    )
+                }
             }
 
             // Speed selector for background polling

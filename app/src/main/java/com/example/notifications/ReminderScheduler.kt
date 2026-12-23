@@ -248,6 +248,8 @@ object ReminderScheduler {
                 } else {
                     NotificationCompat.VISIBILITY_PRIVATE
                 }
+                enableLights(true)
+                setShowBadge(true)
             }
             manager.createNotificationChannel(channel)
         }
@@ -867,18 +869,33 @@ object ReminderScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val isUrgentPush = type == TYPE_ADMIN_INCOMING || type == TYPE_CHAT || type == TYPE_ADMIN_ADVANCE
         val priority = when {
             style == NotificationDisplayStyle.FULL_SCREEN -> NotificationCompat.PRIORITY_MAX
+            isUrgentPush -> NotificationCompat.PRIORITY_HIGH
             channelId == CHANNEL_SUMMARY_ID -> NotificationCompat.PRIORITY_DEFAULT
             prefs.headsUpEnabled -> NotificationCompat.PRIORITY_HIGH
             else -> NotificationCompat.PRIORITY_DEFAULT
         }
+        val category = when {
+            style == NotificationDisplayStyle.FULL_SCREEN -> NotificationCompat.CATEGORY_ALARM
+            type == TYPE_CHAT -> NotificationCompat.CATEGORY_MESSAGE
+            type == TYPE_ADMIN_INCOMING || type == TYPE_ADMIN_ADVANCE -> NotificationCompat.CATEGORY_EVENT
+            else -> NotificationCompat.CATEGORY_REMINDER
+        }
+        val nowMs = System.currentTimeMillis()
 
         val builder = NotificationCompat.Builder(context, resolvedChannelId)
             .setSmallIcon(R.drawable.ic_notif_bell)
             .setContentTitle(title)
             .setContentText(message)
+            .setTicker(title)
+            .setWhen(nowMs)
+            .setShowWhen(true)
+            .setOnlyAlertOnce(false)
+            .setCategory(category)
             .setPriority(priority)
+            .setDefaults(NotificationCompat.DEFAULT_LIGHTS)
             .setVisibility(
                 if (prefs.showOnLockScreen) NotificationCompat.VISIBILITY_PUBLIC
                 else NotificationCompat.VISIBILITY_PRIVATE
@@ -897,7 +914,6 @@ object ReminderScheduler {
 
         when (style) {
             NotificationDisplayStyle.SHORT -> {
-                // Compact single-line banner without extra buttons
                 builder.setSubText("Kramat Inget")
             }
             NotificationDisplayStyle.DETAILED -> {
@@ -908,26 +924,27 @@ object ReminderScheduler {
             }
             NotificationDisplayStyle.FULL_SCREEN -> {
                 builder.setStyle(NotificationCompat.BigTextStyle().bigText(message))
-                builder.setCategory(NotificationCompat.CATEGORY_ALARM)
                 if (type != TYPE_CHAT) {
                     addQuickActions(context, builder, notificationId, openBillId, type, title, message, prefs)
                 }
-                val fullIntent = Intent(context, FullScreenReminderActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
-                    putExtra(FullScreenReminderActivity.EXTRA_NOTIF_ID, notificationId)
-                    putExtra(FullScreenReminderActivity.EXTRA_PHONE, phone)
-                    putExtra(EXTRA_TYPE, type)
-                    putExtra(EXTRA_TITLE, title)
-                    putExtra(EXTRA_MESSAGE, message)
-                    if (!openBillId.isNullOrBlank()) putExtra(EXTRA_BILL_ID, openBillId)
+                if (NotificationPrefsStore.canUseFullScreenIntent(context)) {
+                    val fullIntent = Intent(context, FullScreenReminderActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
+                        putExtra(FullScreenReminderActivity.EXTRA_NOTIF_ID, notificationId)
+                        putExtra(FullScreenReminderActivity.EXTRA_PHONE, phone)
+                        putExtra(EXTRA_TYPE, type)
+                        putExtra(EXTRA_TITLE, title)
+                        putExtra(EXTRA_MESSAGE, message)
+                        if (!openBillId.isNullOrBlank()) putExtra(EXTRA_BILL_ID, openBillId)
+                    }
+                    val fullPendingIntent = PendingIntent.getActivity(
+                        context,
+                        notificationId + 10_000,
+                        fullIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                    builder.setFullScreenIntent(fullPendingIntent, true)
                 }
-                val fullPendingIntent = PendingIntent.getActivity(
-                    context,
-                    notificationId + 10_000,
-                    fullIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                builder.setFullScreenIntent(fullPendingIntent, true)
             }
         }
 

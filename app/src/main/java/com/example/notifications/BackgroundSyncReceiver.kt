@@ -3,6 +3,7 @@ package com.example.notifications
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import com.example.data.local.OfflineTagihKuRepository
 import com.example.data.local.TagihKuDatabase
 import com.example.data.model.AccountRole
@@ -23,6 +24,13 @@ class BackgroundSyncReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pendingResult = goAsync()
         val appCtx = context.applicationContext
+        val wakeLock = runCatching {
+            val pm = appCtx.getSystemService(Context.POWER_SERVICE) as PowerManager
+            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "KramatInget:BgSync").apply {
+                setReferenceCounted(false)
+                acquire(15_000L)
+            }
+        }.getOrNull()
         CoroutineScope(Dispatchers.IO).launch {
             var shouldReschedule = true
             var summary = "Selesai"
@@ -150,6 +158,9 @@ class BackgroundSyncReceiver : BroadcastReceiver() {
                     ReminderScheduler.scheduleNextBackgroundSync(appCtx)
                 }
             } finally {
+                runCatching {
+                    if (wakeLock?.isHeld == true) wakeLock.release()
+                }
                 pendingResult.finish()
             }
         }

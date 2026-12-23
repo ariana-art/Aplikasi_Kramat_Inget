@@ -125,7 +125,8 @@ data class AppPrefs(
     val lastBgSyncSummary: String = "",
     val fcmToken: String = "",
     val fcmStatusText: String = "Menunggu registrasi...",
-    val fcmTopicsText: String = ""
+    val fcmTopicsText: String = "",
+    val onboardingCompleted: Boolean = false
 )
 
 object AppPrefsStore {
@@ -146,6 +147,7 @@ object AppPrefsStore {
     private const val KEY_FCM_TOKEN = "fcm_device_token"
     private const val KEY_FCM_STATUS = "fcm_status_text"
     private const val KEY_FCM_TOPICS = "fcm_topics_text"
+    private const val KEY_ONBOARDING_COMPLETED = "initial_onboarding_completed"
 
     private val _state = MutableStateFlow(AppPrefs())
     val state: StateFlow<AppPrefs> = _state.asStateFlow()
@@ -173,7 +175,8 @@ object AppPrefsStore {
                 lastBgSyncSummary = sp.getString(KEY_LAST_BG_SYNC_SUMMARY, "").orEmpty(),
                 fcmToken = sp.getString(KEY_FCM_TOKEN, "").orEmpty(),
                 fcmStatusText = sp.getString(KEY_FCM_STATUS, "Menunggu registrasi...").orEmpty().ifBlank { "Menunggu registrasi..." },
-                fcmTopicsText = sp.getString(KEY_FCM_TOPICS, "").orEmpty()
+                fcmTopicsText = sp.getString(KEY_FCM_TOPICS, "").orEmpty(),
+                onboardingCompleted = sp.getBoolean(KEY_ONBOARDING_COMPLETED, false)
             )
             _state.value = prefs
             loaded = true
@@ -208,6 +211,7 @@ object AppPrefsStore {
             .putString(KEY_FCM_TOKEN, normalized.fcmToken)
             .putString(KEY_FCM_STATUS, normalized.fcmStatusText)
             .putString(KEY_FCM_TOPICS, normalized.fcmTopicsText)
+            .putBoolean(KEY_ONBOARDING_COMPLETED, normalized.onboardingCompleted)
             .apply()
         _state.value = normalized
         return normalized

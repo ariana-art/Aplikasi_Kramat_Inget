@@ -298,6 +298,12 @@ fun WhatsAppSettingsCard(
                     placeholder = { Text("0812xxxx") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    trailingIcon = {
+                        ContactPickerIconButton(
+                            testTag = "wa_test_pick_contact_button",
+                            onContactPicked = { picked -> testPhone = picked.phone }
+                        )
+                    },
                     modifier = Modifier.weight(1f)
                 )
                 Button(

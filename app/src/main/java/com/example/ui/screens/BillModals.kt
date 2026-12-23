@@ -443,9 +443,16 @@ fun BillFormBottomSheet(
                                 value = phoneText,
                                 onValueChange = { phoneText = it },
                                 label = { Text("No. HP / WA (Opsional)") },
+                                placeholder = { Text("Ketik atau pilih ikon kontak") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                modifier = Modifier.fillMaxWidth()
+                                trailingIcon = {
+                                    com.example.ui.components.ContactPickerIconButton(
+                                        testTag = "bill_pick_contact_button",
+                                        onContactPicked = { picked -> phoneText = picked.phone }
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("bill_phone_input")
                             )
                             OutlinedTextField(
                                 value = notesText,

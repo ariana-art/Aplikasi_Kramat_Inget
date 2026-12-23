@@ -23,7 +23,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.local.OfflineTagihKuRepository
 import com.example.data.local.TagihKuDatabase
 import com.example.notifications.ReminderScheduler
+import com.example.data.model.AccountRole
+import com.example.data.prefs.AppPrefsStore
 import com.example.ui.screens.AppLockOverlayScreen
+import com.example.ui.screens.InitialSetupWizardScreen
 import com.example.ui.screens.LocalAccountScreen
 import com.example.ui.screens.MainAppScaffold
 import com.example.ui.theme.TagihKuTheme
@@ -102,22 +105,66 @@ class MainActivity : ComponentActivity() {
                         onUnlocked = { isAppLocked = false }
                     )
                 } else if (currentAccount == null) {
-                    LocalAccountScreen(
-                        accounts = accounts,
-                        rembugList = rembugList,
-                        isBusy = isBusy,
-                        isSeeding = isSeeding,
-                        onCreateAccount = { displayName, username, role, pin, rembugFilter, onError ->
-                            viewModel.createAccount(
-                                displayName = displayName,
-                                username = username,
-                                role = role,
-                                pin = pin,
-                                rembugFilter = rembugFilter,
-                                onError = onError,
-                                onSuccess = {}
-                            )
-                        },
+                    val hasGeneralAccount = remember(accounts) {
+                        accounts.any { it.role == AccountRole.UMUM }
+                    }
+                    if (!isSeeding && !appPrefs.onboardingCompleted && !hasGeneralAccount) {
+                        InitialSetupWizardScreen(
+                            isBusy = isBusy,
+                            onCompleteSetup = { displayName, username, pin, hour, minute, daysBefore, dailyEnabled, onError ->
+                                viewModel.createAccount(
+                                    displayName = displayName,
+                                    username = username,
+                                    role = AccountRole.UMUM,
+                                    pin = pin,
+                                    rembugFilter = "",
+                                    reminderHour = hour,
+                                    reminderMinute = minute,
+                                    remindDaysBefore = daysBefore,
+                                    dailySummaryEnabled = dailyEnabled,
+                                    onError = onError,
+                                    onSuccess = {
+                                        AppPrefsStore.update(applicationContext) {
+                                            it.copy(onboardingCompleted = true)
+                                        }
+                                        ReminderScheduler.scheduleDailySummary(
+                                            context = applicationContext,
+                                            enabled = dailyEnabled,
+                                            hour = hour,
+                                            minute = minute,
+                                            pendingCount = 0,
+                                            overdueCount = 0
+                                        )
+                                    }
+                                )
+                            },
+                            onSkipToLogin = {
+                                AppPrefsStore.update(applicationContext) {
+                                    it.copy(onboardingCompleted = true)
+                                }
+                            }
+                        )
+                    } else {
+                        LocalAccountScreen(
+                            accounts = accounts,
+                            rembugList = rembugList,
+                            isBusy = isBusy,
+                            isSeeding = isSeeding,
+                            onCreateAccount = { displayName, username, role, pin, rembugFilter, onError ->
+                                viewModel.createAccount(
+                                    displayName = displayName,
+                                    username = username,
+                                    role = role,
+                                    pin = pin,
+                                    rembugFilter = rembugFilter,
+                                    onError = onError,
+                                    onSuccess = {
+                                        AppPrefsStore.update(applicationContext) {
+                                            it.copy(onboardingCompleted = true)
+                                        }
+                                    }
+                                )
+                            },
                         onLoginAccount = { account, pin, onError ->
                             viewModel.loginAccount(
                                 account = account,
@@ -134,6 +181,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     )
+                    }
                 } else {
                     key(currentAccount.id) {
                         MainAppScaffold(

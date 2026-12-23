@@ -184,6 +184,10 @@ class OfflineTagihKuViewModel(
         role: AccountRole,
         pin: String,
         rembugFilter: String,
+        reminderHour: Int = 8,
+        reminderMinute: Int = 0,
+        remindDaysBefore: Int = 1,
+        dailySummaryEnabled: Boolean = true,
         onError: (String) -> Unit,
         onSuccess: () -> Unit
     ) {
@@ -194,13 +198,17 @@ class OfflineTagihKuViewModel(
                 username = username,
                 role = role,
                 pin = pin,
-                rembugFilter = rembugFilter
+                rembugFilter = rembugFilter,
+                reminderHour = reminderHour,
+                reminderMinute = reminderMinute,
+                remindDaysBefore = remindDaysBefore,
+                dailySummaryEnabled = dailySummaryEnabled
             )
             _isBusy.value = false
             result.onSuccess { acc ->
                 _adminTab.value = AdminTab.HOME
                 _generalTab.value = GeneralTab.HOME
-                _events.tryEmit("Akun \"${acc.displayName}\" dibuat di memori HP.")
+                _events.tryEmit("Akun \"${acc.displayName}\" siap digunakan!")
                 onSuccess()
             }.onFailure { err ->
                 onError(err.message ?: "Gagal membuat akun lokal.")

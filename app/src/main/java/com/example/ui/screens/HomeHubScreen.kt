@@ -106,6 +106,8 @@ fun HomeHubScreen(
     onBillClick: (Bill) -> Unit,
     onMarkPaidClick: (Bill) -> Unit,
     onWhatsAppClick: (Bill) -> Unit,
+    onCallClick: ((Bill) -> Unit)? = null,
+    onPromiseClick: ((Bill) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val greeting = remember { resolveIndonesianGreeting() }
@@ -271,7 +273,9 @@ fun HomeHubScreen(
                     showMarkPaid = bill.effectiveStatus() != BillStatus.PAID,
                     onClick = { onBillClick(bill) },
                     onMarkPaid = { onMarkPaidClick(bill) },
-                    onWhatsApp = { onWhatsAppClick(bill) }
+                    onWhatsApp = { onWhatsAppClick(bill) },
+                    onCallClick = onCallClick?.let { cb -> { cb(bill) } },
+                    onPromiseClick = onPromiseClick?.let { cb -> { cb(bill) } }
                 )
             }
         }

@@ -772,24 +772,34 @@ fun MemberFormBottomSheet(
                 Text(if (showOptionalFields) "Sembunyikan Info Tambahan" else "Info Tambahan (Opsional)")
             }
             if (showOptionalFields) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = memberCode,
-                        onValueChange = { memberCode = it },
-                        label = { Text("Kode Anggota") },
-                        placeholder = { Text("AGT-001") },
-                        singleLine = true,
-                        modifier = Modifier.weight(0.45f)
-                    )
-                    OutlinedTextField(
-                        value = phone,
-                        onValueChange = { phone = it },
-                        label = { Text("No. HP / WA") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        modifier = Modifier.weight(0.55f)
-                    )
-                }
+                OutlinedTextField(
+                    value = memberCode,
+                    onValueChange = { memberCode = it },
+                    label = { Text("Kode Anggota") },
+                    placeholder = { Text("AGT-001") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("No. HP / WA") },
+                    placeholder = { Text("Ketik atau pilih ikon kontak") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    trailingIcon = {
+                        com.example.ui.components.ContactPickerIconButton(
+                            testTag = "member_pick_contact_button",
+                            onContactPicked = { picked ->
+                                phone = picked.phone
+                                if (fullName.isBlank() && picked.name.isNotBlank()) {
+                                    fullName = picked.name
+                                }
+                            }
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("member_phone_input")
+                )
                 OutlinedTextField(
                     value = village,
                     onValueChange = { village = it },

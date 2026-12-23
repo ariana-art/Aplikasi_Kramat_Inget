@@ -104,6 +104,8 @@ fun GeneralReminderHomeScreen(
     onBillClick: (Bill) -> Unit,
     onMarkDoneClick: (Bill) -> Unit,
     onWhatsAppClick: (Bill) -> Unit,
+    onCallClick: ((Bill) -> Unit)? = null,
+    onPromiseClick: ((Bill) -> Unit)? = null,
     onOpenThemePicker: () -> Unit,
     onSwitchAccountClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -280,7 +282,9 @@ fun GeneralReminderHomeScreen(
                     showMarkPaid = true,
                     onClick = { onBillClick(bill) },
                     onMarkPaid = { onMarkDoneClick(bill) },
-                    onWhatsApp = { onWhatsAppClick(bill) }
+                    onWhatsApp = { onWhatsAppClick(bill) },
+                    onCallClick = onCallClick?.let { cb -> { cb(bill) } },
+                    onPromiseClick = onPromiseClick?.let { cb -> { cb(bill) } }
                 )
             }
         }

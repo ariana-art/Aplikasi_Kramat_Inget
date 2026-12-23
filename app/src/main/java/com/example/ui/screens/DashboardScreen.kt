@@ -19,12 +19,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -37,12 +42,14 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +90,7 @@ import com.example.ui.theme.LocalAppAccents
 import com.example.ui.theme.OverdueRed
 import com.example.ui.theme.OverdueRedContainer
 import com.example.ui.theme.PaidGreen
+import com.example.ui.theme.WhatsAppGreen
 
 @Composable
 fun AdminDashboardScreen(
@@ -638,127 +646,284 @@ fun UrgentBillCard(
     showMarkPaid: Boolean,
     onClick: () -> Unit,
     onMarkPaid: () -> Unit,
-    onWhatsApp: () -> Unit
+    onWhatsApp: () -> Unit,
+    onCallClick: (() -> Unit)? = null,
+    onPromiseClick: (() -> Unit)? = null
 ) {
     val effective = bill.effectiveStatus()
     val isToday = bill.isDueToday()
-    val borderAccent = when {
-        effective == BillStatus.OVERDUE -> OverdueRed.copy(alpha = 0.35f)
-        isToday -> DueTodayAmber.copy(alpha = 0.4f)
-        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val accentColor = when {
+        effective == BillStatus.OVERDUE -> OverdueRed
+        isToday -> DueTodayAmber
+        effective == BillStatus.PAID -> PaidGreen
+        else -> MaterialTheme.colorScheme.primary
     }
+    val borderAccent = accentColor.copy(alpha = if (effective == BillStatus.OVERDUE || isToday) 0.4f else 0.25f)
 
     Card3D(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         borderColor = borderAccent,
-        elevation = 9.dp,
-        lipDepth = 3.5.dp,
+        elevation = 6.dp,
+        lipDepth = 2.5.dp,
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("urgent_bill_card_${bill.id}")
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            bill.memberName,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        BillPurposeTag(purpose = bill.parsedPurpose)
-                    }
-                    val subtitleParts = listOfNotNull(
-                        bill.village.takeIf { it.isNotBlank() }?.let { "Desa $it" },
-                        bill.groupName.takeIf { it.isNotBlank() },
-                        dueCountdownLabel(bill)
-                    ).joinToString(" • ")
-                    Text(
-                        text = subtitleParts,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (effective == BillStatus.OVERDUE) OverdueRed else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                BillStatusBadge(status = effective, isDueToday = isToday)
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (bill.amount > 0L) {
-                        Text(
-                            formatRupiah(bill.amount),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            "Jadwal: ${formatDateTime(bill.dueDateMillis)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        BillSourceTag(source = bill.parsedSource)
-                    }
-                    if (bill.parsedRecurrence != RecurrenceRule.NONE || bill.promiseCount > 0) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Top compact info area with crisp left status accent bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .background(accentColor)
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 12.dp, end = 12.dp, top = 11.dp, bottom = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    // Row 1: Name + Purpose + Status
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = bill.memberName,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            BillPurposeTag(purpose = bill.parsedPurpose)
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        BillStatusBadge(status = effective, isDueToday = isToday)
+                    }
+
+                    // Row 2: Compact 2-column info grid (Location & Time | Nominal)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            val locParts = listOfNotNull(
+                                bill.village.takeIf { it.isNotBlank() },
+                                bill.groupName.takeIf { it.isNotBlank() }
+                            ).joinToString(" • ")
+                            if (locParts.isNotBlank()) {
+                                Text(
+                                    text = locParts,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Schedule,
+                                    contentDescription = null,
+                                    tint = if (effective == BillStatus.OVERDUE) OverdueRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "${formatDateTime(bill.dueDateMillis)} • ${dueCountdownLabel(bill)}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (effective == BillStatus.OVERDUE) OverdueRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (bill.amount > 0L) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = formatRupiah(bill.amount),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    // Row 3: Tiny meta pills only when needed
+                    if (bill.parsedRecurrence != RecurrenceRule.NONE || bill.promiseCount > 0 || bill.createdBy.isNotBlank() || bill.syncPending) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             if (bill.parsedRecurrence != RecurrenceRule.NONE) {
                                 Surface(
                                     color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    shape = RoundedCornerShape(999.dp)
+                                    shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
-                                        text = "Rutin: ${bill.parsedRecurrence.label}",
+                                        text = "Rutin ${bill.parsedRecurrence.label}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                     )
                                 }
                             }
                             if (bill.promiseCount > 0) {
                                 Surface(
                                     color = DueTodayAmberContainer,
-                                    shape = RoundedCornerShape(999.dp)
+                                    shape = RoundedCornerShape(6.dp)
                                 ) {
                                     Text(
                                         text = "Janji #${bill.promiseCount}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = Color(0xFF78350F),
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                     )
                                 }
                             }
-                        }
-                    }
-                    if (bill.createdBy.isNotBlank() || bill.syncPending) {
-                        val meta = listOfNotNull(
-                            bill.createdBy.takeIf { it.isNotBlank() }?.let { "Oleh: $it" },
-                            if (bill.syncPending) "Belum kirim" else null
-                        ).joinToString(" • ")
-                        Text(
-                            text = meta,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (bill.syncPending) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = onWhatsApp) { Text("WA", style = MaterialTheme.typography.labelMedium) }
-                    if (showMarkPaid) {
-                        Button(onClick = onMarkPaid, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
-                            Text("Selesai", style = MaterialTheme.typography.labelMedium)
+                            if (bill.createdBy.isNotBlank() || bill.syncPending) {
+                                val meta = listOfNotNull(
+                                    bill.createdBy.takeIf { it.isNotBlank() }?.let { "Oleh $it" },
+                                    if (bill.syncPending) "Belum kirim" else null
+                                ).joinToString(" • ")
+                                Text(
+                                    text = meta,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (bill.syncPending) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                            }
                         }
                     }
                 }
             }
+
+            HorizontalDivider(
+                thickness = 0.7.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            )
+
+            // Precision full-width action strip (every button keeps 48.dp touch height)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.45f)),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CompactBillActionButton(
+                    icon = Icons.AutoMirrored.Filled.Chat,
+                    label = "WA",
+                    tint = WhatsAppGreen,
+                    testTag = "urgent_wa_button_${bill.id}",
+                    onClick = onWhatsApp,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onCallClick != null && bill.memberPhone.isNotBlank()) {
+                    VerticalDivider(
+                        modifier = Modifier.height(22.dp),
+                        thickness = 0.7.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+                    CompactBillActionButton(
+                        icon = Icons.Filled.Call,
+                        label = "Telp",
+                        tint = MaterialTheme.colorScheme.primary,
+                        testTag = "urgent_call_button_${bill.id}",
+                        onClick = onCallClick,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (showMarkPaid && onPromiseClick != null) {
+                    VerticalDivider(
+                        modifier = Modifier.height(22.dp),
+                        thickness = 0.7.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+                    CompactBillActionButton(
+                        icon = Icons.Filled.EventRepeat,
+                        label = "Janji",
+                        tint = DueTodayAmber,
+                        testTag = "urgent_promise_button_${bill.id}",
+                        onClick = onPromiseClick,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (showMarkPaid) {
+                    VerticalDivider(
+                        modifier = Modifier.height(22.dp),
+                        thickness = 0.7.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+                    CompactBillActionButton(
+                        icon = Icons.Filled.CheckCircle,
+                        label = "Selesai",
+                        tint = PaidGreen,
+                        bold = true,
+                        testTag = "urgent_done_button_${bill.id}",
+                        onClick = onMarkPaid,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun CompactBillActionButton(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    bold: Boolean = false,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp)
+            .testTag(testTag),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Bold
+            ),
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

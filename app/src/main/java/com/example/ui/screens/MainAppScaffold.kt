@@ -145,6 +145,8 @@ fun MainAppScaffold(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasNotificationPermission = ReminderScheduler.hasNotificationPermission(context)
+                viewModel.refreshJadwalLive(silentIfFail = true)
+                viewModel.refreshChat(silentIfFail = true)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -764,7 +766,9 @@ fun MainAppScaffold(
                             onViewAllBillsClick = { viewModel.selectAdminTab(AdminTab.BILLS) },
                             onBillClick = { detailBillId = it.id },
                             onMarkPaidClick = { bill -> handleMarkBillPaid(bill, false) },
-                            onWhatsAppClick = { bill -> whatsAppTargetBill = bill }
+                            onWhatsAppClick = { bill -> whatsAppTargetBill = bill },
+                            onCallClick = { bill -> ReminderScheduler.dialMember(context, bill.memberPhone) },
+                            onPromiseClick = { bill -> promiseTargetBill = bill }
                         )
                         AdminTab.BILLS -> BillsScreen(
                             bills = allBills,
@@ -1017,7 +1021,9 @@ fun MainAppScaffold(
                             onViewAllBillsClick = { viewModel.selectGeneralTab(GeneralTab.REMINDER) },
                             onBillClick = { detailBillId = it.id },
                             onMarkPaidClick = { bill -> handleMarkBillPaid(bill, false) },
-                            onWhatsAppClick = { bill -> whatsAppTargetBill = bill }
+                            onWhatsAppClick = { bill -> whatsAppTargetBill = bill },
+                            onCallClick = { bill -> ReminderScheduler.dialMember(context, bill.memberPhone) },
+                            onPromiseClick = { bill -> promiseTargetBill = bill }
                         )
                         GeneralTab.REMINDER -> GeneralReminderHomeScreen(
                             account = activeAccount,
@@ -1039,6 +1045,8 @@ fun MainAppScaffold(
                             onBillClick = { detailBillId = it.id },
                             onMarkDoneClick = { bill -> handleMarkBillPaid(bill, false) },
                             onWhatsAppClick = { bill -> whatsAppTargetBill = bill },
+                            onCallClick = { bill -> ReminderScheduler.dialMember(context, bill.memberPhone) },
+                            onPromiseClick = { bill -> promiseTargetBill = bill },
                             onOpenThemePicker = { showThemeDialog = true },
                             onSwitchAccountClick = { viewModel.switchAccount() }
                         )
