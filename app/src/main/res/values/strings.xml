@@ -24,6 +24,8 @@
     <string name="notif_channel_admin_incoming_desc">Notifikasi khusus Admin saat ada data tagihan atau kunjungan baru masuk dari tim</string>
     <string name="notif_channel_admin_advance_name">Pengingat 30 Menit Sebelumnya (Admin)</string>
     <string name="notif_channel_admin_advance_desc">Notifikasi khusus Admin 30 menit sebelum jadwal pengingat agar bisa mengingatkan lebih dulu</string>
+    <string name="notif_channel_chat_name">Chat Semua Tim</string>
+    <string name="notif_channel_chat_desc">Notifikasi pesan baru di Chat Semua Tim meskipun aplikasi sedang ditutup</string>
 
     <string name="empty_bills_title">Belum Ada Tagihan</string>
     <string name="empty_bills_desc">Tambahkan tagihan di tampilan Admin atau klik Update Data untuk menarik data dari Admin.</string>

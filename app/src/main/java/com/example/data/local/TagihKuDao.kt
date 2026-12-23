@@ -143,4 +143,14 @@ interface TagihKuDao {
 
     @Query("DELETE FROM chat_messages WHERE id IN (:ids)")
     suspend fun deleteChatMessagesByIds(ids: List<String>)
+
+    // --- Admin Activity Logs ---
+    @Query("SELECT * FROM activity_logs ORDER BY createdAtMillis DESC LIMIT 150")
+    fun observeActivityLogs(): Flow<List<ActivityLogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertActivityLog(log: ActivityLogEntity)
+
+    @Query("DELETE FROM activity_logs")
+    suspend fun clearActivityLogs()
 }

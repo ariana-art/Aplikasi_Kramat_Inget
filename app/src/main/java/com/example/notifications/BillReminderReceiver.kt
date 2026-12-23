@@ -4,7 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationManagerCompat
+import com.example.data.local.OfflineTagihKuRepository
 import com.example.data.local.TagihKuDatabase
+import com.example.data.model.AccountRole
+import com.example.data.model.BillStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -14,6 +17,37 @@ class BillReminderReceiver : BroadcastReceiver() {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED -> {
                 ReminderScheduler.ensureNotificationChannels(context)
+                val pendingResult = goAsync()
+                val appCtx = context.applicationContext
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val repo = OfflineTagihKuRepository(TagihKuDatabase.getInstance(appCtx).dao())
+                        val activeAccount = repo.getActiveAccountDomainOnce()
+                        if (activeAccount != null) {
+                            val isAdmin = activeAccount.role == AccountRole.ADMIN
+                            val accountName = activeAccount.displayName.trim()
+                            val allBills = repo.getAllBillsDomainOnce()
+                            val myBills = allBills.filter {
+                                it.createdBy.trim().equals(accountName, ignoreCase = true)
+                            }
+                            ReminderScheduler.syncUpcomingBillAlarms(appCtx, myBills)
+                            ReminderScheduler.syncAdminAdvanceBillAlarms(appCtx, allBills, isAdmin)
+                            val myPending = myBills.count { it.effectiveStatus() != BillStatus.PAID }
+                            val myOverdue = myBills.count { it.effectiveStatus() == BillStatus.OVERDUE }
+                            ReminderScheduler.scheduleDailySummary(
+                                context = appCtx,
+                                enabled = activeAccount.dailySummaryEnabled,
+                                hour = activeAccount.reminderHour,
+                                minute = activeAccount.reminderMinute,
+                                pendingCount = myPending,
+                                overdueCount = myOverdue
+                            )
+                            ReminderScheduler.scheduleNextBackgroundSync(appCtx, delayMinutes = 2L)
+                        }
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
                 return
             }
             ReminderScheduler.ACTION_MARK_DONE -> {
@@ -73,6 +107,7 @@ class BillReminderReceiver : BroadcastReceiver() {
             ReminderScheduler.TYPE_REMBUG -> ReminderScheduler.CHANNEL_REMBUG_ID
             ReminderScheduler.TYPE_ADMIN_ADVANCE -> ReminderScheduler.CHANNEL_ADMIN_ADVANCE_ID
             ReminderScheduler.TYPE_ADMIN_INCOMING -> ReminderScheduler.CHANNEL_ADMIN_INCOMING_ID
+            ReminderScheduler.TYPE_CHAT -> ReminderScheduler.CHANNEL_CHAT_ID
             else -> ReminderScheduler.CHANNEL_BILLS_ID
         }
         val notifId = when (type) {

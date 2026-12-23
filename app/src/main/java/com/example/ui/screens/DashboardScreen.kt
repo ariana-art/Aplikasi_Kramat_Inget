@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.Bill
 import com.example.data.model.BillStatus
+import com.example.data.model.RecurrenceRule
 import com.example.data.model.SyncConfig
 import com.example.data.model.TeamChatMessage
 import com.example.data.model.formatDateTime
@@ -701,6 +702,39 @@ fun UrgentBillCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         BillSourceTag(source = bill.parsedSource)
+                    }
+                    if (bill.parsedRecurrence != RecurrenceRule.NONE || bill.promiseCount > 0) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (bill.parsedRecurrence != RecurrenceRule.NONE) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Text(
+                                        text = "Rutin: ${bill.parsedRecurrence.label}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            if (bill.promiseCount > 0) {
+                                Surface(
+                                    color = DueTodayAmberContainer,
+                                    shape = RoundedCornerShape(999.dp)
+                                ) {
+                                    Text(
+                                        text = "Janji #${bill.promiseCount}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color(0xFF78350F),
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                     if (bill.createdBy.isNotBlank() || bill.syncPending) {
                         val meta = listOfNotNull(

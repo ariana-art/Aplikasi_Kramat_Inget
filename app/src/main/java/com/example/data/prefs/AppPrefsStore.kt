@@ -116,7 +116,10 @@ data class AppPrefs(
     val waCountryCode: String = "62",
     val waAppOption: WhatsAppAppOption = WhatsAppAppOption.AUTO,
     val waTeamName: String = "Kramat Inget",
-    val waTestPhone: String = ""
+    val waTestPhone: String = "",
+    val appLockEnabled: Boolean = false,
+    val appLockPinHash: String = "",
+    val appLockPinSalt: String = ""
 )
 
 object AppPrefsStore {
@@ -128,6 +131,9 @@ object AppPrefsStore {
     private const val KEY_WA_APP_OPTION = "wa_app_option"
     private const val KEY_WA_TEAM_NAME = "wa_team_name"
     private const val KEY_WA_TEST_PHONE = "wa_test_phone"
+    private const val KEY_APP_LOCK_ENABLED = "admin_app_lock_enabled"
+    private const val KEY_APP_LOCK_HASH = "admin_app_lock_hash"
+    private const val KEY_APP_LOCK_SALT = "admin_app_lock_salt"
 
     private val _state = MutableStateFlow(AppPrefs())
     val state: StateFlow<AppPrefs> = _state.asStateFlow()
@@ -146,7 +152,10 @@ object AppPrefsStore {
                 waCountryCode = sp.getString(KEY_WA_COUNTRY_CODE, "62").orEmpty().filter(Char::isDigit).ifBlank { "62" },
                 waAppOption = WhatsAppAppOption.fromRaw(sp.getString(KEY_WA_APP_OPTION, null)),
                 waTeamName = sp.getString(KEY_WA_TEAM_NAME, "Kramat Inget").orEmpty().ifBlank { "Kramat Inget" },
-                waTestPhone = sp.getString(KEY_WA_TEST_PHONE, "").orEmpty()
+                waTestPhone = sp.getString(KEY_WA_TEST_PHONE, "").orEmpty(),
+                appLockEnabled = sp.getBoolean(KEY_APP_LOCK_ENABLED, false),
+                appLockPinHash = sp.getString(KEY_APP_LOCK_HASH, "").orEmpty(),
+                appLockPinSalt = sp.getString(KEY_APP_LOCK_SALT, "").orEmpty()
             )
             _state.value = prefs
             loaded = true
@@ -171,13 +180,17 @@ object AppPrefsStore {
             .putString(KEY_WA_APP_OPTION, normalized.waAppOption.name)
             .putString(KEY_WA_TEAM_NAME, normalized.waTeamName)
             .putString(KEY_WA_TEST_PHONE, normalized.waTestPhone)
+            .putBoolean(KEY_APP_LOCK_ENABLED, normalized.appLockEnabled)
+            .putString(KEY_APP_LOCK_HASH, normalized.appLockPinHash)
+            .putString(KEY_APP_LOCK_SALT, normalized.appLockPinSalt)
             .apply()
         _state.value = normalized
         return normalized
     }
 
-    // --- Unread Chat Read Timestamp (per local account) ---
+    // --- Unread Chat Read & Notified Timestamps (per local account) ---
     private const val KEY_CHAT_READ_PREFIX = "last_read_chat_ts_"
+    private const val KEY_CHAT_NOTIFIED_PREFIX = "last_notified_chat_ts_"
     private val _chatReadTimestamps = MutableStateFlow<Map<String, Long>>(emptyMap())
     val chatReadTimestamps: StateFlow<Map<String, Long>> = _chatReadTimestamps.asStateFlow()
 
@@ -195,10 +208,30 @@ object AppPrefsStore {
         if (accountId.isBlank()) return
         val prev = getLastReadChatMillis(context, accountId)
         val next = maxOf(prev, timestampMillis)
-        if (next == prev && _chatReadTimestamps.value.containsKey(accountId)) return
         val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        sp.edit().putLong(KEY_CHAT_READ_PREFIX + accountId, next).apply()
+        val prevNotified = sp.getLong(KEY_CHAT_NOTIFIED_PREFIX + accountId, 0L)
+        if (next == prev && prevNotified >= next && _chatReadTimestamps.value.containsKey(accountId)) return
+        val editor = sp.edit().putLong(KEY_CHAT_READ_PREFIX + accountId, next)
+        if (next > prevNotified) {
+            editor.putLong(KEY_CHAT_NOTIFIED_PREFIX + accountId, next)
+        }
+        editor.apply()
         _chatReadTimestamps.value = _chatReadTimestamps.value + (accountId to next)
+    }
+
+    fun getLastNotifiedChatMillis(context: Context, accountId: String): Long {
+        if (accountId.isBlank()) return 0L
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return sp.getLong(KEY_CHAT_NOTIFIED_PREFIX + accountId, 0L)
+    }
+
+    fun setLastNotifiedChatMillis(context: Context, accountId: String, timestampMillis: Long) {
+        if (accountId.isBlank()) return
+        val prev = getLastNotifiedChatMillis(context, accountId)
+        val next = maxOf(prev, timestampMillis)
+        if (next == prev) return
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        sp.edit().putLong(KEY_CHAT_NOTIFIED_PREFIX + accountId, next).apply()
     }
 
     // --- Admin Incoming Bill Baseline Tracking ---

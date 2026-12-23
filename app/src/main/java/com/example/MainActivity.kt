@@ -5,12 +5,17 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -18,6 +23,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.local.OfflineTagihKuRepository
 import com.example.data.local.TagihKuDatabase
 import com.example.notifications.ReminderScheduler
+import com.example.ui.screens.AppLockOverlayScreen
 import com.example.ui.screens.LocalAccountScreen
 import com.example.ui.screens.MainAppScaffold
 import com.example.ui.theme.TagihKuTheme
@@ -26,6 +32,7 @@ import com.example.ui.viewmodel.OfflineTagihKuViewModel
 class MainActivity : ComponentActivity() {
 
     private var deepLinkBillId by mutableStateOf<String?>(null)
+    private var deepLinkOpenChat by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,6 +41,7 @@ class MainActivity : ComponentActivity() {
         com.example.notifications.NotificationPrefsStore.ensureLoaded(this)
         com.example.data.prefs.AppPrefsStore.ensureLoaded(this)
         deepLinkBillId = intent?.getStringExtra(ReminderScheduler.EXTRA_OPEN_BILL_ID)
+        deepLinkOpenChat = intent?.getBooleanExtra(ReminderScheduler.EXTRA_OPEN_CHAT, false) == true
 
         setContent {
             val appPrefs by com.example.data.prefs.AppPrefsStore.state.collectAsStateWithLifecycle()
@@ -61,7 +69,37 @@ class MainActivity : ComponentActivity() {
                 val isSeeding by viewModel.isSeeding.collectAsStateWithLifecycle()
 
                 val currentAccount = activeAccount
-                if (currentAccount == null) {
+                var previousAccountId by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(currentAccount?.id) {
+                    val newId = currentAccount?.id
+                    if (previousAccountId != null && newId == null) {
+                        ReminderScheduler.clearAllAccountNotificationsAndAlarms(applicationContext)
+                        ReminderScheduler.cancelBackgroundSync(applicationContext)
+                    } else if (previousAccountId != null && newId != null && previousAccountId != newId) {
+                        ReminderScheduler.clearAllAccountNotificationsAndAlarms(applicationContext)
+                    }
+                    previousAccountId = newId
+                }
+
+                var isAppLocked by rememberSaveable { mutableStateOf(appPrefs.appLockEnabled) }
+                val lifecycleOwner = LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwner, appPrefs.appLockEnabled) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_STOP && !isChangingConfigurations && appPrefs.appLockEnabled) {
+                            isAppLocked = true
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
+
+                if (appPrefs.appLockEnabled && appPrefs.appLockPinHash.isNotBlank() && isAppLocked) {
+                    AppLockOverlayScreen(
+                        expectedHash = appPrefs.appLockPinHash,
+                        expectedSalt = appPrefs.appLockPinSalt,
+                        onUnlocked = { isAppLocked = false }
+                    )
+                } else if (currentAccount == null) {
                     LocalAccountScreen(
                         accounts = accounts,
                         rembugList = rembugList,
@@ -100,7 +138,9 @@ class MainActivity : ComponentActivity() {
                             viewModel = viewModel,
                             activeAccount = currentAccount,
                             deepLinkBillId = deepLinkBillId,
-                            onDeepLinkConsumed = { deepLinkBillId = null }
+                            onDeepLinkConsumed = { deepLinkBillId = null },
+                            deepLinkOpenChat = deepLinkOpenChat,
+                            onOpenChatConsumed = { deepLinkOpenChat = false }
                         )
                     }
                 }
@@ -114,6 +154,9 @@ class MainActivity : ComponentActivity() {
         val openId = intent.getStringExtra(ReminderScheduler.EXTRA_OPEN_BILL_ID)
         if (!openId.isNullOrBlank()) {
             deepLinkBillId = openId
+        }
+        if (intent.getBooleanExtra(ReminderScheduler.EXTRA_OPEN_CHAT, false)) {
+            deepLinkOpenChat = true
         }
     }
 }

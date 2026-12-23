@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.OfflineTagihKuRepository
 import com.example.data.model.AccountRole
+import com.example.data.model.ActivityLog
 import com.example.data.model.Bill
 import com.example.data.model.BillPurpose
 import com.example.data.model.BillSource
@@ -12,11 +13,13 @@ import com.example.data.model.BillStatus
 import com.example.data.model.ImportPreviewState
 import com.example.data.model.LocalAccount
 import com.example.data.model.Member
+import com.example.data.model.RecurrenceRule
 import com.example.data.model.Rembug
 import com.example.data.model.SyncConfig
 import com.example.data.model.SyncLog
 import com.example.data.model.SyncSourceType
 import com.example.data.model.TeamChatMessage
+import com.example.data.model.formatShortDate
 import com.example.data.spreadsheet.SpreadsheetParser
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,7 +33,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class AdminTab { HOME, BILLS, HISTORY, REMBUG, MEMBERS, DATABASE }
-enum class GeneralTab { REMINDER, HISTORY, REMBUG, CHAT, ACCOUNT }
+enum class GeneralTab { HOME, REMINDER, HISTORY, REMBUG, CHAT, ACCOUNT }
 
 enum class BillFilter(val label: String) {
     ALL("Semua"),
@@ -71,6 +74,9 @@ class OfflineTagihKuViewModel(
     val chatMessages: StateFlow<List<TeamChatMessage>> = repository.chatMessagesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val activityLogs: StateFlow<List<ActivityLog>> = repository.activityLogsFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
     val activeAccount: StateFlow<LocalAccount?> = combine(accounts, syncConfig) { list, cfg ->
         cfg.activeAccountId?.let { id -> list.firstOrNull { it.id == id } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), null)
@@ -78,7 +84,7 @@ class OfflineTagihKuViewModel(
     private val _adminTab = MutableStateFlow(AdminTab.HOME)
     val adminTab: StateFlow<AdminTab> = _adminTab.asStateFlow()
 
-    private val _generalTab = MutableStateFlow(GeneralTab.REMINDER)
+    private val _generalTab = MutableStateFlow(GeneralTab.HOME)
     val generalTab: StateFlow<GeneralTab> = _generalTab.asStateFlow()
 
     private val _billFilter = MutableStateFlow(BillFilter.ALL)
@@ -193,7 +199,7 @@ class OfflineTagihKuViewModel(
             _isBusy.value = false
             result.onSuccess { acc ->
                 _adminTab.value = AdminTab.HOME
-                _generalTab.value = GeneralTab.REMINDER
+                _generalTab.value = GeneralTab.HOME
                 _events.tryEmit("Akun \"${acc.displayName}\" dibuat di memori HP.")
                 onSuccess()
             }.onFailure { err ->
@@ -233,7 +239,7 @@ class OfflineTagihKuViewModel(
             _isBusy.value = false
             result.onSuccess {
                 _adminTab.value = AdminTab.HOME
-                _generalTab.value = GeneralTab.REMINDER
+                _generalTab.value = GeneralTab.HOME
                 _events.tryEmit("Masuk sebagai ${account.displayName} (${account.role.label}).")
                 onSuccess()
             }.onFailure { err ->
@@ -249,8 +255,20 @@ class OfflineTagihKuViewModel(
     }
 
     fun deleteAccount(account: LocalAccount) {
+        if (activeAccount.value?.role != AccountRole.ADMIN) {
+            _events.tryEmit("Hanya Admin yang dapat menghapus akun.")
+            return
+        }
         viewModelScope.launch {
+            val actor = activeAccount.value
             repository.deleteLocalAccount(account.id)
+            repository.recordActivityLog(
+                action = "HAPUS",
+                entityName = account.displayName,
+                detail = "Akun lokal dihapus",
+                actorName = actor?.displayName.orEmpty(),
+                actorRole = actor?.role ?: AccountRole.ADMIN
+            )
             _events.tryEmit("Akun lokal \"${account.displayName}\" dihapus.")
         }
     }
@@ -338,6 +356,10 @@ class OfflineTagihKuViewModel(
     }
 
     fun deleteRembug(rembug: Rembug, onDone: () -> Unit = {}) {
+        if (activeAccount.value?.role != AccountRole.ADMIN) {
+            _events.tryEmit("Hanya Admin yang dapat menghapus data rembug.")
+            return
+        }
         viewModelScope.launch {
             repository.deleteRembug(rembug.id)
             _events.tryEmit("Rembug \"${rembug.name}\" dihapus.")
@@ -402,6 +424,10 @@ class OfflineTagihKuViewModel(
     }
 
     fun deleteMember(member: Member) {
+        if (activeAccount.value?.role != AccountRole.ADMIN) {
+            _events.tryEmit("Hanya Admin yang dapat menghapus data anggota.")
+            return
+        }
         viewModelScope.launch {
             repository.deleteMember(member.id)
             _events.tryEmit("Anggota \"${member.fullName}\" dihapus.")
@@ -433,11 +459,30 @@ class OfflineTagihKuViewModel(
         reminderEnabled: Boolean,
         notes: String,
         source: BillSource = BillSource.MANUAL,
+        recurrence: RecurrenceRule = RecurrenceRule.NONE,
         onSaved: (Bill) -> Unit = {}
     ) {
         viewModelScope.launch {
+            val acc = activeAccount.value
+            val petugasName = acc?.displayName.orEmpty()
+            var ownerName = petugasName
+            val isEdit = !existingId.isNullOrBlank()
+            if (isEdit) {
+                val existing = repository.getBillDomainById(existingId!!)
+                if (existing != null) {
+                    val isAdmin = acc?.role == AccountRole.ADMIN
+                    val isOwner = existing.createdBy.trim().equals(petugasName.trim(), ignoreCase = true)
+                    if (!isAdmin && !isOwner) {
+                        _events.tryEmit("Hanya Admin atau pembuat data yang dapat mengedit pengingat ini.")
+                        return@launch
+                    }
+                    // Preserve original owner so per-account notifications stay accurate
+                    if (existing.createdBy.isNotBlank()) {
+                        ownerName = existing.createdBy
+                    }
+                }
+            }
             _isBusy.value = true
-            val petugasName = activeAccount.value?.displayName.orEmpty()
             val result = repository.saveBill(
                 existingId = existingId,
                 existingStatus = existingStatus,
@@ -455,14 +500,25 @@ class OfflineTagihKuViewModel(
                 reminderEnabled = reminderEnabled,
                 notes = notes,
                 source = source,
-                createdBy = petugasName
+                createdBy = ownerName,
+                recurrence = recurrence
             )
             _isBusy.value = false
             result.onSuccess { bill ->
+                repository.recordActivityLog(
+                    action = if (isEdit) "EDIT" else "TAMBAH",
+                    entityName = "${bill.parsedPurpose.label} • ${bill.memberName}",
+                    detail = buildString {
+                        append(bill.groupName)
+                        if (recurrence != RecurrenceRule.NONE) append(" • Rutin ${recurrence.label}")
+                    },
+                    actorName = petugasName,
+                    actorRole = acc?.role ?: AccountRole.UMUM
+                )
                 _events.tryEmit("Pengingat ${bill.parsedPurpose.label} \"${bill.memberName}\" tersimpan.")
                 onSaved(bill)
                 launch {
-                    val pushRes = repository.tryPushBillOnline(bill, petugasName)
+                    val pushRes = repository.tryPushBillOnline(bill, ownerName)
                     if (pushRes != null) {
                         pushRes.onSuccess { _events.tryEmit("Terekap online ke DATA JADWAL.") }
                             .onFailure { err -> _events.tryEmit("Tersimpan lokal (belum terkirim): ${err.message}") }
@@ -474,27 +530,92 @@ class OfflineTagihKuViewModel(
         }
     }
 
-    fun markBillPaid(bill: Bill, onDone: () -> Unit = {}) {
+    fun reschedulePromiseToPay(
+        bill: Bill,
+        newDateMillis: Long,
+        promiseNote: String,
+        onDone: (Bill) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            repository.markBillPaid(bill.id)
+            val acc = activeAccount.value
+            val result = repository.reschedulePromiseToPay(
+                billId = bill.id,
+                newDateMillis = newDateMillis,
+                promiseNote = promiseNote
+            )
+            result.onSuccess { updated ->
+                repository.recordActivityLog(
+                    action = "JANJI_BAYAR",
+                    entityName = updated.memberName,
+                    detail = "Jadwal ulang ke ${formatShortDate(newDateMillis)}" +
+                        if (promiseNote.isNotBlank()) " • ${promiseNote.trim()}" else "",
+                    actorName = acc?.displayName.orEmpty(),
+                    actorRole = acc?.role ?: AccountRole.UMUM
+                )
+                _events.tryEmit("Janji bayar dicatat & dijadwal ulang ke ${formatShortDate(newDateMillis)}.")
+                onDone(updated)
+                launch {
+                    repository.tryPushBillOnline(updated, updated.createdBy.ifBlank { acc?.displayName.orEmpty() })
+                }
+            }.onFailure { err ->
+                _events.tryEmit(err.message ?: "Gagal mencatat janji bayar.")
+            }
+        }
+    }
+
+    fun markBillPaid(bill: Bill, onDone: (Bill?) -> Unit = {}) {
+        viewModelScope.launch {
+            val acc = activeAccount.value
+            val nextRecurring = repository.markBillPaid(bill.id, createNextRecurring = true)
             val label = if (bill.parsedPurpose == BillPurpose.KUNJUNGAN) "SELESAI" else "LUNAS"
-            _events.tryEmit("${bill.parsedPurpose.label} \"${bill.memberName}\" masuk ke Histori Tagih ($label).")
-            onDone()
+            repository.recordActivityLog(
+                action = "SELESAI",
+                entityName = "${bill.parsedPurpose.label} • ${bill.memberName}",
+                detail = "Ditandai $label (${bill.groupName})",
+                actorName = acc?.displayName.orEmpty(),
+                actorRole = acc?.role ?: AccountRole.UMUM
+            )
+            if (nextRecurring != null) {
+                repository.recordActivityLog(
+                    action = "RUTIN",
+                    entityName = "${nextRecurring.parsedPurpose.label} • ${nextRecurring.memberName}",
+                    detail = "Jadwal ${nextRecurring.parsedRecurrence.label} otomatis dibuat: ${formatShortDate(nextRecurring.dueDateMillis)}",
+                    actorName = "Otomatis",
+                    actorRole = acc?.role ?: AccountRole.ADMIN
+                )
+                _events.tryEmit(
+                    "$label! Jadwal rutin berikutnya otomatis dibuat untuk ${formatShortDate(nextRecurring.dueDateMillis)}."
+                )
+            } else {
+                _events.tryEmit("${bill.parsedPurpose.label} \"${bill.memberName}\" masuk ke Histori Tagih ($label).")
+            }
+            onDone(nextRecurring)
             val updated = repository.getBillDomainById(bill.id)
             if (updated != null) {
-                repository.tryPushBillOnline(updated, activeAccount.value?.displayName.orEmpty())
+                repository.tryPushBillOnline(updated, acc?.displayName.orEmpty())
+            }
+            if (nextRecurring != null) {
+                repository.tryPushBillOnline(nextRecurring, nextRecurring.createdBy.ifBlank { acc?.displayName.orEmpty() })
             }
         }
     }
 
     fun reopenBill(bill: Bill, onDone: () -> Unit = {}) {
         viewModelScope.launch {
+            val acc = activeAccount.value
             repository.reopenBill(bill.id, bill.dueDateMillis)
+            repository.recordActivityLog(
+                action = "BUKA_ULANG",
+                entityName = "${bill.parsedPurpose.label} • ${bill.memberName}",
+                detail = "Dikembalikan ke pengingat aktif",
+                actorName = acc?.displayName.orEmpty(),
+                actorRole = acc?.role ?: AccountRole.UMUM
+            )
             _events.tryEmit("Pengingat \"${bill.memberName}\" dibuka kembali.")
             onDone()
             val updated = repository.getBillDomainById(bill.id)
             if (updated != null) {
-                repository.tryPushBillOnline(updated, activeAccount.value?.displayName.orEmpty())
+                repository.tryPushBillOnline(updated, acc?.displayName.orEmpty())
             }
         }
     }
@@ -514,11 +635,46 @@ class OfflineTagihKuViewModel(
     }
 
     fun deleteBill(bill: Bill, onDone: () -> Unit = {}) {
+        val acc = activeAccount.value
+        if (acc?.role != AccountRole.ADMIN) {
+            _events.tryEmit("Hanya Admin yang dapat menghapus data.")
+            return
+        }
         viewModelScope.launch {
             repository.deleteBill(bill.id)
+            repository.recordActivityLog(
+                action = "HAPUS",
+                entityName = "${bill.parsedPurpose.label} • ${bill.memberName}",
+                detail = "Data dihapus (${bill.groupName})",
+                actorName = acc.displayName,
+                actorRole = AccountRole.ADMIN
+            )
             _events.tryEmit("Pengingat \"${bill.memberName}\" dihapus.")
             onDone()
             repository.tryDeleteBillOnline(bill.id)
+        }
+    }
+
+    fun logAppLockChange(enabled: Boolean) {
+        val acc = activeAccount.value ?: return
+        if (acc.role != AccountRole.ADMIN) return
+        viewModelScope.launch {
+            repository.recordActivityLog(
+                action = "KUNCI_APP",
+                entityName = "Keamanan Aplikasi",
+                detail = if (enabled) "Kunci PIN aplikasi diaktifkan" else "Kunci PIN aplikasi dimatikan",
+                actorName = acc.displayName,
+                actorRole = AccountRole.ADMIN
+            )
+        }
+    }
+
+    fun clearActivityLogs() {
+        val acc = activeAccount.value ?: return
+        if (acc.role != AccountRole.ADMIN) return
+        viewModelScope.launch {
+            repository.clearActivityLogs()
+            _events.tryEmit("Riwayat aktivitas dibersihkan.")
         }
     }
 
@@ -716,6 +872,10 @@ class OfflineTagihKuViewModel(
     }
 
     fun deleteChatMessage(message: TeamChatMessage) {
+        if (activeAccount.value?.role != AccountRole.ADMIN) {
+            _events.tryEmit("Hanya Admin yang dapat menghapus pesan chat.")
+            return
+        }
         viewModelScope.launch {
             val res = repository.deleteChatMessage(message)
             res.onSuccess {

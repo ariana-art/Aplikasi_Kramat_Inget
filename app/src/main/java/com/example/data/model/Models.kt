@@ -48,6 +48,61 @@ enum class BillSource(val label: String) {
     }
 }
 
+enum class RecurrenceRule(val label: String) {
+    NONE("Sekali"),
+    WEEKLY("Mingguan"),
+    BIWEEKLY("2 Mingguan"),
+    MONTHLY("Bulanan");
+
+    fun computeNextDueMillis(fromMillis: Long): Long {
+        val cal = Calendar.getInstance().apply { timeInMillis = fromMillis }
+        when (this) {
+            NONE -> return fromMillis
+            WEEKLY -> cal.add(Calendar.DAY_OF_YEAR, 7)
+            BIWEEKLY -> cal.add(Calendar.DAY_OF_YEAR, 14)
+            MONTHLY -> cal.add(Calendar.MONTH, 1)
+        }
+        return cal.timeInMillis
+    }
+
+    companion object {
+        fun fromRaw(raw: String?): RecurrenceRule =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: NONE
+    }
+}
+
+enum class WhatsAppSituation(
+    val label: String,
+    val shortDesc: String,
+    val defaultTemplate: String
+) {
+    RAMAH(
+        label = "Pengingat Ramah",
+        shortDesc = "Sebelum jatuh tempo",
+        defaultTemplate = "Assalamualaikum / Halo {nama}, kami dari tim {petugas} (Kramat Inget) mengingatkan jadwal {keperluan} ({rembug}{desa_info}) pada {tanggal} pukul {jam}{nominal_info}. {catatan_info}Terima kasih."
+    ),
+    HARI_INI(
+        label = "Jatuh Tempo Hari Ini",
+        shortDesc = "Pengingat khusus hari ini",
+        defaultTemplate = "Halo {nama}, pengingat bahwa jadwal {keperluan} ({rembug}{desa_info}) jatuh tempo HARI INI, {tanggal} pukul {jam}{nominal_info}. {catatan_info}Mohon konfirmasinya ya. Terima kasih - {petugas}."
+    ),
+    LEWAT_TEMPO(
+        label = "Lewat Tempo",
+        shortDesc = "Tegas & sopan untuk tindak lanjut",
+        defaultTemplate = "Halo {nama}, kami dari {petugas} (Kramat Inget) menginformasikan bahwa jadwal {keperluan} ({rembug}{desa_info}) tanggal {tanggal}{nominal_info} sudah melewati jatuh tempo. Mohon kabari jadwal pembayaran atau kunjungan terbaru. Terima kasih."
+    ),
+    JANJI_BAYAR(
+        label = "Konfirmasi Janji Bayar",
+        shortDesc = "Konfirmasi tanggal baru",
+        defaultTemplate = "Halo {nama}, terima kasih atas konfirmasinya. Kami catat janji bayar {keperluan} ({rembug}{desa_info}) pada tanggal {tanggal} pukul {jam}{nominal_info}. {catatan_info}Kami siap mengingatkan kembali. Salam - {petugas}."
+    ),
+    LUNAS(
+        label = "Terima Kasih / Lunas",
+        shortDesc = "Ucapan setelah selesai",
+        defaultTemplate = "Terima kasih {nama}! {keperluan} ({rembug}{desa_info}){nominal_info} sudah kami catat SELESAI / LUNAS. Semoga selalu lancar dan berkah. Salam dari tim {petugas} (Kramat Inget)."
+    )
+}
+
 enum class SyncSourceType(val label: String) {
     CSV_FILE("File CSV"),
     SHEETS_URL("Google Sheets"),
@@ -133,7 +188,11 @@ data class Bill(
     val paidAtMillis: Long? = null,
     val createdBy: String = "",
     val syncPending: Boolean = false,
-    val updatedAtMillis: Long = 0L
+    val updatedAtMillis: Long = 0L,
+    val recurrence: String = RecurrenceRule.NONE.name,
+    val promiseDateMillis: Long? = null,
+    val promiseNote: String = "",
+    val promiseCount: Int = 0
 ) {
     val parsedStatus: BillStatus
         get() = BillStatus.fromRaw(status)
@@ -143,6 +202,9 @@ data class Bill(
 
     val parsedPurpose: BillPurpose
         get() = BillPurpose.fromRaw(purpose)
+
+    val parsedRecurrence: RecurrenceRule
+        get() = RecurrenceRule.fromRaw(recurrence)
 
     fun effectiveStatus(nowMillis: Long = System.currentTimeMillis()): BillStatus {
         val raw = parsedStatus
@@ -194,6 +256,16 @@ data class TeamChatMessage(
     val message: String,
     val createdAtMillis: Long,
     val syncPending: Boolean = false
+)
+
+data class ActivityLog(
+    val id: String,
+    val action: String,
+    val entityName: String,
+    val detail: String,
+    val actorName: String,
+    val actorRole: AccountRole,
+    val createdAtMillis: Long
 )
 
 data class SpreadsheetRowInput(

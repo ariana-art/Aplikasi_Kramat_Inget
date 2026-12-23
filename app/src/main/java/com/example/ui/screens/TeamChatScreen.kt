@@ -283,7 +283,7 @@ fun TeamChatScreen(
                             startOfDayMillis(messages[index - 1].createdAtMillis) != startOfDayMillis(msg.createdAtMillis)
                         val isMine = msg.senderName.equals(account.displayName, ignoreCase = true) &&
                             msg.senderRole == account.role
-                        val canDelete = isAdmin || isMine
+                        val canDelete = isAdmin
 
                         Column(modifier = Modifier.fillMaxWidth()) {
                             if (showDateHeader) {

@@ -10,41 +10,25 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.outlined.CloudSync
-import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.PersonAdd
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -57,15 +41,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.R
 import com.example.data.model.AccountRole
 import com.example.data.model.Bill
 import com.example.data.model.BillStatus
@@ -78,8 +58,6 @@ import com.example.data.model.formatRupiah
 import com.example.data.prefs.AppPrefsStore
 import com.example.data.spreadsheet.SpreadsheetParser
 import com.example.notifications.ReminderScheduler
-import com.example.ui.components.BottomBar3DContainer
-import com.example.ui.components.ChatUnreadBadge3D
 import com.example.ui.components.QuickThemePickerDialog
 import com.example.ui.components.raisedTile3D
 import com.example.ui.viewmodel.AdminTab
@@ -90,20 +68,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class NavItem(
-    val key: String,
-    val labelRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-    val testTag: String
-)
-
 @Composable
 fun MainAppScaffold(
     viewModel: OfflineTagihKuViewModel,
     activeAccount: LocalAccount,
     deepLinkBillId: String?,
-    onDeepLinkConsumed: () -> Unit
+    onDeepLinkConsumed: () -> Unit,
+    deepLinkOpenChat: Boolean = false,
+    onOpenChatConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -134,7 +106,9 @@ fun MainAppScaffold(
     val isJadwalSyncing by viewModel.isJadwalSyncing.collectAsStateWithLifecycle()
     val jadwalSyncSeq by viewModel.jadwalSyncSeq.collectAsStateWithLifecycle()
     val pendingOpenBillId by viewModel.pendingOpenBillId.collectAsStateWithLifecycle()
+    val activityLogs by viewModel.activityLogs.collectAsStateWithLifecycle()
     val chatReadMap by AppPrefsStore.chatReadTimestamps.collectAsStateWithLifecycle()
+    val appPrefs by AppPrefsStore.state.collectAsStateWithLifecycle()
 
     // Apply optional Rembug filter for Akun Umum
     val rembugFilter = if (!isAdmin) activeAccount.rembugFilter.trim() else ""
@@ -149,6 +123,11 @@ fun MainAppScaffold(
     val scopedMembers = remember(allMembers, rembugFilter) {
         if (rembugFilter.isBlank()) allMembers
         else allMembers.filter { it.rembugName.equals(rembugFilter, ignoreCase = true) }
+    }
+    // Strictly per-account reminders for local notifications & Daily Summary counts
+    val myNotificationBills = remember(allBills, activeAccount.displayName) {
+        val myName = activeAccount.displayName.trim()
+        allBills.filter { it.createdBy.trim().equals(myName, ignoreCase = true) }
     }
 
     var hasNotificationPermission by remember {
@@ -176,7 +155,21 @@ fun MainAppScaffold(
     var editingRembug by remember { mutableStateOf<Rembug?>(null) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showAdminChat by remember { mutableStateOf(false) }
+    var promiseTargetBill by remember { mutableStateOf<Bill?>(null) }
+    var whatsAppTargetBill by remember { mutableStateOf<Bill?>(null) }
     val pendingSyncCount = remember(allBills) { allBills.count { it.syncPending } }
+
+    val handleMarkBillPaid: (Bill, Boolean) -> Unit = { bill, closeDetail ->
+        viewModel.markBillPaid(bill) { nextRecurring ->
+            ReminderScheduler.cancelBillReminder(context, bill.id)
+            if (nextRecurring != null && nextRecurring.reminderEnabled &&
+                nextRecurring.createdBy.trim().equals(activeAccount.displayName.trim(), ignoreCase = true)
+            ) {
+                ReminderScheduler.scheduleBillReminder(context, nextRecurring)
+            }
+            if (closeDetail) detailBillId = null
+        }
+    }
 
     val detailBill = remember(allBills, detailBillId) {
         detailBillId?.let { id -> allBills.firstOrNull { it.id == id } }
@@ -303,18 +296,19 @@ fun MainAppScaffold(
         viewModel.events.collect { msg -> snackbarHostState.showSnackbar(msg) }
     }
 
-    // Silent background online sync on launch so team updates appear automatically
+    // Silent background online sync on launch + schedule periodic closed-app sync notifications
     LaunchedEffect(activeAccount.id) {
+        ReminderScheduler.scheduleNextBackgroundSync(context, delayMinutes = 15L)
         if (syncConfig.autoSyncEnabled) {
             viewModel.triggerUpdateData(silentIfFail = true)
         }
     }
 
-    // Real-time auto-polling of DATA JADWAL every 10s while viewing Pengingat/Beranda/Histori
+    // Real-time auto-polling of DATA JADWAL every 10s while viewing Home/Pengingat/Histori
     val shouldPollJadwal = if (isAdmin) {
         !showAdminChat && (adminTab == AdminTab.HOME || adminTab == AdminTab.BILLS || adminTab == AdminTab.HISTORY)
     } else {
-        generalTab == GeneralTab.REMINDER || generalTab == GeneralTab.HISTORY
+        generalTab == GeneralTab.HOME || generalTab == GeneralTab.REMINDER || generalTab == GeneralTab.HISTORY
     }
     LaunchedEffect(activeAccount.id, shouldPollJadwal) {
         if (!shouldPollJadwal) return@LaunchedEffect
@@ -364,6 +358,17 @@ fun MainAppScaffold(
         }
     }
 
+    LaunchedEffect(deepLinkOpenChat, isAdmin) {
+        if (deepLinkOpenChat) {
+            if (isAdmin) {
+                showAdminChat = true
+            } else {
+                viewModel.selectGeneralTab(GeneralTab.CHAT)
+            }
+            onOpenChatConsumed()
+        }
+    }
+
     LaunchedEffect(pendingOpenBillId, allBills) {
         val targetId = pendingOpenBillId
         if (!targetId.isNullOrBlank() && allBills.any { it.id == targetId }) {
@@ -372,13 +377,13 @@ fun MainAppScaffold(
         }
     }
 
-    // Keep local alarms (plus Admin 30-min advance alarms) in sync with Room data & active account preferences
-    LaunchedEffect(allBills, scopedBills, scopedRembug, activeAccount) {
-        ReminderScheduler.syncUpcomingBillAlarms(context, scopedBills)
+    // Keep local alarms strictly per account (plus Admin-only 30-min advance alarms across all team items)
+    LaunchedEffect(allBills, myNotificationBills, scopedRembug, activeAccount) {
+        ReminderScheduler.syncUpcomingBillAlarms(context, myNotificationBills)
         ReminderScheduler.syncAdminAdvanceBillAlarms(context, allBills, isAdmin)
         ReminderScheduler.clearAllRembugAlarms(context, scopedRembug)
-        val pendingCount = scopedBills.count { it.effectiveStatus() != BillStatus.PAID }
-        val overdueCount = scopedBills.count { it.effectiveStatus() == BillStatus.OVERDUE }
+        val pendingCount = myNotificationBills.count { it.effectiveStatus() != BillStatus.PAID }
+        val overdueCount = myNotificationBills.count { it.effectiveStatus() == BillStatus.OVERDUE }
         ReminderScheduler.scheduleDailySummary(
             context = context,
             enabled = activeAccount.dailySummaryEnabled,
@@ -389,13 +394,13 @@ fun MainAppScaffold(
         )
     }
 
-    // Back handler returns to root tab first
+    // Back handler returns to Home hub first
     if (isAdmin && showAdminChat) {
         BackHandler { showAdminChat = false }
     } else if (isAdmin && adminTab != AdminTab.HOME) {
         BackHandler { viewModel.selectAdminTab(AdminTab.HOME) }
-    } else if (!isAdmin && generalTab != GeneralTab.REMINDER) {
-        BackHandler { viewModel.selectGeneralTab(GeneralTab.REMINDER) }
+    } else if (!isAdmin && generalTab != GeneralTab.HOME) {
+        BackHandler { viewModel.selectGeneralTab(GeneralTab.HOME) }
     }
 
     val requestNotifPermission: () -> Unit = {
@@ -432,136 +437,169 @@ fun MainAppScaffold(
         )
     }
 
-    val navItems = remember(isAdmin) {
+    val activeBillCount = remember(allBills) { allBills.count { it.effectiveStatus() != BillStatus.PAID } }
+    val paidBillCount = remember(allBills) { allBills.count { it.effectiveStatus() == BillStatus.PAID } }
+    val homeMenuItems = remember(
+        isAdmin,
+        activeBillCount,
+        paidBillCount,
+        allRembug.size,
+        scopedRembug.size,
+        allMembers.size,
+        unreadChatCount,
+        pendingSyncCount
+    ) {
         if (isAdmin) {
             listOf(
-                NavItem(AdminTab.HOME.name, R.string.nav_home, Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
-                NavItem(AdminTab.BILLS.name, R.string.nav_bills, Icons.Filled.NotificationsActive, Icons.Outlined.NotificationsActive, "nav_bills"),
-                NavItem(AdminTab.MEMBERS.name, R.string.nav_members, Icons.Filled.PersonAdd, Icons.Outlined.PersonAdd, "nav_members"),
-                NavItem(AdminTab.REMBUG.name, R.string.nav_rembug, Icons.Filled.Groups, Icons.Outlined.Groups, "nav_rembug"),
-                NavItem(AdminTab.HISTORY.name, R.string.nav_history, Icons.Filled.History, Icons.Outlined.History, "nav_history"),
-                NavItem(AdminTab.DATABASE.name, R.string.nav_database, Icons.Filled.CloudSync, Icons.Outlined.CloudSync, "nav_database")
+                HomeMenuIcon(
+                    id = "admin_bills",
+                    label = "Pengingat",
+                    subtitle = "$activeBillCount aktif",
+                    icon = Icons.Filled.NotificationsActive,
+                    accentColor = Color(0xFF0D9488),
+                    badgeCount = activeBillCount,
+                    testTag = "nav_bills",
+                    onClick = { viewModel.selectAdminTab(AdminTab.BILLS) }
+                ),
+                HomeMenuIcon(
+                    id = "admin_history",
+                    label = "Histori",
+                    subtitle = "$paidBillCount selesai",
+                    icon = Icons.Filled.History,
+                    accentColor = Color(0xFF16A34A),
+                    testTag = "nav_history",
+                    onClick = { viewModel.selectAdminTab(AdminTab.HISTORY) }
+                ),
+                HomeMenuIcon(
+                    id = "admin_rembug",
+                    label = "Rembug",
+                    subtitle = "${allRembug.size} grup",
+                    icon = Icons.Filled.Groups,
+                    accentColor = Color(0xFFD97706),
+                    testTag = "nav_rembug",
+                    onClick = { viewModel.selectAdminTab(AdminTab.REMBUG) }
+                ),
+                HomeMenuIcon(
+                    id = "admin_members",
+                    label = "Anggota",
+                    subtitle = "${allMembers.size} data",
+                    icon = Icons.Filled.PersonAdd,
+                    accentColor = Color(0xFF4F46E5),
+                    testTag = "nav_members",
+                    onClick = { viewModel.selectAdminTab(AdminTab.MEMBERS) }
+                ),
+                HomeMenuIcon(
+                    id = "admin_chat",
+                    label = "Chat Tim",
+                    subtitle = if (unreadChatCount > 0) "$unreadChatCount baru" else "Koordinasi",
+                    icon = Icons.AutoMirrored.Filled.Chat,
+                    accentColor = Color(0xFFE11D48),
+                    badgeCount = unreadChatCount,
+                    useRedBubble = true,
+                    testTag = "admin_open_chat_button",
+                    onClick = { showAdminChat = true }
+                ),
+                HomeMenuIcon(
+                    id = "admin_data",
+                    label = "Data",
+                    subtitle = if (pendingSyncCount > 0) "$pendingSyncCount tertunda" else "Sync & Backup",
+                    icon = Icons.Filled.CloudSync,
+                    accentColor = Color(0xFF0284C7),
+                    badgeCount = pendingSyncCount,
+                    testTag = "nav_database",
+                    onClick = { viewModel.selectAdminTab(AdminTab.DATABASE) }
+                )
             )
         } else {
             listOf(
-                NavItem(GeneralTab.REMINDER.name, R.string.nav_reminder, Icons.Filled.NotificationsActive, Icons.Outlined.NotificationsActive, "nav_reminder"),
-                NavItem(GeneralTab.HISTORY.name, R.string.nav_history, Icons.Filled.History, Icons.Outlined.History, "nav_history"),
-                NavItem(GeneralTab.REMBUG.name, R.string.nav_rembug, Icons.Filled.Groups, Icons.Outlined.Groups, "nav_rembug"),
-                NavItem(GeneralTab.CHAT.name, R.string.nav_chat, Icons.AutoMirrored.Filled.Chat, Icons.AutoMirrored.Outlined.Chat, "nav_chat"),
-                NavItem(GeneralTab.ACCOUNT.name, R.string.nav_account, Icons.Filled.Person, Icons.Outlined.Person, "nav_account")
+                HomeMenuIcon(
+                    id = "gen_reminder",
+                    label = "Pengingat",
+                    subtitle = "$activeBillCount aktif",
+                    icon = Icons.Filled.NotificationsActive,
+                    accentColor = Color(0xFF0D9488),
+                    badgeCount = activeBillCount,
+                    testTag = "nav_reminder",
+                    onClick = { viewModel.selectGeneralTab(GeneralTab.REMINDER) }
+                ),
+                HomeMenuIcon(
+                    id = "gen_add",
+                    label = "Tambah",
+                    subtitle = "Buat baru",
+                    icon = Icons.Filled.Add,
+                    accentColor = Color(0xFF0284C7),
+                    testTag = "home_quick_add_reminder",
+                    onClick = { editingBill = null; preselectedMember = null; showBillForm = true }
+                ),
+                HomeMenuIcon(
+                    id = "gen_history",
+                    label = "Histori",
+                    subtitle = "$paidBillCount selesai",
+                    icon = Icons.Filled.History,
+                    accentColor = Color(0xFF16A34A),
+                    testTag = "nav_history",
+                    onClick = { viewModel.selectGeneralTab(GeneralTab.HISTORY) }
+                ),
+                HomeMenuIcon(
+                    id = "gen_rembug",
+                    label = "Rembug",
+                    subtitle = "${scopedRembug.size} grup",
+                    icon = Icons.Filled.Groups,
+                    accentColor = Color(0xFFD97706),
+                    testTag = "nav_rembug",
+                    onClick = { viewModel.selectGeneralTab(GeneralTab.REMBUG) }
+                ),
+                HomeMenuIcon(
+                    id = "gen_chat",
+                    label = "Chat Tim",
+                    subtitle = if (unreadChatCount > 0) "$unreadChatCount baru" else "Diskusi",
+                    icon = Icons.AutoMirrored.Filled.Chat,
+                    accentColor = Color(0xFFE11D48),
+                    badgeCount = unreadChatCount,
+                    useRedBubble = true,
+                    testTag = "nav_chat",
+                    onClick = { viewModel.selectGeneralTab(GeneralTab.CHAT) }
+                ),
+                HomeMenuIcon(
+                    id = "gen_account",
+                    label = "Akun",
+                    subtitle = "Pengaturan",
+                    icon = Icons.Filled.Person,
+                    accentColor = Color(0xFF4F46E5),
+                    testTag = "nav_account",
+                    onClick = { viewModel.selectGeneralTab(GeneralTab.ACCOUNT) }
+                )
             )
         }
     }
 
-    val currentNavKey = if (isAdmin) adminTab.name else generalTab.name
-    val onSelectNav: (String) -> Unit = { key ->
-        if (isAdmin) viewModel.selectAdminTab(AdminTab.valueOf(key))
-        else viewModel.selectGeneralTab(GeneralTab.valueOf(key))
+    val isOnHome = if (isAdmin) (!showAdminChat && adminTab == AdminTab.HOME) else (generalTab == GeneralTab.HOME)
+    val subScreenHeader = when {
+        isAdmin && !showAdminChat && adminTab == AdminTab.BILLS -> "Pengingat" to "Daftar tagihan & kunjungan"
+        isAdmin && !showAdminChat && adminTab == AdminTab.HISTORY -> "Histori Tagih" to "Riwayat selesai & lunas"
+        isAdmin && !showAdminChat && adminTab == AdminTab.REMBUG -> "Data Rembug" to "${allRembug.size} kelompok rembug"
+        isAdmin && !showAdminChat && adminTab == AdminTab.MEMBERS -> "Data Anggota" to "${allMembers.size} anggota terdaftar"
+        isAdmin && !showAdminChat && adminTab == AdminTab.DATABASE -> "Data & Sinkron" to "Kelola database & backup"
+        !isAdmin && generalTab == GeneralTab.REMINDER -> "Pengingat" to "Tagihan & kunjungan tim"
+        !isAdmin && generalTab == GeneralTab.HISTORY -> "Histori Tagih" to "Riwayat selesai & lunas"
+        !isAdmin && generalTab == GeneralTab.REMBUG -> "Data Rembug" to "${scopedRembug.size} kelompok rembug"
+        !isAdmin && generalTab == GeneralTab.ACCOUNT -> "Akun & Pengaturan" to activeAccount.displayName
+        else -> null
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 600.dp
-
-        Scaffold(
-            contentWindowInsets = WindowInsets.safeDrawing,
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-            bottomBar = {
-                if (!useRail && !(isAdmin && showAdminChat)) {
-                    BottomBar3DContainer {
-                        NavigationBar(
-                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                            tonalElevation = 0.dp
-                        ) {
-                            navItems.forEach { item ->
-                                val selected = currentNavKey == item.key
-                                val showChatBadge = item.key == GeneralTab.CHAT.name && unreadChatCount > 0
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { onSelectNav(item.key) },
-                                    icon = {
-                                        BadgedBox(
-                                            badge = {
-                                                if (showChatBadge) {
-                                                    ChatUnreadBadge3D(
-                                                        count = unreadChatCount,
-                                                        compact = true
-                                                    )
-                                                }
-                                            }
-                                        ) {
-                                            Icon(
-                                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                                contentDescription = stringResource(item.labelRes)
-                                            )
-                                        }
-                                    },
-                                    label = {
-                                        Text(
-                                            text = stringResource(item.labelRes),
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis,
-                                            style = if (navItems.size >= 6) {
-                                                MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp)
-                                            } else {
-                                                MaterialTheme.typography.labelMedium
-                                            }
-                                        )
-                                    },
-                                    modifier = Modifier.testTag(item.testTag)
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            floatingActionButton = {
-                val fabElevation = FloatingActionButtonDefaults.elevation(
-                    defaultElevation = 10.dp,
-                    pressedElevation = 4.dp,
-                    hoveredElevation = 12.dp
-                )
-                if (isAdmin && !showAdminChat) {
-                    when (adminTab) {
-                        AdminTab.HOME, AdminTab.BILLS -> ExtendedFloatingActionButton(
-                            onClick = { editingBill = null; preselectedMember = null; showBillForm = true },
-                            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                            text = { Text("Pengingat") },
-                            shape = RoundedCornerShape(18.dp),
-                            elevation = fabElevation,
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier
-                                .raisedTile3D(
-                                    shape = RoundedCornerShape(18.dp),
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    elevation = 10.dp,
-                                    lipDepth = 3.5.dp
-                                )
-                                .testTag("fab_add_bill")
-                        )
-                        AdminTab.REMBUG -> ExtendedFloatingActionButton(
-                            onClick = { editingRembug = null; showRembugForm = true },
-                            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                            text = { Text("Rembug") },
-                            shape = RoundedCornerShape(18.dp),
-                            elevation = fabElevation,
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier
-                                .raisedTile3D(
-                                    shape = RoundedCornerShape(18.dp),
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    elevation = 10.dp,
-                                    lipDepth = 3.5.dp
-                                )
-                                .testTag("fab_add_rembug")
-                        )
-                        else -> Unit
-                    }
-                } else if (!isAdmin && generalTab == GeneralTab.REMINDER) {
-                    ExtendedFloatingActionButton(
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        floatingActionButton = {
+            val fabElevation = FloatingActionButtonDefaults.elevation(
+                defaultElevation = 10.dp,
+                pressedElevation = 4.dp,
+                hoveredElevation = 12.dp
+            )
+            if (isAdmin && !showAdminChat) {
+                when (adminTab) {
+                    AdminTab.HOME, AdminTab.BILLS -> ExtendedFloatingActionButton(
                         onClick = { editingBill = null; preselectedMember = null; showBillForm = true },
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                         text = { Text("Pengingat") },
@@ -576,358 +614,401 @@ fun MainAppScaffold(
                                 elevation = 10.dp,
                                 lipDepth = 3.5.dp
                             )
-                            .testTag("fab_add_reminder_general")
+                            .testTag("fab_add_bill")
                     )
-                }
-            }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (useRail) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        modifier = Modifier.fillMaxHeight()
-                    ) {
-                        navItems.forEach { item ->
-                            val selected = currentNavKey == item.key
-                            val showChatBadge = item.key == GeneralTab.CHAT.name && unreadChatCount > 0
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { onSelectNav(item.key) },
-                                icon = {
-                                    BadgedBox(
-                                        badge = {
-                                            if (showChatBadge) {
-                                                ChatUnreadBadge3D(
-                                                    count = unreadChatCount,
-                                                    compact = true
-                                                )
-                                            }
-                                        }
-                                    ) {
-                                        Icon(
-                                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                            contentDescription = stringResource(item.labelRes)
-                                        )
-                                    }
-                                },
-                                label = { Text(stringResource(item.labelRes)) },
-                                modifier = Modifier.testTag(item.testTag)
+                    AdminTab.REMBUG -> ExtendedFloatingActionButton(
+                        onClick = { editingRembug = null; showRembugForm = true },
+                        icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                        text = { Text("Rembug") },
+                        shape = RoundedCornerShape(18.dp),
+                        elevation = fabElevation,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier
+                            .raisedTile3D(
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                elevation = 10.dp,
+                                lipDepth = 3.5.dp
                             )
+                            .testTag("fab_add_rembug")
+                    )
+                    else -> Unit
+                }
+            } else if (!isAdmin && (generalTab == GeneralTab.HOME || generalTab == GeneralTab.REMINDER)) {
+                ExtendedFloatingActionButton(
+                    onClick = { editingBill = null; preselectedMember = null; showBillForm = true },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text("Pengingat") },
+                    shape = RoundedCornerShape(18.dp),
+                    elevation = fabElevation,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .raisedTile3D(
+                            shape = RoundedCornerShape(18.dp),
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            elevation = 10.dp,
+                            lipDepth = 3.5.dp
+                        )
+                        .testTag("fab_add_reminder_general")
+                )
+            }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            if (!isOnHome && subScreenHeader != null) {
+                SubScreenTopBar3D(
+                    title = subScreenHeader.first,
+                    subtitle = subScreenHeader.second,
+                    onBackClick = {
+                        if (isAdmin) {
+                            showAdminChat = false
+                            viewModel.selectAdminTab(AdminTab.HOME)
+                        } else {
+                            viewModel.selectGeneralTab(GeneralTab.HOME)
                         }
                     }
-                }
+                )
+            }
 
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    if (isAdmin && showAdminChat) {
-                        TeamChatScreen(
+            Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                if (isAdmin && showAdminChat) {
+                    TeamChatScreen(
+                        account = activeAccount,
+                        messages = chatMessages,
+                        isSyncing = isChatSyncing,
+                        isSending = isSendingChat,
+                        errorMessage = chatError,
+                        showBackButton = true,
+                        onBackClick = { showAdminChat = false },
+                        onRefreshClick = { viewModel.refreshChat(silentIfFail = false) },
+                        onSilentPoll = { viewModel.refreshChat(silentIfFail = true) },
+                        onSendMessage = { text, onSent -> viewModel.sendChatMessage(text, onSent) },
+                        onDeleteMessage = { msg -> viewModel.deleteChatMessage(msg) }
+                    )
+                } else if (isAdmin) {
+                    when (adminTab) {
+                        AdminTab.HOME -> HomeHubScreen(
+                            displayName = activeAccount.displayName,
+                            isAdmin = true,
+                            roleSubtitle = "Admin • Kramat Inget",
+                            bills = allBills,
+                            menuItems = homeMenuItems,
+                            hasNotificationPermission = hasNotificationPermission,
+                            isSyncing = isSyncing,
+                            showQuickSyncAction = true,
+                            onQuickSyncClick = { viewModel.triggerUpdateData() },
+                            onRequestNotificationPermission = requestNotifPermission,
+                            onOpenThemePicker = { showThemeDialog = true },
+                            onSwitchAccountClick = { viewModel.switchAccount() },
+                            onViewAllBillsClick = { viewModel.selectAdminTab(AdminTab.BILLS) },
+                            onBillClick = { detailBillId = it.id },
+                            onMarkPaidClick = { bill -> handleMarkBillPaid(bill, false) },
+                            onWhatsAppClick = { bill -> whatsAppTargetBill = bill }
+                        )
+                        AdminTab.BILLS -> BillsScreen(
+                            bills = allBills,
+                            selectedFilter = billFilter,
+                            selectedSource = billSourceFilter,
+                            searchQuery = billSearch,
+                            isAdmin = true,
+                            onFilterChange = viewModel::setBillFilter,
+                            onSourceFilterChange = viewModel::setBillSourceFilter,
+                            onSearchQueryChange = viewModel::setBillSearchQuery,
+                            onAddBillClick = { editingBill = null; preselectedMember = null; showBillForm = true },
+                            onBillClick = { detailBillId = it.id },
+                            onToggleReminder = { bill, enabled ->
+                                viewModel.toggleBillReminder(bill, enabled)
+                                val ownedByMe = bill.createdBy.trim().equals(activeAccount.displayName.trim(), ignoreCase = true)
+                                if (ownedByMe) {
+                                    if (enabled) ReminderScheduler.scheduleBillReminder(context, bill.copy(reminderEnabled = true))
+                                    else ReminderScheduler.cancelBillReminder(context, bill.id)
+                                }
+                            },
+                            isSyncing = isJadwalSyncing || isSyncing,
+                            onRefreshClick = { viewModel.refreshJadwalLive(silentIfFail = false) }
+                        )
+                        AdminTab.HISTORY -> HistoriTagihScreen(
+                            bills = allBills,
+                            selectedFilter = historyFilter,
+                            searchQuery = historySearch,
+                            onFilterChange = viewModel::setHistoryFilter,
+                            onSearchQueryChange = viewModel::setHistorySearchQuery,
+                            onBillClick = { detailBillId = it.id },
+                            onReopenClick = { bill ->
+                                viewModel.reopenBill(bill) {}
+                            }
+                        )
+                        AdminTab.REMBUG -> RembugScreen(
+                            rembugList = allRembug,
+                            members = allMembers,
+                            bills = allBills,
+                            isAdmin = true,
+                            onAddRembug = { editingRembug = null; showRembugForm = true },
+                            onEditRembug = { editingRembug = it; showRembugForm = true },
+                            onDeleteRembug = { r ->
+                                viewModel.deleteRembug(r) {
+                                    ReminderScheduler.cancelRembugReminder(context, r.id)
+                                }
+                            },
+                            onToggleReminder = { _, _ -> },
+                            onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
+                            onAddMemberToRembug = { r ->
+                                editingMember = null
+                                preselectedMemberRembug = r
+                                showMemberForm = true
+                            },
+                            onEditMember = { mbr ->
+                                editingMember = mbr
+                                preselectedMemberRembug = null
+                                showMemberForm = true
+                            },
+                            onDeleteMember = { mbr ->
+                                viewModel.deleteMember(mbr)
+                            },
+                            onCreateReminderForMember = { mbr ->
+                                editingBill = null
+                                preselectedMember = mbr
+                                showBillForm = true
+                            }
+                        )
+                        AdminTab.MEMBERS -> MembersScreen(
+                            rembugList = allRembug,
+                            members = allMembers,
+                            bills = allBills,
+                            searchQuery = memberSearch,
+                            isBusy = isBusy,
+                            onSearchQueryChange = viewModel::setMemberSearchQuery,
+                            onQuickAddMember = { fullName, village, rembug, onSaved ->
+                                viewModel.saveMember(
+                                    memberCode = "",
+                                    fullName = fullName,
+                                    phone = "",
+                                    village = village,
+                                    rembugId = rembug.id,
+                                    rembugName = rembug.name,
+                                    address = "",
+                                    notes = "",
+                                    onSaved = onSaved
+                                )
+                            },
+                            onAddMemberClick = {
+                                editingMember = null
+                                preselectedMemberRembug = null
+                                showMemberForm = true
+                            },
+                            onEditMemberClick = { mbr ->
+                                editingMember = mbr
+                                preselectedMemberRembug = null
+                                showMemberForm = true
+                            },
+                            onDeleteMember = { mbr ->
+                                viewModel.deleteMember(mbr)
+                            },
+                            onCreateBillForMember = { mbr ->
+                                editingBill = null
+                                preselectedMember = mbr
+                                showBillForm = true
+                            }
+                        )
+                        AdminTab.DATABASE -> DatabaseScreen(
+                            activeAccount = activeAccount,
+                            accounts = accounts,
+                            syncConfig = syncConfig,
+                            syncLogs = syncLogs,
+                            pendingSyncCount = pendingSyncCount,
+                            isSyncing = isSyncing,
+                            isBusy = isBusy,
+                            hasNotificationPermission = hasNotificationPermission,
+                            onRequestNotificationPermission = requestNotifPermission,
+                            onUpdateDataClick = { viewModel.triggerUpdateData() },
+                            onSaveOnlineSyncConfig = viewModel::saveOnlineSyncConfig,
+                            onPushAllSchedules = { viewModel.pushAllSchedulesOnline() },
+                            onSaveSpreadsheetUrl = viewModel::saveSpreadsheetUrl,
+                            onSyncGoogleSheetsUrl = viewModel::fetchAndPreviewSheetsUrl,
+                            onPickCsvFile = {
+                                openCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+                            },
+                            onPasteCsvSubmit = { raw ->
+                                viewModel.previewCsvContent(raw, SyncSourceType.CSV_PASTE, "Tempel Manual")
+                            },
+                            onExportCsv = {
+                                createCsvLauncher.launch("tagihku_export_${System.currentTimeMillis() / 1000}.csv")
+                            },
+                            onCopyTemplate = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Kramat Inget CSV Template", SpreadsheetParser.SAMPLE_TEMPLATE_CSV))
+                                viewModel.emitMessage("Template CSV berhasil disalin.")
+                            },
+                            onExportJsonBackup = {
+                                createJsonLauncher.launch("tagihku_database_admin.json")
+                            },
+                            onImportJsonBackup = {
+                                openJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            },
+                            onSaveNotificationSettings = { hour, minute, daysBefore, enabled ->
+                                viewModel.updateAccountPreferences(
+                                    accountId = activeAccount.id,
+                                    reminderHour = hour,
+                                    reminderMinute = minute,
+                                    remindDaysBefore = daysBefore,
+                                    dailySummaryEnabled = enabled
+                                )
+                            },
+                            onReloadBundledData = { viewModel.reloadBundledDataset(context) },
+                            onTestTagihanNotification = sendTestTagihan,
+                            onTestKunjunganNotification = sendTestKunjungan,
+                            onTestRembugNotification = sendTestRembug,
+                            onDeleteAccount = viewModel::deleteAccount,
+                            onSwitchAccount = { viewModel.switchAccount() },
+                            onFeedback = viewModel::emitMessage,
+                            activityLogs = activityLogs,
+                            appLockEnabled = appPrefs.appLockEnabled,
+                            appLockPinHash = appPrefs.appLockPinHash,
+                            appLockPinSalt = appPrefs.appLockPinSalt,
+                            onUpdateAppLock = { enabled, newHash, newSalt ->
+                                AppPrefsStore.update(context) { current ->
+                                    current.copy(
+                                        appLockEnabled = enabled,
+                                        appLockPinHash = newHash ?: if (enabled) current.appLockPinHash else "",
+                                        appLockPinSalt = newSalt ?: if (enabled) current.appLockPinSalt else ""
+                                    )
+                                }
+                                viewModel.logAppLockChange(enabled)
+                            },
+                            onClearActivityLogs = { viewModel.clearActivityLogs() },
+                            onCheckNotificationsNow = {
+                                viewModel.refreshJadwalLive(silentIfFail = false)
+                                viewModel.refreshChat(silentIfFail = true)
+                                viewModel.emitMessage("Mengecek notifikasi & data terbaru dari server...")
+                            }
+                        )
+                    }
+                } else {
+                    when (generalTab) {
+                        GeneralTab.HOME -> HomeHubScreen(
+                            displayName = activeAccount.displayName,
+                            isAdmin = false,
+                            roleSubtitle = if (activeAccount.rembugFilter.isNotBlank()) {
+                                "Petugas • ${activeAccount.rembugFilter}"
+                            } else {
+                                "Petugas • Kramat Inget"
+                            },
+                            bills = allBills,
+                            menuItems = homeMenuItems,
+                            hasNotificationPermission = hasNotificationPermission,
+                            isSyncing = isJadwalSyncing || isSyncing,
+                            showQuickSyncAction = true,
+                            onQuickSyncClick = { viewModel.refreshJadwalLive(silentIfFail = false) },
+                            onRequestNotificationPermission = requestNotifPermission,
+                            onOpenThemePicker = { showThemeDialog = true },
+                            onSwitchAccountClick = { viewModel.switchAccount() },
+                            onViewAllBillsClick = { viewModel.selectGeneralTab(GeneralTab.REMINDER) },
+                            onBillClick = { detailBillId = it.id },
+                            onMarkPaidClick = { bill -> handleMarkBillPaid(bill, false) },
+                            onWhatsAppClick = { bill -> whatsAppTargetBill = bill }
+                        )
+                        GeneralTab.REMINDER -> GeneralReminderHomeScreen(
+                            account = activeAccount,
+                            bills = allBills,
+                            rembugList = scopedRembug,
+                            syncConfig = syncConfig,
+                            isSyncing = isJadwalSyncing || isSyncing,
+                            hasNotificationPermission = hasNotificationPermission,
+                            selectedFilter = billFilter,
+                            searchQuery = billSearch,
+                            onFilterChange = viewModel::setBillFilter,
+                            onSearchQueryChange = viewModel::setBillSearchQuery,
+                            onRequestNotificationPermission = requestNotifPermission,
+                            onUpdateDataClick = { viewModel.refreshJadwalLive(silentIfFail = false) },
+                            onImportAdminFileClick = {
+                                openJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            },
+                            onToggleRembugReminder = { _, _ -> },
+                            onBillClick = { detailBillId = it.id },
+                            onMarkDoneClick = { bill -> handleMarkBillPaid(bill, false) },
+                            onWhatsAppClick = { bill -> whatsAppTargetBill = bill },
+                            onOpenThemePicker = { showThemeDialog = true },
+                            onSwitchAccountClick = { viewModel.switchAccount() }
+                        )
+                        GeneralTab.HISTORY -> HistoriTagihScreen(
+                            bills = allBills,
+                            selectedFilter = historyFilter,
+                            searchQuery = historySearch,
+                            onFilterChange = viewModel::setHistoryFilter,
+                            onSearchQueryChange = viewModel::setHistorySearchQuery,
+                            onBillClick = { detailBillId = it.id },
+                            onReopenClick = { bill -> viewModel.reopenBill(bill) {} }
+                        )
+                        GeneralTab.REMBUG -> RembugScreen(
+                            rembugList = scopedRembug,
+                            members = scopedMembers,
+                            bills = scopedBills,
+                            isAdmin = false,
+                            onAddRembug = {},
+                            onEditRembug = {},
+                            onDeleteRembug = {},
+                            onToggleReminder = { _, _ -> },
+                            onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
+                            onCreateReminderForMember = { mbr ->
+                                editingBill = null
+                                preselectedMember = mbr
+                                showBillForm = true
+                            }
+                        )
+                        GeneralTab.CHAT -> TeamChatScreen(
                             account = activeAccount,
                             messages = chatMessages,
                             isSyncing = isChatSyncing,
                             isSending = isSendingChat,
                             errorMessage = chatError,
                             showBackButton = true,
-                            onBackClick = { showAdminChat = false },
+                            onBackClick = { viewModel.selectGeneralTab(GeneralTab.HOME) },
                             onRefreshClick = { viewModel.refreshChat(silentIfFail = false) },
                             onSilentPoll = { viewModel.refreshChat(silentIfFail = true) },
                             onSendMessage = { text, onSent -> viewModel.sendChatMessage(text, onSent) },
                             onDeleteMessage = { msg -> viewModel.deleteChatMessage(msg) }
                         )
-                    } else if (isAdmin) {
-                        when (adminTab) {
-                            AdminTab.HOME -> AdminDashboardScreen(
-                                displayName = activeAccount.displayName,
-                                bills = allBills,
-                                memberCount = allMembers.size,
-                                rembugCount = allRembug.size,
-                                syncConfig = syncConfig,
-                                isSyncing = isSyncing,
-                                hasNotificationPermission = hasNotificationPermission,
-                                onRequestNotificationPermission = requestNotifPermission,
-                                onUpdateDataClick = { viewModel.triggerUpdateData() },
-                                onOpenThemePicker = { showThemeDialog = true },
-                                onSwitchAccountClick = { viewModel.switchAccount() },
-                                onAddBillClick = { editingBill = null; preselectedMember = null; showBillForm = true },
-                                onAddRembugClick = { editingRembug = null; showRembugForm = true },
-                                onImportSpreadsheetClick = { viewModel.selectAdminTab(AdminTab.DATABASE) },
-                                onViewAllBillsClick = { viewModel.selectAdminTab(AdminTab.BILLS) },
-                                onBillClick = { detailBillId = it.id },
-                                onMarkPaidClick = { bill ->
-                                    viewModel.markBillPaid(bill) {
-                                        ReminderScheduler.cancelBillReminder(context, bill.id)
-                                    }
-                                },
-                                onWhatsAppClick = { bill ->
-                                    val ok = ReminderScheduler.openWhatsAppReminder(context, bill, activeAccount.displayName)
-                                    if (!ok) viewModel.emitMessage("Pastikan WhatsApp terpasang atau atur nomor HP anggota.")
-                                },
-                                latestChatMessage = chatMessages.lastOrNull(),
-                                unreadChatCount = unreadChatCount,
-                                onOpenChatClick = { showAdminChat = true }
-                            )
-                            AdminTab.BILLS -> BillsScreen(
-                                bills = allBills,
-                                selectedFilter = billFilter,
-                                selectedSource = billSourceFilter,
-                                searchQuery = billSearch,
-                                isAdmin = true,
-                                onFilterChange = viewModel::setBillFilter,
-                                onSourceFilterChange = viewModel::setBillSourceFilter,
-                                onSearchQueryChange = viewModel::setBillSearchQuery,
-                                onAddBillClick = { editingBill = null; preselectedMember = null; showBillForm = true },
-                                onBillClick = { detailBillId = it.id },
-                                onToggleReminder = { bill, enabled ->
-                                    viewModel.toggleBillReminder(bill, enabled)
-                                    if (enabled) ReminderScheduler.scheduleBillReminder(context, bill.copy(reminderEnabled = true))
-                                    else ReminderScheduler.cancelBillReminder(context, bill.id)
-                                },
-                                isSyncing = isJadwalSyncing || isSyncing,
-                                onRefreshClick = { viewModel.refreshJadwalLive(silentIfFail = false) }
-                            )
-                            AdminTab.HISTORY -> HistoriTagihScreen(
-                                bills = allBills,
-                                selectedFilter = historyFilter,
-                                searchQuery = historySearch,
-                                onFilterChange = viewModel::setHistoryFilter,
-                                onSearchQueryChange = viewModel::setHistorySearchQuery,
-                                onBillClick = { detailBillId = it.id },
-                                onReopenClick = { bill ->
-                                    viewModel.reopenBill(bill) {}
-                                }
-                            )
-                            AdminTab.REMBUG -> RembugScreen(
-                                rembugList = allRembug,
-                                members = allMembers,
-                                bills = allBills,
-                                isAdmin = true,
-                                onAddRembug = { editingRembug = null; showRembugForm = true },
-                                onEditRembug = { editingRembug = it; showRembugForm = true },
-                                onDeleteRembug = { r ->
-                                    viewModel.deleteRembug(r) {
-                                        ReminderScheduler.cancelRembugReminder(context, r.id)
-                                    }
-                                },
-                                onToggleReminder = { _, _ -> },
-                                onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
-                                onAddMemberToRembug = { r ->
-                                    editingMember = null
-                                    preselectedMemberRembug = r
-                                    showMemberForm = true
-                                },
-                                onEditMember = { mbr ->
-                                    editingMember = mbr
-                                    preselectedMemberRembug = null
-                                    showMemberForm = true
-                                },
-                                onDeleteMember = { mbr ->
-                                    viewModel.deleteMember(mbr)
-                                },
-                                onCreateReminderForMember = { mbr ->
-                                    editingBill = null
-                                    preselectedMember = mbr
-                                    showBillForm = true
-                                }
-                            )
-                            AdminTab.MEMBERS -> MembersScreen(
-                                rembugList = allRembug,
-                                members = allMembers,
-                                bills = allBills,
-                                searchQuery = memberSearch,
-                                isBusy = isBusy,
-                                onSearchQueryChange = viewModel::setMemberSearchQuery,
-                                onQuickAddMember = { fullName, village, rembug, onSaved ->
-                                    viewModel.saveMember(
-                                        memberCode = "",
-                                        fullName = fullName,
-                                        phone = "",
-                                        village = village,
-                                        rembugId = rembug.id,
-                                        rembugName = rembug.name,
-                                        address = "",
-                                        notes = "",
-                                        onSaved = onSaved
-                                    )
-                                },
-                                onAddMemberClick = {
-                                    editingMember = null
-                                    preselectedMemberRembug = null
-                                    showMemberForm = true
-                                },
-                                onEditMemberClick = { mbr ->
-                                    editingMember = mbr
-                                    preselectedMemberRembug = null
-                                    showMemberForm = true
-                                },
-                                onDeleteMember = { mbr ->
-                                    viewModel.deleteMember(mbr)
-                                },
-                                onCreateBillForMember = { mbr ->
-                                    editingBill = null
-                                    preselectedMember = mbr
-                                    showBillForm = true
-                                }
-                            )
-                            AdminTab.DATABASE -> DatabaseScreen(
-                                activeAccount = activeAccount,
-                                accounts = accounts,
-                                syncConfig = syncConfig,
-                                syncLogs = syncLogs,
-                                pendingSyncCount = pendingSyncCount,
-                                isSyncing = isSyncing,
-                                isBusy = isBusy,
-                                hasNotificationPermission = hasNotificationPermission,
-                                onRequestNotificationPermission = requestNotifPermission,
-                                onUpdateDataClick = { viewModel.triggerUpdateData() },
-                                onSaveOnlineSyncConfig = viewModel::saveOnlineSyncConfig,
-                                onPushAllSchedules = { viewModel.pushAllSchedulesOnline() },
-                                onSaveSpreadsheetUrl = viewModel::saveSpreadsheetUrl,
-                                onSyncGoogleSheetsUrl = viewModel::fetchAndPreviewSheetsUrl,
-                                onPickCsvFile = {
-                                    openCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
-                                },
-                                onPasteCsvSubmit = { raw ->
-                                    viewModel.previewCsvContent(raw, SyncSourceType.CSV_PASTE, "Tempel Manual")
-                                },
-                                onExportCsv = {
-                                    createCsvLauncher.launch("tagihku_export_${System.currentTimeMillis() / 1000}.csv")
-                                },
-                                onCopyTemplate = {
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("Kramat Inget CSV Template", SpreadsheetParser.SAMPLE_TEMPLATE_CSV))
-                                    viewModel.emitMessage("Template CSV berhasil disalin.")
-                                },
-                                onExportJsonBackup = {
-                                    createJsonLauncher.launch("tagihku_database_admin.json")
-                                },
-                                onImportJsonBackup = {
-                                    openJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                                },
-                                onSaveNotificationSettings = { hour, minute, daysBefore, enabled ->
-                                    viewModel.updateAccountPreferences(
-                                        accountId = activeAccount.id,
-                                        reminderHour = hour,
-                                        reminderMinute = minute,
-                                        remindDaysBefore = daysBefore,
-                                        dailySummaryEnabled = enabled
-                                    )
-                                },
-                                onReloadBundledData = { viewModel.reloadBundledDataset(context) },
-                                onTestTagihanNotification = sendTestTagihan,
-                                onTestKunjunganNotification = sendTestKunjungan,
-                                onTestRembugNotification = sendTestRembug,
-                                onDeleteAccount = viewModel::deleteAccount,
-                                onSwitchAccount = { viewModel.switchAccount() },
-                                onFeedback = viewModel::emitMessage
-                            )
-                        }
-                    } else {
-                        when (generalTab) {
-                            GeneralTab.REMINDER -> GeneralReminderHomeScreen(
-                                account = activeAccount,
-                                bills = allBills,
-                                rembugList = scopedRembug,
-                                syncConfig = syncConfig,
-                                isSyncing = isJadwalSyncing || isSyncing,
-                                hasNotificationPermission = hasNotificationPermission,
-                                selectedFilter = billFilter,
-                                searchQuery = billSearch,
-                                onFilterChange = viewModel::setBillFilter,
-                                onSearchQueryChange = viewModel::setBillSearchQuery,
-                                onRequestNotificationPermission = requestNotifPermission,
-                                onUpdateDataClick = { viewModel.refreshJadwalLive(silentIfFail = false) },
-                                onImportAdminFileClick = {
-                                    openJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                                },
-                                onToggleRembugReminder = { _, _ -> },
-                                onBillClick = { detailBillId = it.id },
-                                onMarkDoneClick = { bill ->
-                                    viewModel.markBillPaid(bill) {
-                                        ReminderScheduler.cancelBillReminder(context, bill.id)
-                                    }
-                                },
-                                onWhatsAppClick = { bill ->
-                                    val ok = ReminderScheduler.openWhatsAppReminder(context, bill, activeAccount.displayName)
-                                    if (!ok) viewModel.emitMessage("Pastikan WhatsApp terpasang atau atur nomor HP anggota.")
-                                },
-                                onOpenThemePicker = { showThemeDialog = true },
-                                onSwitchAccountClick = { viewModel.switchAccount() }
-                            )
-                            GeneralTab.HISTORY -> HistoriTagihScreen(
-                                bills = allBills,
-                                selectedFilter = historyFilter,
-                                searchQuery = historySearch,
-                                onFilterChange = viewModel::setHistoryFilter,
-                                onSearchQueryChange = viewModel::setHistorySearchQuery,
-                                onBillClick = { detailBillId = it.id },
-                                onReopenClick = { bill -> viewModel.reopenBill(bill) {} }
-                            )
-                            GeneralTab.REMBUG -> RembugScreen(
-                                rembugList = scopedRembug,
-                                members = scopedMembers,
-                                bills = scopedBills,
-                                isAdmin = false,
-                                onAddRembug = {},
-                                onEditRembug = {},
-                                onDeleteRembug = {},
-                                onToggleReminder = { _, _ -> },
-                                onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
-                                onCreateReminderForMember = { mbr ->
-                                    editingBill = null
-                                    preselectedMember = mbr
-                                    showBillForm = true
-                                }
-                            )
-                            GeneralTab.CHAT -> TeamChatScreen(
-                                account = activeAccount,
-                                messages = chatMessages,
-                                isSyncing = isChatSyncing,
-                                isSending = isSendingChat,
-                                errorMessage = chatError,
-                                showBackButton = false,
-                                onRefreshClick = { viewModel.refreshChat(silentIfFail = false) },
-                                onSilentPoll = { viewModel.refreshChat(silentIfFail = true) },
-                                onSendMessage = { text, onSent -> viewModel.sendChatMessage(text, onSent) },
-                                onDeleteMessage = { msg -> viewModel.deleteChatMessage(msg) }
-                            )
-                            GeneralTab.ACCOUNT -> GeneralAccountScreen(
-                                account = activeAccount,
-                                rembugList = allRembug,
-                                syncConfig = syncConfig,
-                                pendingSyncCount = pendingSyncCount,
-                                isSyncing = isSyncing,
-                                isBusy = isBusy,
-                                hasNotificationPermission = hasNotificationPermission,
-                                onRequestNotificationPermission = requestNotifPermission,
-                                onSavePreferences = { rf, hour, minute, daysBefore, enabled ->
-                                    viewModel.updateAccountPreferences(
-                                        accountId = activeAccount.id,
-                                        rembugFilter = rf,
-                                        reminderHour = hour,
-                                        reminderMinute = minute,
-                                        remindDaysBefore = daysBefore,
-                                        dailySummaryEnabled = enabled
-                                    )
-                                },
-                                onSaveOnlineSyncConfig = viewModel::saveOnlineSyncConfig,
-                                onPushAllSchedules = { viewModel.pushAllSchedulesOnline() },
-                                onTestTagihanNotification = sendTestTagihan,
-                                onTestKunjunganNotification = sendTestKunjungan,
-                                onTestRembugNotification = sendTestRembug,
-                                onSaveSpreadsheetUrl = viewModel::saveSpreadsheetUrl,
-                                onUpdateDataClick = { viewModel.triggerUpdateData() },
-                                onImportJsonClick = {
-                                    openJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                                },
-                                onImportCsvClick = {
-                                    openCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
-                                },
-                                onSwitchAccountClick = { viewModel.switchAccount() },
-                                onFeedback = viewModel::emitMessage
-                            )
-                        }
+                        GeneralTab.ACCOUNT -> GeneralAccountScreen(
+                            account = activeAccount,
+                            rembugList = allRembug,
+                            syncConfig = syncConfig,
+                            pendingSyncCount = pendingSyncCount,
+                            isSyncing = isSyncing,
+                            isBusy = isBusy,
+                            hasNotificationPermission = hasNotificationPermission,
+                            onRequestNotificationPermission = requestNotifPermission,
+                            onSavePreferences = { rf, hour, minute, daysBefore, enabled ->
+                                viewModel.updateAccountPreferences(
+                                    accountId = activeAccount.id,
+                                    rembugFilter = rf,
+                                    reminderHour = hour,
+                                    reminderMinute = minute,
+                                    remindDaysBefore = daysBefore,
+                                    dailySummaryEnabled = enabled
+                                )
+                            },
+                            onSaveOnlineSyncConfig = viewModel::saveOnlineSyncConfig,
+                            onPushAllSchedules = { viewModel.pushAllSchedulesOnline() },
+                            onTestTagihanNotification = sendTestTagihan,
+                            onTestKunjunganNotification = sendTestKunjungan,
+                            onTestRembugNotification = sendTestRembug,
+                            onSaveSpreadsheetUrl = viewModel::saveSpreadsheetUrl,
+                            onUpdateDataClick = { viewModel.triggerUpdateData() },
+                            onImportJsonClick = {
+                                openJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            },
+                            onImportCsvClick = {
+                                openCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+                            },
+                            onSwitchAccountClick = { viewModel.switchAccount() },
+                            onFeedback = viewModel::emitMessage
+                        )
                     }
                 }
             }
@@ -945,7 +1026,7 @@ fun MainAppScaffold(
             defaultReminderMinute = activeAccount.reminderMinute,
             isBusy = isBusy,
             onDismiss = { showBillForm = false; editingBill = null; preselectedMember = null },
-            onSave = { existingId, existingStatus, memberId, memberCode, memberName, memberPhone, village, rembugName, purpose, title, amount, dueDateMillis, reminderTimeMillis, reminderEnabled, notes, source ->
+            onSave = { existingId, existingStatus, memberId, memberCode, memberName, memberPhone, village, rembugName, purpose, title, amount, dueDateMillis, reminderTimeMillis, reminderEnabled, notes, source, recurrence ->
                 viewModel.saveBill(
                     existingId = existingId,
                     existingStatus = existingStatus,
@@ -962,10 +1043,14 @@ fun MainAppScaffold(
                     reminderTimeMillis = reminderTimeMillis,
                     reminderEnabled = reminderEnabled,
                     notes = notes,
-                    source = source
+                    source = source,
+                    recurrence = recurrence
                 ) { savedBill ->
-                    if (savedBill.reminderEnabled) ReminderScheduler.scheduleBillReminder(context, savedBill)
-                    else ReminderScheduler.cancelBillReminder(context, savedBill.id)
+                    val isOwnedByMe = savedBill.createdBy.trim().equals(activeAccount.displayName.trim(), ignoreCase = true)
+                    if (isOwnedByMe) {
+                        if (savedBill.reminderEnabled) ReminderScheduler.scheduleBillReminder(context, savedBill)
+                        else ReminderScheduler.cancelBillReminder(context, savedBill.id)
+                    }
                     showBillForm = false
                     editingBill = null
                     preselectedMember = null
@@ -975,39 +1060,47 @@ fun MainAppScaffold(
     }
 
     detailBill?.let { bill ->
+        val isBillOwnedByMe = bill.createdBy.trim().equals(activeAccount.displayName.trim(), ignoreCase = true)
+        val canEditBill = isAdmin || isBillOwnedByMe
         BillDetailBottomSheet(
             bill = bill,
-            canManage = true,
+            canManage = canEditBill,
+            canDelete = isAdmin,
             onDismiss = { detailBillId = null },
-            onMarkPaid = {
-                viewModel.markBillPaid(bill) {
-                    ReminderScheduler.cancelBillReminder(context, bill.id)
-                    detailBillId = null
-                }
-            },
+            onMarkPaid = { handleMarkBillPaid(bill, true) },
             onReopen = {
                 viewModel.reopenBill(bill) { detailBillId = null }
             },
             onToggleReminder = { enabled ->
                 viewModel.toggleBillReminder(bill, enabled)
-                if (enabled) ReminderScheduler.scheduleBillReminder(context, bill.copy(reminderEnabled = true))
-                else ReminderScheduler.cancelBillReminder(context, bill.id)
+                if (isBillOwnedByMe) {
+                    if (enabled) ReminderScheduler.scheduleBillReminder(context, bill.copy(reminderEnabled = true))
+                    else ReminderScheduler.cancelBillReminder(context, bill.id)
+                }
             },
             onEdit = {
-                detailBillId = null
-                editingBill = bill
-                preselectedMember = null
-                showBillForm = true
+                if (canEditBill) {
+                    detailBillId = null
+                    editingBill = bill
+                    preselectedMember = null
+                    showBillForm = true
+                }
             },
             onDelete = {
-                viewModel.deleteBill(bill) {
-                    ReminderScheduler.cancelBillReminder(context, bill.id)
-                    detailBillId = null
+                if (isAdmin) {
+                    viewModel.deleteBill(bill) {
+                        ReminderScheduler.cancelBillReminder(context, bill.id)
+                        detailBillId = null
+                    }
                 }
             },
             onWhatsApp = {
-                val ok = ReminderScheduler.openWhatsAppReminder(context, bill, activeAccount.displayName)
-                if (!ok) viewModel.emitMessage("Pastikan WhatsApp terpasang atau atur nomor HP anggota.")
+                detailBillId = null
+                whatsAppTargetBill = bill
+            },
+            onPromiseToPay = {
+                detailBillId = null
+                promiseTargetBill = bill
             },
             onDial = { ReminderScheduler.dialMember(context, bill.memberPhone) },
             onSendTestReminder = {
@@ -1098,5 +1191,44 @@ fun MainAppScaffold(
 
     if (showThemeDialog) {
         QuickThemePickerDialog(onDismiss = { showThemeDialog = false })
+    }
+
+    promiseTargetBill?.let { target ->
+        PromiseToPayDialog(
+            bill = target,
+            onDismiss = { promiseTargetBill = null },
+            onConfirm = { newDateMillis, note ->
+                viewModel.reschedulePromiseToPay(
+                    bill = target,
+                    newDateMillis = newDateMillis,
+                    promiseNote = note
+                ) { updatedBill ->
+                    val ownedByMe = updatedBill.createdBy.trim()
+                        .equals(activeAccount.displayName.trim(), ignoreCase = true)
+                    if (ownedByMe && updatedBill.reminderEnabled) {
+                        ReminderScheduler.scheduleBillReminder(context, updatedBill)
+                    }
+                    promiseTargetBill = null
+                }
+            }
+        )
+    }
+
+    whatsAppTargetBill?.let { target ->
+        WhatsAppTemplateSheet(
+            bill = target,
+            activeUserName = activeAccount.displayName,
+            onDismiss = { whatsAppTargetBill = null },
+            onSend = { situation ->
+                val ok = ReminderScheduler.openWhatsAppForSituation(
+                    context = context,
+                    bill = target,
+                    situation = situation,
+                    petugasName = activeAccount.displayName
+                )
+                whatsAppTargetBill = null
+                if (!ok) viewModel.emitMessage("Pastikan WhatsApp terpasang atau atur nomor HP anggota.")
+            }
+        )
     }
 }

@@ -20,6 +20,8 @@ import com.example.R
 import com.example.data.model.Bill
 import com.example.data.model.BillStatus
 import com.example.data.model.Rembug
+import com.example.data.model.TeamChatMessage
+import com.example.data.model.WhatsAppSituation
 import com.example.data.model.computeNextRembugMeetingMillis
 import com.example.data.model.formatRupiah
 import com.example.data.model.formatShortDate
@@ -36,6 +38,7 @@ object ReminderScheduler {
     const val CHANNEL_REMBUG_ID = "kramat_inget_rembug_reminders"
     const val CHANNEL_ADMIN_INCOMING_ID = "kramat_inget_admin_incoming"
     const val CHANNEL_ADMIN_ADVANCE_ID = "kramat_inget_admin_advance"
+    const val CHANNEL_CHAT_ID = "kramat_inget_team_chat"
 
     const val ACTION_MARK_DONE = "com.example.kramatinget.ACTION_MARK_DONE"
     const val ACTION_SNOOZE = "com.example.kramatinget.ACTION_SNOOZE"
@@ -46,15 +49,18 @@ object ReminderScheduler {
     const val TYPE_REMBUG = "rembug"
     const val TYPE_ADMIN_INCOMING = "admin_incoming"
     const val TYPE_ADMIN_ADVANCE = "admin_advance"
+    const val TYPE_CHAT = "team_chat"
 
     const val EXTRA_BILL_ID = "extra_bill_id"
     const val EXTRA_TITLE = "extra_title"
     const val EXTRA_MESSAGE = "extra_message"
     const val EXTRA_PHONE = "extra_phone"
     const val EXTRA_OPEN_BILL_ID = "open_bill_id"
+    const val EXTRA_OPEN_CHAT = "open_team_chat"
     const val EXTRA_NOTIF_ID = "extra_notif_id"
 
     private const val DAILY_SUMMARY_REQUEST_CODE = 900_001
+    private const val BACKGROUND_SYNC_REQUEST_CODE = 900_002
     private const val ADMIN_ADVANCE_OFFSET_MS = 30L * 60_000L
     private const val TAG = "ReminderScheduler"
     private const val ALARM_PREFS_NAME = "kramat_inget_alarm_registry"
@@ -184,6 +190,15 @@ object ReminderScheduler {
                 channelId = resolveDynamicChannelId(CHANNEL_ADMIN_ADVANCE_ID, prefs),
                 channelName = context.getString(R.string.notif_channel_admin_advance_name),
                 channelDesc = context.getString(R.string.notif_channel_admin_advance_desc),
+                prefs = prefs.copy(headsUpEnabled = true)
+            )
+            // Team Chat notification channel
+            createConfiguredChannel(
+                context = context,
+                manager = manager,
+                channelId = resolveDynamicChannelId(CHANNEL_CHAT_ID, prefs),
+                channelName = context.getString(R.string.notif_channel_chat_name),
+                channelDesc = context.getString(R.string.notif_channel_chat_desc),
                 prefs = prefs.copy(headsUpEnabled = true)
             )
         }
@@ -489,6 +504,69 @@ object ReminderScheduler {
         writeCodeSet(context, KEY_ADMIN_ADVANCE_CODES, emptySet())
     }
 
+    fun clearAllBillAlarms(context: Context, bills: List<Bill> = emptyList()) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val tracked = readCodeSet(context, KEY_BILL_CODES)
+        tracked.forEach { code -> cancelByRequestCode(context, alarmManager, code) }
+        bills.forEach { bill ->
+            val code = bill.id.hashCode() and 0x7FFFFFFF
+            cancelByRequestCode(context, alarmManager, code)
+        }
+        synchronized(alarmLock) {
+            scheduledBillSignatures.clear()
+        }
+        writeCodeSet(context, KEY_BILL_CODES, emptySet())
+    }
+
+    fun clearAllAccountNotificationsAndAlarms(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        clearAllBillAlarms(context)
+        clearAllAdminAdvanceAlarms(context)
+        clearAllRembugAlarms(context)
+        cancelByRequestCode(context, alarmManager, DAILY_SUMMARY_REQUEST_CODE)
+        runCatching { NotificationManagerCompat.from(context).cancelAll() }
+    }
+
+    /**
+     * Schedules the next silent background sync check (DATA JADWAL & DATA CHAT)
+     * so notifications can fire even when the app is closed.
+     * Uses a single fixed requestCode so it never risks hitting Android's 500-alarm cap.
+     */
+    fun scheduleNextBackgroundSync(context: Context, delayMinutes: Long = 15L) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val safeDelayMs = delayMinutes.coerceIn(2L, 120L) * 60_000L
+        val triggerAt = System.currentTimeMillis() + safeDelayMs
+        val intent = Intent(context, BackgroundSyncReceiver::class.java)
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            BACKGROUND_SYNC_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        runCatching {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
+        }.onFailure { err ->
+            Log.w(TAG, "Failed to schedule background sync alarm", err)
+        }
+    }
+
+    fun cancelBackgroundSync(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, BackgroundSyncReceiver::class.java)
+        val existing = PendingIntent.getBroadcast(
+            context,
+            BACKGROUND_SYNC_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (existing != null) {
+            runCatching {
+                alarmManager.cancel(existing)
+                existing.cancel()
+            }
+        }
+    }
+
     fun scheduleRembugReminder(context: Context, rembug: Rembug, ensureChannels: Boolean = true) {
         if (ensureChannels) ensureNotificationChannels(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -717,6 +795,9 @@ object ReminderScheduler {
             if (!openBillId.isNullOrBlank()) {
                 putExtra(EXTRA_OPEN_BILL_ID, openBillId)
             }
+            if (type == TYPE_CHAT) {
+                putExtra(EXTRA_OPEN_CHAT, true)
+            }
         }
         val contentIntent = PendingIntent.getActivity(
             context,
@@ -760,12 +841,16 @@ object ReminderScheduler {
             }
             NotificationDisplayStyle.DETAILED -> {
                 builder.setStyle(NotificationCompat.BigTextStyle().bigText(message))
-                addQuickActions(context, builder, notificationId, openBillId, type, title, message, prefs)
+                if (type != TYPE_CHAT) {
+                    addQuickActions(context, builder, notificationId, openBillId, type, title, message, prefs)
+                }
             }
             NotificationDisplayStyle.FULL_SCREEN -> {
                 builder.setStyle(NotificationCompat.BigTextStyle().bigText(message))
                 builder.setCategory(NotificationCompat.CATEGORY_ALARM)
-                addQuickActions(context, builder, notificationId, openBillId, type, title, message, prefs)
+                if (type != TYPE_CHAT) {
+                    addQuickActions(context, builder, notificationId, openBillId, type, title, message, prefs)
+                }
                 val fullIntent = Intent(context, FullScreenReminderActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION
                     putExtra(FullScreenReminderActivity.EXTRA_NOTIF_ID, notificationId)
@@ -937,6 +1022,33 @@ object ReminderScheduler {
         }
     }
 
+    /**
+     * Notifies the currently active account when new Team Chat messages arrive
+     * while the app is closed or running in the background.
+     */
+    fun showTeamChatNotification(context: Context, unreadMessages: List<TeamChatMessage>): Boolean {
+        if (unreadMessages.isEmpty()) return false
+        ensureNotificationChannels(context)
+        if (!hasNotificationPermission(context)) return false
+        val latest = unreadMessages.maxByOrNull { it.createdAtMillis } ?: return false
+        val title = if (unreadMessages.size == 1) {
+            "Chat Tim • ${latest.senderName}"
+        } else {
+            "Chat Tim (${unreadMessages.size} pesan baru)"
+        }
+        val preview = latest.message.replace("\n", " ").trim().take(160)
+        val message = if (unreadMessages.size == 1) preview else "${latest.senderName}: $preview"
+        return showNotification(
+            context = context,
+            notificationId = 802_001,
+            channelId = CHANNEL_CHAT_ID,
+            title = title,
+            message = message,
+            type = TYPE_CHAT,
+            forceStyle = NotificationDisplayStyle.DETAILED
+        )
+    }
+
     fun formatWhatsAppPreview(
         template: String = WhatsAppTemplateDefaults.DEFAULT_TEMPLATE,
         petugasName: String = "Kramat Inget"
@@ -1002,6 +1114,63 @@ object ReminderScheduler {
             digits.startsWith("8") -> cc + digits
             else -> digits
         }
+    }
+
+    fun pickDefaultWhatsAppSituation(bill: Bill): WhatsAppSituation {
+        val status = bill.effectiveStatus()
+        return when {
+            status == BillStatus.PAID -> WhatsAppSituation.LUNAS
+            bill.promiseCount > 0 && bill.promiseDateMillis != null -> WhatsAppSituation.JANJI_BAYAR
+            status == BillStatus.OVERDUE -> WhatsAppSituation.LEWAT_TEMPO
+            bill.isDueToday() -> WhatsAppSituation.HARI_INI
+            else -> WhatsAppSituation.RAMAH
+        }
+    }
+
+    fun formatWhatsAppForSituation(
+        context: Context,
+        bill: Bill,
+        situation: WhatsAppSituation,
+        petugasName: String = ""
+    ): String {
+        val appPrefs = AppPrefsStore.ensureLoaded(context)
+        val cal = Calendar.getInstance().apply { timeInMillis = bill.dueDateMillis }
+        val statusText = when (bill.effectiveStatus()) {
+            BillStatus.OVERDUE -> "melewati jatuh tempo"
+            BillStatus.PENDING -> "dijadwalkan"
+            BillStatus.PAID -> "telah selesai"
+        }
+        val sender = petugasName.ifBlank {
+            bill.createdBy.ifBlank { appPrefs.waTeamName }
+        }
+        val resolvedNotes = if (situation == WhatsAppSituation.JANJI_BAYAR && bill.promiseNote.isNotBlank()) {
+            bill.promiseNote
+        } else {
+            bill.notes
+        }
+        return renderWhatsAppTemplate(
+            template = situation.defaultTemplate,
+            memberName = bill.memberName,
+            purposeLabel = bill.parsedPurpose.label,
+            rembugName = bill.groupName,
+            village = bill.village,
+            dateText = formatShortDate(bill.dueDateMillis),
+            timeText = formatTimeHM(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE)),
+            amount = bill.amount,
+            notes = resolvedNotes,
+            statusText = statusText,
+            petugasName = sender
+        )
+    }
+
+    fun openWhatsAppForSituation(
+        context: Context,
+        bill: Bill,
+        situation: WhatsAppSituation,
+        petugasName: String = ""
+    ): Boolean {
+        val message = formatWhatsAppForSituation(context, bill, situation, petugasName)
+        return openWhatsAppDirect(context, bill.memberPhone, message)
     }
 
     fun openWhatsAppReminder(

@@ -145,103 +145,54 @@ fun GeneralReminderHomeScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header with Mode Pengingat badge & Switch Account
+        // Compact live-sync header bar (greeting & account switcher live on HomeHubScreen)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Halo, ${account.displayName.substringBefore(' ').ifBlank { "Petugas" }}",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Pill3D(
-                        backgroundColor = MaterialTheme.colorScheme.primaryContainer,
-                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                        elevation = 4.dp,
-                        modifier = Modifier.padding(top = 6.dp)
+                Pill3D(
+                    backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                    elevation = 4.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.NotificationsActive,
-                                contentDescription = "Mode Pengingat",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Mode Pengingat • Online Tim",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Filled.NotificationsActive,
+                            contentDescription = "Mode Pengingat",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Pengingat Tim • Live",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     }
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                IconButton(
+                    onClick = onUpdateDataClick,
+                    enabled = !isSyncing,
+                    modifier = Modifier.testTag("general_refresh_bills_button")
                 ) {
-                    IconButton(
-                        onClick = onUpdateDataClick,
-                        enabled = !isSyncing,
-                        modifier = Modifier.testTag("general_refresh_bills_button")
+                    IconOrb3D(
+                        baseColor = MaterialTheme.colorScheme.primaryContainer,
+                        size = 40.dp,
+                        elevation = 5.dp
                     ) {
-                        IconOrb3D(
-                            baseColor = MaterialTheme.colorScheme.primaryContainer,
-                            size = 38.dp,
-                            elevation = 5.dp
-                        ) {
-                            if (isSyncing) {
-                                CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Filled.Refresh,
-                                    contentDescription = "Muat ulang pengingat",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-                    }
-                    IconButton(
-                        onClick = onOpenThemePicker,
-                        modifier = Modifier.testTag("general_theme_picker_button")
-                    ) {
-                        IconOrb3D(
-                            baseColor = MaterialTheme.colorScheme.secondaryContainer,
-                            size = 38.dp,
-                            elevation = 5.dp
-                        ) {
+                        if (isSyncing) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                        } else {
                             Icon(
-                                imageVector = Icons.Filled.Palette,
-                                contentDescription = "Pilih Tema Warna",
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onSwitchAccountClick,
-                        modifier = Modifier.testTag("general_switch_account_button")
-                    ) {
-                        IconOrb3D(
-                            baseColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            size = 38.dp,
-                            elevation = 5.dp
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.SwapHoriz,
-                                contentDescription = "Ganti Akun",
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(19.dp)
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = "Muat ulang pengingat",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }

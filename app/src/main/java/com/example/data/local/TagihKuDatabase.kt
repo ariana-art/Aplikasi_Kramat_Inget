@@ -15,9 +15,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BillEntity::class,
         SyncLogEntity::class,
         SyncConfigEntity::class,
-        ChatMessageEntity::class
+        ChatMessageEntity::class,
+        ActivityLogEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class TagihKuDatabase : RoomDatabase() {
@@ -63,6 +64,28 @@ abstract class TagihKuDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE bills ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'NONE'")
+                db.execSQL("ALTER TABLE bills ADD COLUMN promiseDateMillis INTEGER")
+                db.execSQL("ALTER TABLE bills ADD COLUMN promiseNote TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE bills ADD COLUMN promiseCount INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS activity_logs (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        action TEXT NOT NULL,
+                        entityName TEXT NOT NULL,
+                        detail TEXT NOT NULL,
+                        actorName TEXT NOT NULL,
+                        actorRole TEXT NOT NULL,
+                        createdAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): TagihKuDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -70,7 +93,7 @@ abstract class TagihKuDatabase : RoomDatabase() {
                     TagihKuDatabase::class.java,
                     "tagihku_offline.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

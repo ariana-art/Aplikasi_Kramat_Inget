@@ -69,7 +69,11 @@ data class BillEntity(
     val paidAtMillis: Long?,
     val createdBy: String = "",
     val syncPending: Boolean = false,
-    val updatedAtMillis: Long
+    val updatedAtMillis: Long,
+    val recurrence: String = "NONE",
+    val promiseDateMillis: Long? = null,
+    val promiseNote: String = "",
+    val promiseCount: Int = 0
 )
 
 @Entity(tableName = "sync_logs")
@@ -105,4 +109,15 @@ data class ChatMessageEntity(
     val message: String,
     val createdAtMillis: Long,
     val syncPending: Boolean = false
+)
+
+@Entity(tableName = "activity_logs")
+data class ActivityLogEntity(
+    @PrimaryKey val id: String,
+    val action: String,
+    val entityName: String,
+    val detail: String,
+    val actorName: String,
+    val actorRole: String,
+    val createdAtMillis: Long
 )

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Chat
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Groups
@@ -65,6 +67,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +79,7 @@ import com.example.data.model.BillPurpose
 import com.example.data.model.BillSource
 import com.example.data.model.BillStatus
 import com.example.data.model.Member
+import com.example.data.model.RecurrenceRule
 import com.example.data.model.Rembug
 import com.example.data.model.formatDateTime
 import com.example.data.model.formatRupiah
@@ -84,6 +88,8 @@ import com.example.data.model.formatTimeHM
 import com.example.ui.components.BillPurposeTag
 import com.example.ui.components.BillSourceTag
 import com.example.ui.components.BillStatusBadge
+import com.example.ui.theme.DueTodayAmber
+import com.example.ui.theme.DueTodayAmberContainer
 import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -113,7 +119,8 @@ fun BillFormBottomSheet(
         reminderTimeMillis: Long,
         reminderEnabled: Boolean,
         notes: String,
-        source: BillSource
+        source: BillSource,
+        recurrence: RecurrenceRule
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -200,6 +207,9 @@ fun BillFormBottomSheet(
     }
     var notesText by remember { mutableStateOf(editingBill?.notes.orEmpty()) }
     var reminderEnabled by remember { mutableStateOf(editingBill?.reminderEnabled ?: true) }
+    var selectedRecurrence by remember {
+        mutableStateOf(editingBill?.parsedRecurrence ?: RecurrenceRule.NONE)
+    }
     var validationError by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
@@ -338,6 +348,42 @@ fun BillFormBottomSheet(
                 }
             }
 
+            // STEP 5: JADWAL RUTIN / BERULANG OTOMATIS
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StepLabel(number = "5", title = "Ulangi Jadwal (Otomatis)")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    RecurrenceRule.entries.forEach { rule ->
+                        FilterChip(
+                            selected = selectedRecurrence == rule,
+                            onClick = { selectedRecurrence = rule },
+                            leadingIcon = if (rule != RecurrenceRule.NONE && selectedRecurrence == rule) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Autorenew,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else null,
+                            label = { Text(rule.label) },
+                            modifier = Modifier.testTag("recurrence_chip_${rule.name.lowercase()}")
+                        )
+                    }
+                }
+                if (selectedRecurrence != RecurrenceRule.NONE) {
+                    Text(
+                        text = "Saat ditandai selesai/lunas, jadwal ${selectedRecurrence.label.lowercase()} berikutnya otomatis dibuat.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
             // Optional collapsible section
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -448,7 +494,8 @@ fun BillFormBottomSheet(
                                 combinedDateTimeMillis,
                                 reminderEnabled,
                                 notesText,
-                                editingBill?.parsedSource ?: BillSource.MANUAL
+                                editingBill?.parsedSource ?: BillSource.MANUAL,
+                                selectedRecurrence
                             )
                         }
                     }
@@ -682,6 +729,7 @@ private fun PickerFieldCard(
 fun BillDetailBottomSheet(
     bill: Bill,
     canManage: Boolean,
+    canDelete: Boolean = canManage,
     onDismiss: () -> Unit,
     onMarkPaid: () -> Unit,
     onReopen: () -> Unit,
@@ -690,7 +738,8 @@ fun BillDetailBottomSheet(
     onDelete: () -> Unit,
     onWhatsApp: () -> Unit,
     onDial: () -> Unit,
-    onSendTestReminder: () -> Unit
+    onSendTestReminder: () -> Unit,
+    onPromiseToPay: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var confirmDelete by remember { mutableStateOf(false) }
@@ -729,9 +778,78 @@ fun BillDetailBottomSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    BillPurposeTag(purpose = bill.parsedPurpose)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        BillPurposeTag(purpose = bill.parsedPurpose)
+                        if (bill.parsedRecurrence != RecurrenceRule.NONE) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Autorenew,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Text(
+                                        text = "Rutin: ${bill.parsedRecurrence.label}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 BillStatusBadge(status = effective, isDueToday = bill.isDueToday())
+            }
+
+            if (bill.promiseCount > 0) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = DueTodayAmberContainer,
+                    border = BorderStroke(1.dp, DueTodayAmber.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.EventRepeat,
+                            contentDescription = null,
+                            tint = DueTodayAmber,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Janji Bayar ke-${bill.promiseCount}",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFF451A03)
+                            )
+                            Text(
+                                text = buildString {
+                                    bill.promiseDateMillis?.let { append("Tanggal: ${formatShortDate(it)}") }
+                                    if (bill.promiseNote.isNotBlank()) {
+                                        if (isNotEmpty()) append(" • ")
+                                        append(bill.promiseNote)
+                                    }
+                                }.ifBlank { "Jadwal sudah disesuaikan ulang." },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF78350F)
+                            )
+                        }
+                    }
+                }
             }
 
             Surface(
@@ -840,10 +958,26 @@ fun BillDetailBottomSheet(
             }
 
             if (!isPaid) {
-                OutlinedButton(onClick = onSendTestReminder, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Tes Notifikasi Pengingat Ini")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onPromiseToPay,
+                        modifier = Modifier.weight(1f).testTag("promise_to_pay_button")
+                    ) {
+                        Icon(Icons.Filled.EventRepeat, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Janji Bayar")
+                    }
+                    OutlinedButton(
+                        onClick = onSendTestReminder,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Tes Alarm")
+                    }
                 }
             }
 
@@ -865,30 +999,33 @@ fun BillDetailBottomSheet(
                 }
             }
 
-            if (canManage) {
+            val showEdit = canManage && !isPaid
+            if (showEdit || canDelete) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (!isPaid) {
+                    if (showEdit) {
                         OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Edit")
                         }
                     }
-                    OutlinedButton(
-                        onClick = { confirmDelete = true },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Hapus")
+                    if (canDelete) {
+                        OutlinedButton(
+                            onClick = { confirmDelete = true },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.weight(1f).testTag("delete_bill_button")
+                        ) {
+                            Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Hapus")
+                        }
                     }
                 }
             }
         }
     }
 
-    if (confirmDelete) {
+    if (confirmDelete && canDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Hapus Pengingat?") },

@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.AccountRole
+import com.example.data.model.ActivityLog
 import com.example.data.model.ImportPreviewState
 import com.example.data.model.LocalAccount
 import com.example.data.model.SyncConfig
@@ -121,6 +122,13 @@ fun DatabaseScreen(
     onDeleteAccount: (LocalAccount) -> Unit,
     onSwitchAccount: () -> Unit,
     onFeedback: (String) -> Unit,
+    activityLogs: List<ActivityLog> = emptyList(),
+    appLockEnabled: Boolean = false,
+    appLockPinHash: String = "",
+    appLockPinSalt: String = "",
+    onUpdateAppLock: (enabled: Boolean, newPinHash: String?, newPinSalt: String?) -> Unit = { _, _, _ -> },
+    onClearActivityLogs: () -> Unit = {},
+    onCheckNotificationsNow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var sheetUrl by remember { mutableStateOf(syncConfig.spreadsheetUrl) }
@@ -188,6 +196,27 @@ fun DatabaseScreen(
                 onSaveOnlineSyncConfig = onSaveOnlineSyncConfig,
                 onPullOnlineNow = onUpdateDataClick,
                 onPushAllSchedules = onPushAllSchedules,
+                onFeedback = onFeedback
+            )
+        }
+
+        // Instant Push / FCM Status & Guide Card
+        item {
+            InstantPushGuideCard(
+                isSyncing = isSyncing,
+                onCheckNowClick = onCheckNotificationsNow
+            )
+        }
+
+        // Activity History & App Lock (Admin)
+        item {
+            AdminActivityAndSecurityCard(
+                activityLogs = activityLogs,
+                appLockEnabled = appLockEnabled,
+                appLockPinHash = appLockPinHash,
+                appLockPinSalt = appLockPinSalt,
+                onUpdateAppLock = onUpdateAppLock,
+                onClearActivityLogs = onClearActivityLogs,
                 onFeedback = onFeedback
             )
         }

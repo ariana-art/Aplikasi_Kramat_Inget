@@ -2,6 +2,7 @@ package com.example.data.local
 
 import android.content.Context
 import com.example.data.model.AccountRole
+import com.example.data.model.ActivityLog
 import com.example.data.model.Bill
 import com.example.data.model.BillPurpose
 import com.example.data.model.BillSource
@@ -9,6 +10,7 @@ import com.example.data.model.BillStatus
 import com.example.data.model.DatabaseBackupPackage
 import com.example.data.model.LocalAccount
 import com.example.data.model.Member
+import com.example.data.model.RecurrenceRule
 import com.example.data.model.Rembug
 import com.example.data.model.SpreadsheetRowInput
 import com.example.data.model.SyncConfig
@@ -17,6 +19,7 @@ import com.example.data.model.SyncSourceType
 import com.example.data.model.SyncStatus
 import com.example.data.model.TeamChatMessage
 import com.example.data.model.computeReminderTimeMillis
+import com.example.data.model.formatShortDate
 import com.example.data.model.sanitizeDocId
 import com.example.data.model.startOfDayMillis
 import com.example.data.spreadsheet.DatabaseBackupCodec
@@ -73,6 +76,9 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
 
     val chatMessagesFlow: Flow<List<TeamChatMessage>> =
         dao.observeChatMessages().map { list -> list.map { it.toDomain() } }
+
+    val activityLogsFlow: Flow<List<ActivityLog>> =
+        dao.observeActivityLogs().map { list -> list.map { it.toDomain() } }
 
     /**
      * Ensures the dedicated PIN-protected Admin account (PIN 12345) exists
@@ -375,7 +381,8 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         reminderEnabled: Boolean,
         notes: String,
         source: BillSource = BillSource.MANUAL,
-        createdBy: String = ""
+        createdBy: String = "",
+        recurrence: RecurrenceRule = RecurrenceRule.NONE
     ): Result<Bill> = runCatching {
         val cleanMember = memberName.trim()
         require(cleanMember.isNotEmpty()) { "Pilih anggota terlebih dahulu." }
@@ -392,7 +399,8 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
                 BillStatus.OVERDUE
             else -> BillStatus.PENDING
         }
-        val existingCreatedBy = existingId?.let { dao.getBillById(it)?.createdBy }.orEmpty()
+        val existingEntity = existingId?.let { dao.getBillById(it) }
+        val existingCreatedBy = existingEntity?.createdBy.orEmpty()
         val entity = BillEntity(
             id = id,
             memberId = memberId.trim(),
@@ -413,14 +421,90 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
             paidAtMillis = if (resolvedStatus == BillStatus.PAID) now else null,
             createdBy = createdBy.trim().ifBlank { existingCreatedBy }.take(80),
             syncPending = true,
-            updatedAtMillis = now
+            updatedAtMillis = now,
+            recurrence = recurrence.name,
+            promiseDateMillis = existingEntity?.promiseDateMillis,
+            promiseNote = existingEntity?.promiseNote.orEmpty(),
+            promiseCount = existingEntity?.promiseCount ?: 0
         )
         dao.upsertBill(entity)
         entity.toDomain()
     }
 
-    suspend fun markBillPaid(billId: String) {
-        dao.markBillPaid(billId, System.currentTimeMillis())
+    /**
+     * Records a "Janji Bayar" (promise to pay) note and automatically reschedules
+     * the bill's due date & reminder time to the promised date.
+     */
+    suspend fun reschedulePromiseToPay(
+        billId: String,
+        newDateMillis: Long,
+        promiseNote: String
+    ): Result<Bill> = runCatching {
+        val existing = dao.getBillById(billId)
+            ?: throw IllegalStateException("Data pengingat tidak ditemukan.")
+        val now = System.currentTimeMillis()
+        val nextCount = existing.promiseCount + 1
+        val cleanNote = promiseNote.trim().take(240)
+        val dateTag = formatShortDate(newDateMillis)
+        val noteSnippet = if (cleanNote.isNotBlank()) {
+            "[Janji Bayar #$nextCount • $dateTag: $cleanNote]"
+        } else {
+            "[Janji Bayar #$nextCount • $dateTag]"
+        }
+        val combinedNotes = listOf(existing.notes.trim(), noteSnippet)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .take(500)
+        val nextStatus = if (newDateMillis < now && startOfDayMillis(newDateMillis) < startOfDayMillis(now)) {
+            BillStatus.OVERDUE.name
+        } else {
+            BillStatus.PENDING.name
+        }
+        val updated = existing.copy(
+            dueDateMillis = newDateMillis,
+            reminderTimeMillis = newDateMillis,
+            status = nextStatus,
+            reminderEnabled = true,
+            paidAtMillis = null,
+            notes = combinedNotes,
+            syncPending = true,
+            updatedAtMillis = now,
+            promiseDateMillis = newDateMillis,
+            promiseNote = cleanNote,
+            promiseCount = nextCount
+        )
+        dao.upsertBill(updated)
+        updated.toDomain()
+    }
+
+    suspend fun markBillPaid(billId: String, createNextRecurring: Boolean = true): Bill? {
+        val existing = dao.getBillById(billId)
+        val now = System.currentTimeMillis()
+        dao.markBillPaid(billId, now)
+        if (!createNextRecurring || existing == null) return null
+        val rule = RecurrenceRule.fromRaw(existing.recurrence)
+        if (rule == RecurrenceRule.NONE) return null
+        val nextDue = rule.computeNextDueMillis(
+            if (existing.dueDateMillis > 0L) existing.dueDateMillis else now
+        )
+        val nextReminder = rule.computeNextDueMillis(
+            if (existing.reminderTimeMillis > 0L) existing.reminderTimeMillis else nextDue
+        )
+        val nextEntity = existing.copy(
+            id = "bill_${UUID.randomUUID().toString().take(12)}",
+            dueDateMillis = nextDue,
+            reminderTimeMillis = nextReminder,
+            status = BillStatus.PENDING.name,
+            reminderEnabled = true,
+            paidAtMillis = null,
+            syncPending = true,
+            updatedAtMillis = now,
+            promiseDateMillis = null,
+            promiseNote = "",
+            promiseCount = 0
+        )
+        dao.upsertBill(nextEntity)
+        return nextEntity.toDomain()
     }
 
     suspend fun reopenBill(billId: String, dueDateMillis: Long) {
@@ -1295,6 +1379,45 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
             )
         )
     }
+
+    suspend fun getActiveAccountDomainOnce(): LocalAccount? = withContext(Dispatchers.IO) {
+        val activeId = dao.getSyncConfigOnce()?.activeAccountId ?: return@withContext null
+        dao.getAccountById(activeId)?.toDomain()
+    }
+
+    suspend fun getAllBillsDomainOnce(): List<Bill> = withContext(Dispatchers.IO) {
+        dao.getAllBillsOnce().map { it.toDomain() }
+    }
+
+    suspend fun getAllChatMessagesDomainOnce(): List<TeamChatMessage> = withContext(Dispatchers.IO) {
+        dao.getAllChatMessagesOnce().map { it.toDomain() }
+    }
+
+    suspend fun recordActivityLog(
+        action: String,
+        entityName: String,
+        detail: String,
+        actorName: String,
+        actorRole: AccountRole
+    ) = withContext(Dispatchers.IO) {
+        runCatching {
+            dao.insertActivityLog(
+                ActivityLogEntity(
+                    id = "act_${UUID.randomUUID().toString().take(12)}",
+                    action = action.trim().take(32),
+                    entityName = entityName.trim().take(120),
+                    detail = detail.trim().take(300),
+                    actorName = actorName.trim().ifBlank { "Sistem" }.take(80),
+                    actorRole = actorRole.name,
+                    createdAtMillis = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    suspend fun clearActivityLogs() = withContext(Dispatchers.IO) {
+        dao.clearActivityLogs()
+    }
 }
 
 private fun LocalAccountEntity.toDomain() = LocalAccount(
@@ -1341,7 +1464,9 @@ private fun BillEntity.toDomain() = Bill(
     title = title, amount = amount, dueDateMillis = dueDateMillis,
     reminderTimeMillis = reminderTimeMillis, status = status, source = source,
     reminderEnabled = reminderEnabled, notes = notes, paidAtMillis = paidAtMillis,
-    createdBy = createdBy, syncPending = syncPending, updatedAtMillis = updatedAtMillis
+    createdBy = createdBy, syncPending = syncPending, updatedAtMillis = updatedAtMillis,
+    recurrence = recurrence, promiseDateMillis = promiseDateMillis,
+    promiseNote = promiseNote, promiseCount = promiseCount
 )
 
 private fun Bill.toEntity(now: Long) = BillEntity(
@@ -1350,7 +1475,9 @@ private fun Bill.toEntity(now: Long) = BillEntity(
     title = title, amount = amount, dueDateMillis = dueDateMillis,
     reminderTimeMillis = reminderTimeMillis, status = status, source = source,
     reminderEnabled = reminderEnabled, notes = notes, paidAtMillis = paidAtMillis,
-    createdBy = createdBy, syncPending = syncPending, updatedAtMillis = now
+    createdBy = createdBy, syncPending = syncPending, updatedAtMillis = now,
+    recurrence = recurrence, promiseDateMillis = promiseDateMillis,
+    promiseNote = promiseNote, promiseCount = promiseCount
 )
 
 private fun SyncLogEntity.toDomain() = SyncLog(
@@ -1391,4 +1518,14 @@ private fun TeamChatMessage.toEntity() = ChatMessageEntity(
     message = message,
     createdAtMillis = createdAtMillis,
     syncPending = syncPending
+)
+
+private fun ActivityLogEntity.toDomain() = ActivityLog(
+    id = id,
+    action = action,
+    entityName = entityName,
+    detail = detail,
+    actorName = actorName,
+    actorRole = AccountRole.fromRaw(actorRole),
+    createdAtMillis = createdAtMillis
 )
