@@ -59,10 +59,21 @@ jobs:
           ls -la "$SDK_ROOT/platforms" || true
 
       - name: Siapkan debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "Menggunakan keystore permanen dari GitHub Secret DEBUG_KEYSTORE_BASE64"
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
+          elif [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
+            echo "Menggunakan debug.keystore.base64 dari repositori"
             base64 -d debug.keystore.base64 > debug.keystore
           elif [ ! -f debug.keystore ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error::DEBUG_KEYSTORE_BASE64 belum diatur. Membatalkan rilis agar tanda tangan APK selalu konsisten."
+              exit 1
+            fi
+            echo "::warning::Keystore permanen tidak ditemukan; membuat keystore sementara (APK tidak bisa update menimpa versi lama)."
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -73,6 +84,7 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "Alias name|SHA256:" || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
