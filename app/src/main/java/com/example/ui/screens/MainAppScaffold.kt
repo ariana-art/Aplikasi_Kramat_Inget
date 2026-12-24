@@ -66,6 +66,7 @@ import com.example.notifications.BackgroundSyncReceiver
 import com.example.notifications.FcmTopicManager
 import com.example.notifications.NotificationDisplayStyle
 import com.example.notifications.ReminderScheduler
+import com.example.ui.components.BillSaveSyncProgressDialog
 import com.example.ui.components.QuickThemePickerDialog
 import com.example.ui.components.raisedTile3D
 import com.example.ui.viewmodel.AdminTab
@@ -1479,4 +1480,9 @@ fun MainAppScaffold(
             }
         )
     }
+
+    BillSaveSyncProgressDialog(
+        state = billSaveSyncState,
+        onDismiss = { viewModel.clearBillSaveSyncState() }
+    )
 }

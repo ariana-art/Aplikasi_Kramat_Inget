@@ -1,16 +1,21 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,11 +45,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,10 +74,12 @@ fun BillSaveSyncProgressDialog(
     val isLoading = state.phase == BillSaveSyncPhase.SAVING_LOCAL ||
         state.phase == BillSaveSyncPhase.UPLOADING_ONLINE
 
-    // Auto-close smoothly after online sync succeeds so user can keep working
+    // Auto-close smoothly after data save confirmation so user can keep working
     LaunchedEffect(state.phase) {
-        if (state.phase == BillSaveSyncPhase.SUCCESS_ONLINE) {
-            delay(1400L)
+        if (state.phase == BillSaveSyncPhase.SUCCESS_ONLINE ||
+            state.phase == BillSaveSyncPhase.SAVED_LOCAL_ONLY
+        ) {
+            delay(1750L)
             onDismiss()
         }
     }
@@ -91,8 +100,11 @@ fun BillSaveSyncProgressDialog(
         ) {
             AnimatedContent(
                 targetState = state,
+                contentKey = { it.phase },
                 transitionSpec = {
-                    fadeIn(animationSpec = tween(220)) togetherWith fadeOut(animationSpec = tween(160))
+                    (fadeIn(animationSpec = tween(220)) +
+                        scaleIn(initialScale = 0.92f, animationSpec = tween(220))) togetherWith
+                        fadeOut(animationSpec = tween(160))
                 },
                 label = "bill_save_sync_content"
             ) { current ->
@@ -106,6 +118,34 @@ fun BillSaveSyncProgressDialog(
                     ),
                     label = "pulse_scale"
                 )
+
+                val isSuccess = current.phase == BillSaveSyncPhase.SUCCESS_ONLINE ||
+                    current.phase == BillSaveSyncPhase.SAVED_LOCAL_ONLY
+                val successScale = remember(current.phase) {
+                    Animatable(if (isSuccess) 0.35f else 1f)
+                }
+                val rippleProgress = remember(current.phase) { Animatable(0f) }
+
+                LaunchedEffect(current.phase) {
+                    if (isSuccess) {
+                        successScale.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
+                    }
+                }
+                LaunchedEffect(current.phase) {
+                    if (isSuccess) {
+                        rippleProgress.snapTo(0f)
+                        rippleProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing)
+                        )
+                    }
+                }
 
                 val (icon, tint, containerColor) = when (current.phase) {
                     BillSaveSyncPhase.SAVING_LOCAL -> Triple(
@@ -125,8 +165,8 @@ fun BillSaveSyncProgressDialog(
                     )
                     BillSaveSyncPhase.SAVED_LOCAL_ONLY -> Triple(
                         Icons.Filled.CheckCircle,
-                        MaterialTheme.colorScheme.primary,
-                        MaterialTheme.colorScheme.primaryContainer
+                        PaidGreen,
+                        PaidGreenContainer
                     )
                     BillSaveSyncPhase.UPLOAD_FAILED -> Triple(
                         Icons.Filled.CloudOff,
@@ -157,8 +197,22 @@ fun BillSaveSyncProgressDialog(
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(84.dp)
+                        modifier = Modifier.size(96.dp)
                     ) {
+                        if (isSuccess) {
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .graphicsLayer {
+                                        val s = 1f + (rippleProgress.value * 0.65f)
+                                        scaleX = s
+                                        scaleY = s
+                                        alpha = (1f - rippleProgress.value).coerceIn(0f, 0.75f)
+                                    }
+                                    .clip(CircleShape)
+                                    .border(3.dp, tint, CircleShape)
+                            )
+                        }
                         if (activeLoading) {
                             CircularProgressIndicator(
                                 strokeWidth = 4.dp,
@@ -171,7 +225,13 @@ fun BillSaveSyncProgressDialog(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(64.dp)
-                                .scale(if (activeLoading) pulseScale else 1f)
+                                .scale(
+                                    when {
+                                        activeLoading -> pulseScale
+                                        isSuccess -> successScale.value
+                                        else -> 1f
+                                    }
+                                )
                                 .clip(CircleShape)
                                 .background(containerColor)
                         ) {
@@ -241,7 +301,8 @@ fun BillSaveSyncProgressDialog(
                         ) {
                             Text(
                                 text = when (current.phase) {
-                                    BillSaveSyncPhase.SUCCESS_ONLINE -> "Selesai"
+                                    BillSaveSyncPhase.SUCCESS_ONLINE,
+                                    BillSaveSyncPhase.SAVED_LOCAL_ONLY -> "Selesai"
                                     BillSaveSyncPhase.ERROR -> "Tutup"
                                     else -> "Mengerti"
                                 }

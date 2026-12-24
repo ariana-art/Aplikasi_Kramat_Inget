@@ -21,6 +21,7 @@ import com.example.data.model.SyncSourceType
 import com.example.data.model.TeamChatMessage
 import com.example.data.model.formatShortDate
 import com.example.data.spreadsheet.SpreadsheetParser
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -399,7 +400,14 @@ class OfflineTagihKuViewModel(
         onSaved: (Rembug) -> Unit = {}
     ) {
         viewModelScope.launch {
+            val isEdit = !existingId.isNullOrBlank()
+            val cleanLabel = name.trim().ifBlank { "Rembug" }
             _isBusy.value = true
+            _billSaveSyncState.value = BillSaveSyncState(
+                phase = BillSaveSyncPhase.SAVING_LOCAL,
+                title = if (isEdit) "Memperbarui Rembug..." else "Menyimpan Rembug...",
+                message = "Menyimpan \"$cleanLabel\" ke memori HP..."
+            )
             val oldRembug = existingId?.let { repository.getRembugDomainById(it) }
             val result = repository.saveRembug(
                 existingId = existingId,
@@ -415,21 +423,50 @@ class OfflineTagihKuViewModel(
             )
             _isBusy.value = false
             result.onSuccess { rembug ->
-                _events.tryEmit("Data rembug \"${rembug.name}\" tersimpan.")
                 onSaved(rembug)
                 launch {
+                    delay(180L)
+                    _billSaveSyncState.value = BillSaveSyncState(
+                        phase = BillSaveSyncPhase.UPLOADING_ONLINE,
+                        title = "Data Tersimpan, Menyinkron...",
+                        message = "Mengirim \"${rembug.name}\" ke DATA REMBUG..."
+                    )
                     val pushRes = repository.tryPushRembugOnline(
                         rembug = rembug,
                         oldVillage = oldRembug?.village.orEmpty(),
                         oldName = oldRembug?.name.orEmpty()
                     )
-                    if (pushRes != null) {
-                        pushRes.onSuccess { _events.tryEmit("Rembug tersinkron ke DATA REMBUG.") }
-                            .onFailure { err -> _events.tryEmit("Tersimpan lokal (belum terkirim ke DATA REMBUG): ${err.message}") }
+                    when {
+                        pushRes == null -> {
+                            _billSaveSyncState.value = BillSaveSyncState(
+                                phase = BillSaveSyncPhase.SAVED_LOCAL_ONLY,
+                                title = if (isEdit) "Data Rembug Diperbarui!" else "Data Rembug Telah Diinput!",
+                                message = "\"${rembug.name}\" (${rembug.meetingDay} ${rembug.meetingTime}) tersimpan di HP."
+                            )
+                        }
+                        pushRes.isSuccess -> {
+                            _billSaveSyncState.value = BillSaveSyncState(
+                                phase = BillSaveSyncPhase.SUCCESS_ONLINE,
+                                title = if (isEdit) "Data Rembug Diperbarui!" else "Data Rembug Telah Diinput!",
+                                message = "\"${rembug.name}\" (${rembug.meetingDay} ${rembug.meetingTime}) tersimpan di HP & DATA REMBUG."
+                            )
+                        }
+                        else -> {
+                            val errMsg = pushRes.exceptionOrNull()?.message ?: "Periksa koneksi internet."
+                            _billSaveSyncState.value = BillSaveSyncState(
+                                phase = BillSaveSyncPhase.UPLOAD_FAILED,
+                                title = "Tersimpan di HP (Belum Online)",
+                                message = "\"${rembug.name}\" sudah masuk di HP. Gagal sinkron: $errMsg"
+                            )
+                        }
                     }
                 }
             }.onFailure { err ->
-                _events.tryEmit(err.message ?: "Gagal menyimpan rembug.")
+                _billSaveSyncState.value = BillSaveSyncState(
+                    phase = BillSaveSyncPhase.ERROR,
+                    title = "Gagal Menyimpan Rembug",
+                    message = err.message ?: "Gagal menyimpan data rembug."
+                )
             }
         }
     }
@@ -484,7 +521,14 @@ class OfflineTagihKuViewModel(
         onSaved: () -> Unit = {}
     ) {
         viewModelScope.launch {
+            val isEdit = !existingId.isNullOrBlank()
+            val cleanLabel = fullName.trim().ifBlank { "Anggota" }
             _isBusy.value = true
+            _billSaveSyncState.value = BillSaveSyncState(
+                phase = BillSaveSyncPhase.SAVING_LOCAL,
+                title = if (isEdit) "Memperbarui Anggota..." else "Menyimpan Anggota...",
+                message = "Menyimpan \"$cleanLabel\" ke memori HP..."
+            )
             val oldMember = existingId?.let { repository.getMemberDomainById(it) }
             val result = repository.saveMember(
                 existingId = existingId,
@@ -499,22 +543,51 @@ class OfflineTagihKuViewModel(
             )
             _isBusy.value = false
             result.onSuccess { savedMember ->
-                _events.tryEmit("Data anggota \"${savedMember.fullName}\" tersimpan.")
                 onSaved()
                 launch {
+                    delay(180L)
+                    _billSaveSyncState.value = BillSaveSyncState(
+                        phase = BillSaveSyncPhase.UPLOADING_ONLINE,
+                        title = "Data Tersimpan, Menyinkron...",
+                        message = "Mengirim \"${savedMember.fullName}\" ke DATA REMBUG..."
+                    )
                     val pushRes = repository.tryPushMemberOnline(
                         member = savedMember,
                         oldVillage = oldMember?.village.orEmpty(),
                         oldRembug = oldMember?.rembugName.orEmpty(),
                         oldName = oldMember?.fullName.orEmpty()
                     )
-                    if (pushRes != null) {
-                        pushRes.onSuccess { _events.tryEmit("Anggota tersinkron ke DATA REMBUG.") }
-                            .onFailure { err -> _events.tryEmit("Tersimpan lokal (belum terkirim ke DATA REMBUG): ${err.message}") }
+                    when {
+                        pushRes == null -> {
+                            _billSaveSyncState.value = BillSaveSyncState(
+                                phase = BillSaveSyncPhase.SAVED_LOCAL_ONLY,
+                                title = if (isEdit) "Data Anggota Diperbarui!" else "Data Anggota Telah Diinput!",
+                                message = "\"${savedMember.fullName}\" (${savedMember.rembugName}) tersimpan di HP."
+                            )
+                        }
+                        pushRes.isSuccess -> {
+                            _billSaveSyncState.value = BillSaveSyncState(
+                                phase = BillSaveSyncPhase.SUCCESS_ONLINE,
+                                title = if (isEdit) "Data Anggota Diperbarui!" else "Data Anggota Telah Diinput!",
+                                message = "\"${savedMember.fullName}\" (${savedMember.rembugName}) tersimpan di HP & DATA REMBUG."
+                            )
+                        }
+                        else -> {
+                            val errMsg = pushRes.exceptionOrNull()?.message ?: "Periksa koneksi internet."
+                            _billSaveSyncState.value = BillSaveSyncState(
+                                phase = BillSaveSyncPhase.UPLOAD_FAILED,
+                                title = "Tersimpan di HP (Belum Online)",
+                                message = "\"${savedMember.fullName}\" sudah masuk di HP. Gagal sinkron: $errMsg"
+                            )
+                        }
                     }
                 }
             }.onFailure { err ->
-                _events.tryEmit(err.message ?: "Gagal menyimpan anggota.")
+                _billSaveSyncState.value = BillSaveSyncState(
+                    phase = BillSaveSyncPhase.ERROR,
+                    title = "Gagal Menyimpan Anggota",
+                    message = err.message ?: "Gagal menyimpan data anggota."
+                )
             }
         }
     }
@@ -579,6 +652,11 @@ class OfflineTagihKuViewModel(
                 }
             }
             _isBusy.value = true
+            _billSaveSyncState.value = BillSaveSyncState(
+                phase = BillSaveSyncPhase.SAVING_LOCAL,
+                title = if (isEdit) "Memperbarui ${purpose.label}..." else "Menyimpan ${purpose.label}...",
+                message = "Menyimpan jadwal \"$memberName\" ke memori HP..."
+            )
             val result = repository.saveBill(
                 existingId = existingId,
                 existingStatus = existingStatus,
@@ -611,17 +689,50 @@ class OfflineTagihKuViewModel(
                     actorName = petugasName,
                     actorRole = acc?.role ?: AccountRole.UMUM
                 )
-                _events.tryEmit("Pengingat ${bill.parsedPurpose.label} \"${bill.memberName}\" tersimpan.")
                 onSaved(bill)
                 launch {
+                    delay(180L)
+                    _billSaveSyncState.value = BillSaveSyncState(
+                        phase = BillSaveSyncPhase.UPLOADING_ONLINE,
+                        title = "Data Tersimpan, Menyinkron...",
+                        message = "Mengirim ${bill.parsedPurpose.label} \"${bill.memberName}\" ke DATA JADWAL...",
+                        bill = bill
+                    )
                     val pushRes = repository.tryPushBillOnline(bill, ownerName)
-                    if (pushRes != null) {
-                        pushRes.onSuccess { _events.tryEmit("Terekap online ke DATA JADWAL.") }
-                            .onFailure { err -> _events.tryEmit("Tersimpan lokal (belum terkirim): ${err.message}") }
+                    when {
+                        pushRes == null -> {
+                            _billSaveSyncState.value = BillSaveSyncState(
+                                phase = BillSaveSyncPhase.SAVED_LOCAL_ONLY,
+                                title = if (isEdit) "Data Diperbarui!" else "Data Telah Diinput!",
+                                message = "${bill.parsedPurpose.label} \"${bill.memberName}\" tersimpan di HP.",
+                                bill = bill
+                            )
+                        }
+                        pushRes.isSuccess -> {
+                            _billSaveSyncState.value = BillSaveSyncState(
+                                phase = BillSaveSyncPhase.SUCCESS_ONLINE,
+                                title = if (isEdit) "Data Diperbarui!" else "Data Telah Diinput!",
+                                message = "${bill.parsedPurpose.label} \"${bill.memberName}\" tersimpan di HP & DATA JADWAL.",
+                                bill = bill
+                            )
+                        }
+                        else -> {
+                            val errMsg = pushRes.exceptionOrNull()?.message ?: "Periksa koneksi internet."
+                            _billSaveSyncState.value = BillSaveSyncState(
+                                phase = BillSaveSyncPhase.UPLOAD_FAILED,
+                                title = "Tersimpan di HP (Belum Online)",
+                                message = "Data sudah masuk di HP. Gagal kirim ke DATA JADWAL: $errMsg",
+                                bill = bill
+                            )
+                        }
                     }
                 }
             }.onFailure { err ->
-                _events.tryEmit(err.message ?: "Gagal menyimpan pengingat.")
+                _billSaveSyncState.value = BillSaveSyncState(
+                    phase = BillSaveSyncPhase.ERROR,
+                    title = "Gagal Menyimpan Data",
+                    message = err.message ?: "Gagal menyimpan pengingat."
+                )
             }
         }
     }
