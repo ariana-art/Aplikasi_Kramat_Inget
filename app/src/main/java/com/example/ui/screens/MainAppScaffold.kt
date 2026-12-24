@@ -234,7 +234,15 @@ fun MainAppScaffold(
     }
 
     var showRembugForm by rememberSaveable { mutableStateOf(false) }
-    var editingRembug by remember { mutableStateOf<Rembug?>(null) }
+    var editingRembugId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingRembugMem by remember { mutableStateOf<Rembug?>(null) }
+    val editingRembug = remember(editingRembugId, editingRembugMem, allRembug) {
+        editingRembugId?.let { id -> allRembug.firstOrNull { it.id == id } ?: editingRembugMem?.takeIf { it.id == id } }
+    }
+    fun updateRembugFormTarget(rembug: Rembug?) {
+        editingRembugMem = rembug
+        editingRembugId = rembug?.id
+    }
     var showThemeDialog by rememberSaveable { mutableStateOf(false) }
     var showAdminChat by rememberSaveable { mutableStateOf(false) }
     var promiseTargetBill by remember { mutableStateOf<Bill?>(null) }
@@ -522,7 +530,11 @@ fun MainAppScaffold(
     LaunchedEffect(allBills, myNotificationBills, scopedRembug, activeAccount) {
         ReminderScheduler.syncUpcomingBillAlarms(context, myNotificationBills)
         ReminderScheduler.syncAdminAdvanceBillAlarms(context, allBills, isAdmin)
-        ReminderScheduler.clearAllRembugAlarms(context, scopedRembug)
+        if (!AppPrefsStore.isRembugReminderOptInMigrated(context)) {
+            viewModel.resetAllRembugRemindersOnce(context)
+        } else {
+            ReminderScheduler.syncRembugAlarms(context, scopedRembug)
+        }
         val pendingCount = myNotificationBills.count { it.effectiveStatus() != BillStatus.PAID }
         val overdueCount = myNotificationBills.count { it.effectiveStatus() == BillStatus.OVERDUE }
         ReminderScheduler.scheduleDailySummary(
@@ -764,7 +776,7 @@ fun MainAppScaffold(
                             .testTag("fab_add_bill")
                     )
                     AdminTab.REMBUG -> ExtendedFloatingActionButton(
-                        onClick = { editingRembug = null; showRembugForm = true },
+                        onClick = { updateRembugFormTarget(null); showRembugForm = true },
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                         text = { Text("Rembug") },
                         shape = RoundedCornerShape(18.dp),
@@ -911,14 +923,19 @@ fun MainAppScaffold(
                             members = allMembers,
                             bills = allBills,
                             isAdmin = true,
-                            onAddRembug = { editingRembug = null; showRembugForm = true },
-                            onEditRembug = { editingRembug = it; showRembugForm = true },
+                            onAddRembug = { updateRembugFormTarget(null); showRembugForm = true },
+                            onEditRembug = { updateRembugFormTarget(it); showRembugForm = true },
                             onDeleteRembug = { r ->
                                 viewModel.deleteRembug(r) {
                                     ReminderScheduler.cancelRembugReminder(context, r.id)
                                 }
                             },
-                            onToggleReminder = { _, _ -> },
+                            onToggleReminder = { r, enabled ->
+                                viewModel.toggleRembugReminder(r, enabled) {
+                                    if (enabled) ReminderScheduler.scheduleRembugReminder(context, r.copy(reminderEnabled = true))
+                                    else ReminderScheduler.cancelRembugReminder(context, r.id)
+                                }
+                            },
                             onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
                             onAddMemberToRembug = { r ->
                                 updateMemberFormTarget(null, r)
@@ -1177,9 +1194,14 @@ fun MainAppScaffold(
                             bills = scopedBills,
                             isAdmin = false,
                             onAddRembug = {},
-                            onEditRembug = {},
+                            onEditRembug = { updateRembugFormTarget(it); showRembugForm = true },
                             onDeleteRembug = {},
-                            onToggleReminder = { _, _ -> },
+                            onToggleReminder = { r, enabled ->
+                                viewModel.toggleRembugReminder(r, enabled) {
+                                    if (enabled) ReminderScheduler.scheduleRembugReminder(context, r.copy(reminderEnabled = true))
+                                    else ReminderScheduler.cancelRembugReminder(context, r.id)
+                                }
+                            },
                             onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
                             onCreateReminderForMember = { mbr ->
                                 updateBillFormTarget(null, mbr)
@@ -1373,11 +1395,12 @@ fun MainAppScaffold(
         )
     }
 
-    if (showRembugForm && isAdmin) {
+    if (showRembugForm && (isAdmin || editingRembug != null)) {
         RembugFormBottomSheet(
             editingRembug = editingRembug,
             isBusy = isBusy,
-            onDismiss = { showRembugForm = false; editingRembug = null },
+            isScheduleOnly = !isAdmin,
+            onDismiss = { showRembugForm = false; updateRembugFormTarget(null) },
             onSave = { existingId, code, name, village, meetingDay, meetingTime, location, leaderName, notes, reminderEnabled ->
                 viewModel.saveRembug(
                     existingId = existingId,
@@ -1389,11 +1412,12 @@ fun MainAppScaffold(
                     location = location,
                     leaderName = leaderName,
                     notes = notes,
-                    reminderEnabled = false
+                    reminderEnabled = reminderEnabled
                 ) { saved ->
-                    ReminderScheduler.cancelRembugReminder(context, saved.id)
+                    if (saved.reminderEnabled) ReminderScheduler.scheduleRembugReminder(context, saved)
+                    else ReminderScheduler.cancelRembugReminder(context, saved.id)
                     showRembugForm = false
-                    editingRembug = null
+                    updateRembugFormTarget(null)
                 }
             }
         )

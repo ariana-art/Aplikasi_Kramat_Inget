@@ -298,4 +298,17 @@ object AppPrefsStore {
             .putStringSet(KEY_ADMIN_SEEN_BILLS_SET, bounded)
             .apply()
     }
+
+    // --- One-time opt-in reset for rembug reminders (bundled rembugs previously defaulted to true) ---
+    private const val KEY_REMBUG_REMINDER_OPTIN_MIGRATED = "rembug_reminder_optin_migrated_v1"
+
+    fun isRembugReminderOptInMigrated(context: Context): Boolean {
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return sp.getBoolean(KEY_REMBUG_REMINDER_OPTIN_MIGRATED, false)
+    }
+
+    fun markRembugReminderOptInMigrated(context: Context) {
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        sp.edit().putBoolean(KEY_REMBUG_REMINDER_OPTIN_MIGRATED, true).apply()
+    }
 }

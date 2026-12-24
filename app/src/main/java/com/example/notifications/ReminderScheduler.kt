@@ -28,6 +28,7 @@ import com.example.data.model.computeNextRembugMeetingMillis
 import com.example.data.model.formatRupiah
 import com.example.data.model.formatShortDate
 import com.example.data.model.formatTimeHM
+import com.example.data.model.isDailyRembug
 import com.example.data.prefs.AppPrefsStore
 import com.example.data.prefs.WhatsAppAppOption
 import com.example.data.prefs.WhatsAppTemplateDefaults
@@ -54,6 +55,7 @@ object ReminderScheduler {
     const val TYPE_CHAT = "team_chat"
 
     const val EXTRA_BILL_ID = "extra_bill_id"
+    const val EXTRA_REMBUG_ID = "extra_rembug_id"
     const val EXTRA_TITLE = "extra_title"
     const val EXTRA_MESSAGE = "extra_message"
     const val EXTRA_PHONE = "extra_phone"
@@ -632,6 +634,17 @@ object ReminderScheduler {
         }
     }
 
+    private fun buildRembugNotificationContent(rembug: Rembug): Pair<String, String> {
+        val locationPart = if (rembug.location.isNotBlank()) " di ${rembug.location}" else ""
+        val title = "Pengingat Rembug: ${rembug.name}"
+        val message = if (isDailyRembug(rembug.meetingDay)) {
+            "Pengingat harian pukul ${rembug.meetingTime}$locationPart. Pastikan jadwal & tagihan anggota sudah siap."
+        } else {
+            "Hari ${rembug.meetingDay} pukul ${rembug.meetingTime}$locationPart. Pastikan tagihan anggota sudah siap."
+        }
+        return title to message
+    }
+
     fun scheduleRembugReminder(context: Context, rembug: Rembug, ensureChannels: Boolean = true) {
         if (ensureChannels) ensureNotificationChannels(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -640,15 +653,11 @@ object ReminderScheduler {
             cancelRembugReminder(context, rembug.id)
             return
         }
-        val meetingMillis = computeNextRembugMeetingMillis(rembug.meetingDay, rembug.meetingTime)
-        val triggerMillis = (meetingMillis - 3_600_000L).let {
-            if (it <= System.currentTimeMillis()) meetingMillis else it
-        }
-        val locationPart = if (rembug.location.isNotBlank()) " di ${rembug.location}" else ""
-        val title = "Jadwal Rembug: ${rembug.name}"
-        val message = "Hari ${rembug.meetingDay} pukul ${rembug.meetingTime}$locationPart. Pastikan tagihan anggota sudah siap."
+        val triggerMillis = computeNextRembugMeetingMillis(rembug.meetingDay, rembug.meetingTime)
+        val (title, message) = buildRembugNotificationContent(rembug)
         val intent = Intent(context, BillReminderReceiver::class.java).apply {
             putExtra(EXTRA_TYPE, TYPE_REMBUG)
+            putExtra(EXTRA_REMBUG_ID, rembug.id)
             putExtra(EXTRA_TITLE, title)
             putExtra(EXTRA_MESSAGE, message)
         }
@@ -683,14 +692,10 @@ object ReminderScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         resetOrphanedAlarmsOnceIfNeeded(context, alarmManager)
 
-        val now = System.currentTimeMillis()
         val desiredItems = rembugList
             .filter { it.reminderEnabled }
             .map { rembug ->
-                val meetingMillis = computeNextRembugMeetingMillis(rembug.meetingDay, rembug.meetingTime)
-                val triggerMillis = (meetingMillis - 3_600_000L).let {
-                    if (it <= now) meetingMillis else it
-                }
+                val triggerMillis = computeNextRembugMeetingMillis(rembug.meetingDay, rembug.meetingTime)
                 Triple(rembug, ("rmb_${rembug.id}").hashCode() and 0x7FFFFFFF, triggerMillis)
             }
             .sortedBy { it.third }
@@ -713,9 +718,7 @@ object ReminderScheduler {
 
         val activeCodes = mutableSetOf<Int>()
         for ((rembug, code, triggerMillis) in desiredItems) {
-            val locationPart = if (rembug.location.isNotBlank()) " di ${rembug.location}" else ""
-            val title = "Jadwal Rembug: ${rembug.name}"
-            val message = "Hari ${rembug.meetingDay} pukul ${rembug.meetingTime}$locationPart. Pastikan tagihan anggota sudah siap."
+            val (title, message) = buildRembugNotificationContent(rembug)
             val sig = "$triggerMillis|${title.hashCode()}|${message.hashCode()}"
             val unchanged = synchronized(alarmLock) { scheduledRembugSignatures[code] == sig }
             if (unchanged) {
@@ -724,6 +727,7 @@ object ReminderScheduler {
             }
             val intent = Intent(context, BillReminderReceiver::class.java).apply {
                 putExtra(EXTRA_TYPE, TYPE_REMBUG)
+                putExtra(EXTRA_REMBUG_ID, rembug.id)
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_MESSAGE, message)
             }

@@ -438,11 +438,17 @@ class OfflineTagihKuViewModel(
         viewModelScope.launch {
             repository.toggleRembugReminder(rembug.id, enabled)
             _events.tryEmit(
-                if (enabled) "Pengingat rembug \"${rembug.name}\" aktif."
+                if (enabled) "Pengingat rembug \"${rembug.name}\" aktif (${rembug.meetingDay} ${rembug.meetingTime})."
                 else "Pengingat rembug \"${rembug.name}\" dimatikan."
             )
             onDone()
         }
+    }
+
+    suspend fun resetAllRembugRemindersOnce(context: Context) {
+        repository.resetAllRembugRemindersOff()
+        com.example.notifications.ReminderScheduler.clearAllRembugAlarms(context)
+        com.example.data.prefs.AppPrefsStore.markRembugReminderOptInMigrated(context)
     }
 
     fun deleteRembug(rembug: Rembug, onDone: () -> Unit = {}) {

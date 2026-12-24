@@ -32,6 +32,17 @@ class BillReminderReceiver : BroadcastReceiver() {
                             }
                             ReminderScheduler.syncUpcomingBillAlarms(appCtx, myBills)
                             ReminderScheduler.syncAdminAdvanceBillAlarms(appCtx, allBills, isAdmin)
+                            if (com.example.data.prefs.AppPrefsStore.isRembugReminderOptInMigrated(appCtx)) {
+                                val allRembugs = repo.getAllRembugDomainOnce()
+                                val scopedRembugs = if (isAdmin || activeAccount.rembugFilter.isBlank()) {
+                                    allRembugs
+                                } else {
+                                    allRembugs.filter {
+                                        com.example.data.model.matchesRembugFilter(it.name, activeAccount.rembugFilter)
+                                    }
+                                }
+                                ReminderScheduler.syncRembugAlarms(appCtx, scopedRembugs)
+                            }
                             val myPending = myBills.count { it.effectiveStatus() != BillStatus.PAID }
                             val myOverdue = myBills.count { it.effectiveStatus() == BillStatus.OVERDUE }
                             ReminderScheduler.scheduleDailySummary(
@@ -98,6 +109,7 @@ class BillReminderReceiver : BroadcastReceiver() {
 
         val type = intent.getStringExtra(ReminderScheduler.EXTRA_TYPE) ?: ReminderScheduler.TYPE_BILL
         val billId = intent.getStringExtra(ReminderScheduler.EXTRA_BILL_ID)
+        val rembugId = intent.getStringExtra(ReminderScheduler.EXTRA_REMBUG_ID)
         val phone = intent.getStringExtra(ReminderScheduler.EXTRA_PHONE).orEmpty()
         val title = intent.getStringExtra(ReminderScheduler.EXTRA_TITLE) ?: "Pengingat Kramat Inget"
         val message = intent.getStringExtra(ReminderScheduler.EXTRA_MESSAGE)
@@ -113,6 +125,7 @@ class BillReminderReceiver : BroadcastReceiver() {
         }
         val notifId = when (type) {
             ReminderScheduler.TYPE_ADMIN_ADVANCE -> ("adv30_${billId ?: title}").hashCode() and 0x7FFFFFFF
+            ReminderScheduler.TYPE_REMBUG -> ("rmb_${rembugId ?: title}").hashCode() and 0x7FFFFFFF
             else -> (billId ?: "$type:$title").hashCode() and 0x7FFFFFFF
         }
 
@@ -126,5 +139,21 @@ class BillReminderReceiver : BroadcastReceiver() {
             type = type,
             phone = phone
         )
+
+        if (type == ReminderScheduler.TYPE_REMBUG && !rembugId.isNullOrBlank()) {
+            val pendingResult = goAsync()
+            val appCtx = context.applicationContext
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val repo = OfflineTagihKuRepository(TagihKuDatabase.getInstance(appCtx).dao())
+                    val rembug = repo.getRembugDomainById(rembugId)
+                    if (rembug != null && rembug.reminderEnabled) {
+                        ReminderScheduler.scheduleRembugReminder(appCtx, rembug)
+                    }
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+        }
     }
 }

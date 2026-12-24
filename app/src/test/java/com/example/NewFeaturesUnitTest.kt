@@ -201,4 +201,51 @@ class NewFeaturesUnitTest {
             com.example.data.model.formatRembugFilterShortLabel(encoded)
         )
     }
+
+    @Test
+    fun rembugDailyAndWeeklyScheduleComputationWorks() {
+        assertTrue(com.example.data.model.isDailyRembug(com.example.data.model.REMBUG_DAILY_LABEL))
+        assertTrue(com.example.data.model.isDailyRembug("harian"))
+        assertFalse(com.example.data.model.isDailyRembug("Senin"))
+
+        assertEquals(8 to 30, com.example.data.model.parseMeetingTimeHM("08:30"))
+        assertEquals(14 to 15, com.example.data.model.parseMeetingTimeHM("14.15"))
+        assertEquals(9 to 0, com.example.data.model.parseMeetingTimeHM("invalid"))
+
+        // Thursday Dec 24, 2026 at 10:00
+        val now = dayMillis(2026, Calendar.DECEMBER, 24, 10)
+
+        // Daily at 14:30 -> same day (Dec 24 at 14:30)
+        val dailyLaterToday = com.example.data.model.computeNextRembugMeetingMillis(
+            com.example.data.model.REMBUG_DAILY_LABEL,
+            "14:30",
+            nowMillis = now
+        )
+        val calToday = Calendar.getInstance().apply { timeInMillis = dailyLaterToday }
+        assertEquals(24, calToday.get(Calendar.DAY_OF_MONTH))
+        assertEquals(14, calToday.get(Calendar.HOUR_OF_DAY))
+        assertEquals(30, calToday.get(Calendar.MINUTE))
+
+        // Daily at 08:15 (already passed) -> next day (Dec 25 at 08:15)
+        val dailyTomorrow = com.example.data.model.computeNextRembugMeetingMillis(
+            com.example.data.model.REMBUG_DAILY_LABEL,
+            "08:15",
+            nowMillis = now
+        )
+        val calTomorrow = Calendar.getInstance().apply { timeInMillis = dailyTomorrow }
+        assertEquals(25, calTomorrow.get(Calendar.DAY_OF_MONTH))
+        assertEquals(8, calTomorrow.get(Calendar.HOUR_OF_DAY))
+        assertEquals(15, calTomorrow.get(Calendar.MINUTE))
+
+        // Weekly Monday at 09:45 -> next Monday Dec 28 at 09:45
+        val nextMonday = com.example.data.model.computeNextRembugMeetingMillis(
+            "Senin",
+            "09:45",
+            nowMillis = now
+        )
+        val calMonday = Calendar.getInstance().apply { timeInMillis = nextMonday }
+        assertEquals(28, calMonday.get(Calendar.DAY_OF_MONTH))
+        assertEquals(9, calMonday.get(Calendar.HOUR_OF_DAY))
+        assertEquals(45, calMonday.get(Calendar.MINUTE))
+    }
 }

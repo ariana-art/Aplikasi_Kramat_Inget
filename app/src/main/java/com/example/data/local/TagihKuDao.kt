@@ -43,6 +43,9 @@ interface TagihKuDao {
     @Query("UPDATE rembug SET reminderEnabled = :enabled, updatedAtMillis = :now WHERE id = :id")
     suspend fun updateRembugReminder(id: String, enabled: Boolean, now: Long)
 
+    @Query("UPDATE rembug SET reminderEnabled = 0, updatedAtMillis = :now")
+    suspend fun resetAllRembugRemindersOff(now: Long)
+
     @Query("DELETE FROM rembug WHERE id = :id")
     suspend fun deleteRembugById(id: String)
 

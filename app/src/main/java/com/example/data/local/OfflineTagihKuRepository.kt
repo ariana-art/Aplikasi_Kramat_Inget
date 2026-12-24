@@ -326,6 +326,10 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         dao.updateRembugReminder(rembugId, enabled, System.currentTimeMillis())
     }
 
+    suspend fun resetAllRembugRemindersOff() = withContext(Dispatchers.IO) {
+        dao.resetAllRembugRemindersOff(System.currentTimeMillis())
+    }
+
     suspend fun deleteRembug(rembugId: String) {
         dao.deleteRembugById(rembugId)
     }
@@ -851,7 +855,7 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
                         location = row.rembugLocation.ifBlank { if (cleanVillage.isNotBlank()) "Desa $cleanVillage" else "" },
                         leaderName = row.rembugLeader,
                         notes = "",
-                        reminderEnabled = true,
+                        reminderEnabled = false,
                         updatedAtMillis = now
                     )
                     existingRembug[rKey] = rEntity
@@ -992,7 +996,7 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
                         location = row.rembugLocation.ifBlank { if (cleanVillage.isNotBlank()) "Desa $cleanVillage" else "" },
                         leaderName = row.rembugLeader,
                         notes = "",
-                        reminderEnabled = true,
+                        reminderEnabled = false,
                         updatedAtMillis = now
                     )
                     existingRembug[rKey] = rEntity

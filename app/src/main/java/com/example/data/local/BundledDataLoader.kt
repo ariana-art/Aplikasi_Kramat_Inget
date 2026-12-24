@@ -70,7 +70,7 @@ object BundledDataLoader {
                     location = if (village.isNotBlank()) "Desa $village" else "",
                     leaderName = "",
                     notes = "",
-                    reminderEnabled = true,
+                    reminderEnabled = false,
                     updatedAtMillis = now
                 )
             }

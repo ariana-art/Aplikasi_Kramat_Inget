@@ -210,7 +210,7 @@ data class Rembug(
     val location: String,
     val leaderName: String,
     val notes: String,
-    val reminderEnabled: Boolean = true,
+    val reminderEnabled: Boolean = false,
     val updatedAtMillis: Long = 0L
 )
 
@@ -418,7 +418,43 @@ fun computeReminderTimeMillis(
     return cal.timeInMillis
 }
 
-fun computeNextRembugMeetingMillis(dayName: String, timeStr: String): Long {
+const val REMBUG_DAILY_LABEL = "Setiap Hari"
+
+fun isDailyRembug(dayName: String?): Boolean {
+    return when (dayName?.trim()?.lowercase(Locale.ROOT)) {
+        "setiap hari", "harian", "daily", "tiap hari" -> true
+        else -> false
+    }
+}
+
+fun parseMeetingTimeHM(timeStr: String?): Pair<Int, Int> {
+    val parts = timeStr.orEmpty().trim().replace('.', ':').split(":")
+    val hour = parts.getOrNull(0)?.trim()?.toIntOrNull()?.coerceIn(0, 23) ?: 9
+    val minute = parts.getOrNull(1)?.trim()?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+    return hour to minute
+}
+
+fun computeNextRembugMeetingMillis(
+    dayName: String,
+    timeStr: String,
+    nowMillis: Long = System.currentTimeMillis()
+): Long {
+    val (hour, minute) = parseMeetingTimeHM(timeStr)
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = nowMillis
+        set(Calendar.HOUR_OF_DAY, hour)
+        set(Calendar.MINUTE, minute)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+
+    if (isDailyRembug(dayName)) {
+        if (cal.timeInMillis <= nowMillis) {
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return cal.timeInMillis
+    }
+
     val targetDayOfWeek = when (dayName.trim().lowercase(Locale.ROOT)) {
         "minggu", "ahad", "sunday" -> Calendar.SUNDAY
         "senin", "monday" -> Calendar.MONDAY
@@ -429,19 +465,8 @@ fun computeNextRembugMeetingMillis(dayName: String, timeStr: String): Long {
         "sabtu", "saturday" -> Calendar.SATURDAY
         else -> Calendar.MONDAY
     }
-    val parts = timeStr.trim().split(":")
-    val hour = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 9
-    val minute = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
-
-    val now = Calendar.getInstance()
-    val cal = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, hour)
-        set(Calendar.MINUTE, minute)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }
     var guard = 0
-    while ((cal.get(Calendar.DAY_OF_WEEK) != targetDayOfWeek || cal.timeInMillis <= now.timeInMillis) && guard < 8) {
+    while ((cal.get(Calendar.DAY_OF_WEEK) != targetDayOfWeek || cal.timeInMillis <= nowMillis) && guard < 8) {
         cal.add(Calendar.DAY_OF_YEAR, 1)
         guard++
     }

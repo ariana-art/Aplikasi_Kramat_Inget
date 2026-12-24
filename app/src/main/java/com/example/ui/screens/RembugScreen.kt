@@ -44,12 +44,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,8 +71,12 @@ import com.example.data.model.Bill
 import com.example.data.model.BillStatus
 import com.example.data.model.INDONESIAN_DAYS
 import com.example.data.model.Member
+import com.example.data.model.REMBUG_DAILY_LABEL
 import com.example.data.model.Rembug
 import com.example.data.model.formatRupiah
+import com.example.data.model.formatTimeHM
+import com.example.data.model.isDailyRembug
+import com.example.data.model.parseMeetingTimeHM
 import com.example.ui.components.Card3D
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.IconOrb3D
@@ -354,6 +361,16 @@ private fun RembugCard(
                         }
                     }
                 }
+                IconButton(
+                    onClick = { onToggleReminder(!rembug.reminderEnabled) },
+                    modifier = Modifier.testTag("toggle_rembug_reminder_${rembug.id}")
+                ) {
+                    Icon(
+                        imageVector = if (rembug.reminderEnabled) Icons.Filled.NotificationsActive else Icons.Filled.NotificationsOff,
+                        contentDescription = if (rembug.reminderEnabled) "Matikan pengingat rembug" else "Aktifkan pengingat rembug",
+                        tint = if (rembug.reminderEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             if (rembug.leaderName.isNotBlank()) {
@@ -371,25 +388,67 @@ private fun RembugCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(8.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f, fill = false)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(8.dp)
                     ) {
-                        Icon(Icons.Filled.Group, contentDescription = null, modifier = Modifier.size(13.dp))
-                        Text("$memberCount anggota", style = MaterialTheme.typography.labelSmall)
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Filled.Group, contentDescription = null, modifier = Modifier.size(13.dp))
+                            Text("$memberCount anggota", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                    }
+                    Surface(
+                        color = if (rembug.reminderEnabled) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Schedule,
+                                contentDescription = null,
+                                modifier = Modifier.size(13.dp),
+                                tint = if (rembug.reminderEnabled) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "${rembug.meetingDay} • ${rembug.meetingTime}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (rembug.reminderEnabled) FontWeight.SemiBold else FontWeight.Normal
+                                ),
+                                color = if (rembug.reminderEnabled) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
-                if (isAdmin) {
-                    Row {
-                        IconButton(onClick = onEdit) {
-                            Icon(Icons.Filled.Edit, contentDescription = "Edit rembug", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onEdit,
+                        modifier = Modifier.testTag("edit_rembug_${rembug.id}")
+                    ) {
+                        Icon(
+                            Icons.Filled.Edit,
+                            contentDescription = if (isAdmin) "Edit rembug" else "Atur jam & pengingat rembug",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (isAdmin) {
                         IconButton(onClick = onDelete) {
                             Icon(Icons.Filled.Delete, contentDescription = "Hapus rembug", tint = MaterialTheme.colorScheme.error)
                         }
@@ -541,6 +600,7 @@ private fun RembugDetailSheet(
 fun RembugFormBottomSheet(
     editingRembug: Rembug?,
     isBusy: Boolean,
+    isScheduleOnly: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (
         existingId: String?,
@@ -556,16 +616,21 @@ fun RembugFormBottomSheet(
     ) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var code by remember { mutableStateOf(editingRembug?.code.orEmpty()) }
-    var name by remember { mutableStateOf(editingRembug?.name.orEmpty()) }
-    var village by remember { mutableStateOf(editingRembug?.village.orEmpty()) }
-    var meetingDay by remember { mutableStateOf(editingRembug?.meetingDay ?: "Senin") }
-    var meetingTime by remember { mutableStateOf(editingRembug?.meetingTime ?: "09:00") }
-    var location by remember { mutableStateOf(editingRembug?.location.orEmpty()) }
-    var leaderName by remember { mutableStateOf(editingRembug?.leaderName.orEmpty()) }
-    var notes by remember { mutableStateOf(editingRembug?.notes.orEmpty()) }
-    var reminderEnabled by remember { mutableStateOf(editingRembug?.reminderEnabled ?: true) }
+    var code by remember(editingRembug?.id) { mutableStateOf(editingRembug?.code.orEmpty()) }
+    var name by remember(editingRembug?.id) { mutableStateOf(editingRembug?.name.orEmpty()) }
+    var village by remember(editingRembug?.id) { mutableStateOf(editingRembug?.village.orEmpty()) }
+    var meetingDay by remember(editingRembug?.id) { mutableStateOf(editingRembug?.meetingDay ?: "Senin") }
+    var meetingTime by remember(editingRembug?.id) { mutableStateOf(editingRembug?.meetingTime?.ifBlank { "09:00" } ?: "09:00") }
+    var location by remember(editingRembug?.id) { mutableStateOf(editingRembug?.location.orEmpty()) }
+    var leaderName by remember(editingRembug?.id) { mutableStateOf(editingRembug?.leaderName.orEmpty()) }
+    var notes by remember(editingRembug?.id) { mutableStateOf(editingRembug?.notes.orEmpty()) }
+    var reminderEnabled by remember(editingRembug?.id) { mutableStateOf(editingRembug?.reminderEnabled ?: false) }
+    var showTimePicker by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    val dayOptions = remember { listOf(REMBUG_DAILY_LABEL) + INDONESIAN_DAYS }
+    val presetTimes = remember { listOf("07:00", "08:00", "09:00", "10:00", "13:00", "14:00", "16:00", "19:30") }
+    val (parsedHour, parsedMinute) = remember(meetingTime) { parseMeetingTimeHM(meetingTime) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -581,96 +646,228 @@ fun RembugFormBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = if (editingRembug == null) "Tambah Data Rembug" else "Edit Data Rembug",
+                text = when {
+                    isScheduleOnly -> "Atur Jam & Pengingat Rembug"
+                    editingRembug == null -> "Tambah Data Rembug"
+                    else -> "Edit Data Rembug"
+                },
                 style = MaterialTheme.typography.headlineSmall
             )
-            OutlinedTextField(
-                value = village,
-                onValueChange = { village = it },
-                label = { Text("Desa") },
-                placeholder = { Text("Contoh: KRAMATWATU") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (isScheduleOnly && editingRembug != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text(
+                            text = editingRembug.name,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                        if (editingRembug.village.isNotBlank()) {
+                            Text(
+                                text = "Desa ${editingRembug.village}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            } else {
                 OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it },
-                    label = { Text("Kode") },
-                    placeholder = { Text("RMB-01") },
+                    value = village,
+                    onValueChange = { village = it },
+                    label = { Text("Desa") },
+                    placeholder = { Text("Contoh: KRAMATWATU") },
                     singleLine = true,
-                    modifier = Modifier.weight(0.35f)
+                    modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it; error = null },
-                    label = { Text("Nama Rembug *") },
-                    singleLine = true,
-                    modifier = Modifier.weight(0.65f).testTag("rembug_name_input")
-                )
-            }
-            Text("Hari Pertemuan", style = MaterialTheme.typography.labelMedium)
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                INDONESIAN_DAYS.forEach { day ->
-                    FilterChip(
-                        selected = meetingDay == day,
-                        onClick = { meetingDay = day },
-                        label = { Text(day) }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = { code = it },
+                        label = { Text("Kode") },
+                        placeholder = { Text("RMB-01") },
+                        singleLine = true,
+                        modifier = Modifier.weight(0.35f)
+                    )
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it; error = null },
+                        label = { Text("Nama Rembug *") },
+                        singleLine = true,
+                        modifier = Modifier.weight(0.65f).testTag("rembug_name_input")
                     )
                 }
             }
-            Text("Jam Pertemuan", style = MaterialTheme.typography.labelMedium)
+
+            Text("Hari / Frekuensi Pengingat", style = MaterialTheme.typography.labelMedium)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("08:00", "09:00", "10:00", "13:00", "14:00", "16:00", "19:30").forEach { time ->
+                dayOptions.forEach { day ->
                     FilterChip(
-                        selected = meetingTime == time,
+                        selected = meetingDay.equals(day, ignoreCase = true),
+                        onClick = { meetingDay = day },
+                        label = { Text(day) },
+                        modifier = Modifier.testTag("rembug_day_${day.lowercase().replace(" ", "_")}")
+                    )
+                }
+            }
+
+            Text("Jam Pertemuan / Pengingat", style = MaterialTheme.typography.labelMedium)
+            OutlinedButton(
+                onClick = { showTimePicker = true },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().testTag("rembug_pick_time_button")
+            ) {
+                Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Pilih Jam: ${formatTimeHM(parsedHour, parsedMinute)}",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                )
+            }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                presetTimes.forEach { time ->
+                    FilterChip(
+                        selected = formatTimeHM(parsedHour, parsedMinute) == time,
                         onClick = { meetingTime = time },
                         label = { Text(time) }
                     )
                 }
             }
-            OutlinedTextField(
-                value = location,
-                onValueChange = { location = it },
-                label = { Text("Lokasi / Tempat Kumpul") },
-                singleLine = true,
+
+            Surface(
+                color = if (reminderEnabled) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                else MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = leaderName,
-                onValueChange = { leaderName = it },
-                label = { Text("Ketua / Penanggung Jawab") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text("Catatan") },
-                maxLines = 3,
-                modifier = Modifier.fillMaxWidth()
-            )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { reminderEnabled = !reminderEnabled }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Aktifkan Pengingat Rembug",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                        val formattedTime = formatTimeHM(parsedHour, parsedMinute)
+                        Text(
+                            text = when {
+                                !reminderEnabled -> "Pengingat untuk rembug ini sedang dimatikan."
+                                isDailyRembug(meetingDay) -> "Pengingat harian berbunyi setiap hari pukul $formattedTime (otomatis berulang)."
+                                else -> "Pengingat berbunyi setiap $meetingDay pukul $formattedTime (otomatis berulang)."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = reminderEnabled,
+                        onCheckedChange = { reminderEnabled = it },
+                        modifier = Modifier.testTag("rembug_reminder_switch")
+                    )
+                }
+            }
+
+            if (!isScheduleOnly) {
+                OutlinedTextField(
+                    value = location,
+                    onValueChange = { location = it },
+                    label = { Text("Lokasi / Tempat Kumpul") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = leaderName,
+                    onValueChange = { leaderName = it },
+                    label = { Text("Ketua / Penanggung Jawab") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Catatan") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             if (!error.isNullOrBlank()) {
                 Text(error!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             Button(
                 onClick = {
+                    val cleanTime = formatTimeHM(parsedHour, parsedMinute)
                     if (name.isBlank()) error = "Nama rembug wajib diisi."
-                    else onSave(editingRembug?.id, code, name, village, meetingDay, meetingTime, location, leaderName, notes, false)
+                    else onSave(
+                        editingRembug?.id,
+                        code,
+                        name,
+                        village,
+                        meetingDay,
+                        cleanTime,
+                        location,
+                        leaderName,
+                        notes,
+                        reminderEnabled
+                    )
                 },
                 enabled = !isBusy,
                 contentPadding = PaddingValues(vertical = 14.dp),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth().testTag("save_rembug_button")
             ) {
-                Text(if (editingRembug == null) "Simpan Data Rembug" else "Perbarui Rembug")
+                Text(
+                    when {
+                        isScheduleOnly -> "Simpan Jam & Pengingat"
+                        editingRembug == null -> "Simpan Data Rembug"
+                        else -> "Perbarui Rembug"
+                    }
+                )
             }
         }
+    }
+
+    if (showTimePicker) {
+        val timeState = rememberTimePickerState(
+            initialHour = parsedHour,
+            initialMinute = parsedMinute,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Pilih Jam Rembug") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    TimePicker(state = timeState)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        meetingTime = formatTimeHM(timeState.hour, timeState.minute)
+                        showTimePicker = false
+                    },
+                    modifier = Modifier.testTag("rembug_time_picker_confirm")
+                ) { Text("Pilih") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) { Text("Batal") }
+            }
+        )
     }
 }
