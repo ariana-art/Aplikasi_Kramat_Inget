@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,6 +71,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.Bill
 import com.example.data.model.BillStatus
@@ -321,7 +323,8 @@ private enum class AccountSettingSheet {
     SYNC,
     REMINDER,
     WHATSAPP,
-    NOTIFICATION_TEST
+    NOTIFICATION_TEST,
+    UPDATE
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -349,6 +352,25 @@ fun GeneralAccountScreen(
     onFeedback: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val updateState by com.example.update.AppUpdateController.state.collectAsStateWithLifecycle()
+    val installedVersion = remember { com.example.update.AppUpdateManager.getInstalledVersionName(context) }
+    val isCheckingUpdate = updateState is com.example.update.AppUpdateState.Checking
+    val updateSubtitle = remember(updateState, installedVersion) {
+        when (val st = updateState) {
+            is com.example.update.AppUpdateState.Checking -> "Memeriksa pembaruan di GitHub..."
+            is com.example.update.AppUpdateState.UpdateAvailable -> "Versi baru v${st.release.versionName} tersedia!"
+            is com.example.update.AppUpdateState.Downloading -> {
+                val pct = st.progress?.let { "${(it * 100f).toInt()}%" } ?: "..."
+                "Mengunduh v${st.release.versionName} ($pct)"
+            }
+            is com.example.update.AppUpdateState.ReadyToInstall -> "v${st.release.versionName} siap dipasang"
+            is com.example.update.AppUpdateState.UpToDate -> "v$installedVersion • Sudah terbaru"
+            is com.example.update.AppUpdateState.Error -> "v$installedVersion • Ketuk untuk coba lagi"
+            else -> "v$installedVersion • Cek update GitHub"
+        }
+    }
+
     var rembugFilter by remember { mutableStateOf(account.rembugFilter) }
     var showRembugPicker by remember { mutableStateOf(false) }
     var dailyEnabled by remember { mutableStateOf(account.dailySummaryEnabled) }
@@ -538,9 +560,9 @@ fun GeneralAccountScreen(
             }
         }
 
-        // Group 3: Akun
+        // Group 3: Aplikasi & Akun
         item {
-            SettingsGroupSectionTitle("Akun")
+            SettingsGroupSectionTitle("Aplikasi & Akun")
             Spacer(modifier = Modifier.height(6.dp))
             Card3D(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -550,15 +572,31 @@ fun GeneralAccountScreen(
                 lipDepth = 2.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                SettingsListRow(
-                    icon = Icons.Filled.SwapHoriz,
-                    iconTint = MaterialTheme.colorScheme.error,
-                    iconContainer = MaterialTheme.colorScheme.errorContainer,
-                    title = "Ganti Akun / Kembali ke Layar Akun",
-                    subtitle = "Beralih ke akun petugas lain di perangkat ini",
-                    onClick = onSwitchAccountClick,
-                    modifier = Modifier.testTag("general_switch_account_screen_button")
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsListRow(
+                        icon = Icons.Filled.SystemUpdate,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        iconContainer = MaterialTheme.colorScheme.primaryContainer,
+                        title = "Pembaruan Aplikasi",
+                        subtitle = updateSubtitle,
+                        showLoading = isCheckingUpdate,
+                        onClick = { activeSheet = AccountSettingSheet.UPDATE },
+                        modifier = Modifier.testTag("settings_row_update")
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+                    SettingsListRow(
+                        icon = Icons.Filled.SwapHoriz,
+                        iconTint = MaterialTheme.colorScheme.error,
+                        iconContainer = MaterialTheme.colorScheme.errorContainer,
+                        title = "Ganti Akun / Kembali ke Layar Akun",
+                        subtitle = "Beralih ke akun petugas lain di perangkat ini",
+                        onClick = onSwitchAccountClick,
+                        modifier = Modifier.testTag("general_switch_account_screen_button")
+                    )
+                }
             }
         }
 
@@ -608,6 +646,9 @@ fun GeneralAccountScreen(
                             onTestKunjungan = onTestKunjunganNotification,
                             onTestRembug = onTestRembugNotification
                         )
+                    }
+                    AccountSettingSheet.UPDATE -> {
+                        com.example.ui.components.AppUpdateSettingsCard()
                     }
                     AccountSettingSheet.REMINDER -> {
                         Text(

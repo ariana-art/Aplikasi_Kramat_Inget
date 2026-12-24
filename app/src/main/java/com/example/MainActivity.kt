@@ -72,6 +72,17 @@ class MainActivity : ComponentActivity() {
                     viewModel.ensureSeeded(applicationContext)
                 }
 
+                // Auto-check GitHub Releases update once on launch (throttled to 6h interval)
+                LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(1_500L)
+                    com.example.update.AppUpdateController.checkForUpdate(
+                        context = applicationContext,
+                        isManual = false
+                    )
+                }
+
+                com.example.ui.components.AppUpdateDialogHost()
+
                 val accounts by viewModel.accounts.collectAsStateWithLifecycle()
                 val rembugList by viewModel.rembugList.collectAsStateWithLifecycle()
                 val sessionState by viewModel.sessionState.collectAsStateWithLifecycle()

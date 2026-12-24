@@ -197,6 +197,11 @@ fun DatabaseScreen(
             ThemePickerCard()
         }
 
+        // Automatic Update Check & In-App Update via GitHub Releases
+        item {
+            com.example.ui.components.AppUpdateSettingsCard()
+        }
+
         // Online Google Sheets Team Sync Card
         item {
             OnlineSyncSettingsCard(

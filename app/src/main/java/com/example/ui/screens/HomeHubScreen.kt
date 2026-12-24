@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.Bill
 import com.example.data.model.BillStatus
 import com.example.data.model.Member
@@ -144,6 +145,11 @@ fun HomeHubScreen(
         )
     }
 
+    val updateState by com.example.update.AppUpdateController.state.collectAsStateWithLifecycle()
+    val hasUpdateBanner = updateState is com.example.update.AppUpdateState.UpdateAvailable ||
+        updateState is com.example.update.AppUpdateState.Downloading ||
+        updateState is com.example.update.AppUpdateState.ReadyToInstall
+
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
 
@@ -166,6 +172,12 @@ fun HomeHubScreen(
                 onOpenThemePicker = onOpenThemePicker,
                 onSwitchAccountClick = onSwitchAccountClick
             )
+        }
+
+        if (hasUpdateBanner) {
+            item {
+                com.example.ui.components.AppUpdateCompactBanner()
+            }
         }
 
         // 1b. Global Search across Anggota, Rembug, and Tagihan/Kunjungan
