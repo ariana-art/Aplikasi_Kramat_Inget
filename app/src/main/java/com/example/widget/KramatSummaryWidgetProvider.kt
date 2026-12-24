@@ -6,7 +6,10 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
 import android.widget.RemoteViews
+import android.widget.RemoteViewsService
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.OfflineTagihKuRepository
@@ -22,30 +25,61 @@ import com.example.notifications.BackgroundSyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 data class WidgetSummaryData(
+    val activeAccountLabel: String,
     val todayCount: Int,
     val overdueCount: Int,
+    val totalActiveCount: Int,
     val nextRembugName: String,
     val nextRembugSchedule: String,
     val updatedAtText: String
 )
 
-fun computeWidgetSummary(
+/**
+ * Returns only active (unpaid, non-placeholder) reminders that belong to the given account.
+ * When [activeAccountName] is null, no account scoping is applied (used for legacy/general tests).
+ * When [activeAccountName] is blank, returns an empty list (no logged-in account).
+ */
+fun filterWidgetBillsForAccount(
     bills: List<Bill>,
-    rembugList: List<Rembug>,
+    activeAccountName: String?,
     nowMillis: Long = System.currentTimeMillis()
-): WidgetSummaryData {
-    val activeBills = bills.filter { bill ->
+): List<Bill> {
+    if (activeAccountName != null && activeAccountName.isBlank()) {
+        return emptyList()
+    }
+    val targetOwner = activeAccountName?.trim().orEmpty()
+    return bills.filter { bill ->
         val isPlaceholderWaiting = bill.parsedSource == BillSource.SPREADSHEET &&
             bill.id.startsWith("gs_") &&
             bill.createdBy.isBlank() &&
             bill.amount <= 0L
-        !isPlaceholderWaiting && bill.effectiveStatus(nowMillis) != BillStatus.PAID
-    }
+        if (isPlaceholderWaiting) return@filter false
+        if (bill.effectiveStatus(nowMillis) == BillStatus.PAID) return@filter false
+        if (activeAccountName != null) {
+            bill.createdBy.trim().equals(targetOwner, ignoreCase = true)
+        } else {
+            true
+        }
+    }.sortedBy { it.dueDateMillis }
+}
+
+fun computeWidgetSummary(
+    bills: List<Bill>,
+    rembugList: List<Rembug>,
+    nowMillis: Long = System.currentTimeMillis(),
+    activeAccountName: String? = null
+): WidgetSummaryData {
+    val activeBills = filterWidgetBillsForAccount(
+        bills = bills,
+        activeAccountName = activeAccountName,
+        nowMillis = nowMillis
+    )
     val todayCount = activeBills.count { it.isDueToday(nowMillis) }
     val overdueCount = activeBills.count { it.effectiveStatus(nowMillis) == BillStatus.OVERDUE }
 
@@ -69,9 +103,16 @@ fun computeWidgetSummary(
     } ?: "Tambahkan jadwal di menu Rembug"
 
     val timeFmt = SimpleDateFormat("HH:mm", Locale.forLanguageTag("id-ID"))
+    val accountLabel = when {
+        activeAccountName == null -> "Akun Aktif"
+        activeAccountName.isBlank() -> "Belum login akun"
+        else -> "Akun: ${activeAccountName.trim()}"
+    }
     return WidgetSummaryData(
+        activeAccountLabel = accountLabel,
         todayCount = todayCount,
         overdueCount = overdueCount,
+        totalActiveCount = activeBills.size,
         nextRembugName = rembugName,
         nextRembugSchedule = rembugSchedule,
         updatedAtText = timeFmt.format(Date(nowMillis))
@@ -103,8 +144,9 @@ object KramatWidgetUpdater {
         )
     ) {
         if (widgetIds.isEmpty()) return
+        val appCtx = context.applicationContext
         val summary = runCatching {
-            val dao = TagihKuDatabase.getInstance(context.applicationContext).dao()
+            val dao = TagihKuDatabase.getInstance(appCtx).dao()
             val repo = OfflineTagihKuRepository(dao)
             val activeAccount = repo.getActiveAccountDomainOnce()
             val bills = repo.getAllBillsDomainOnce()
@@ -119,30 +161,65 @@ object KramatWidgetUpdater {
             } else {
                 allRembug
             }
-            computeWidgetSummary(bills = bills, rembugList = scopedRembug)
+            computeWidgetSummary(
+                bills = bills,
+                rembugList = scopedRembug,
+                activeAccountName = activeAccount?.displayName.orEmpty()
+            )
         }.getOrElse {
             WidgetSummaryData(
+                activeAccountLabel = "Buka aplikasi untuk memuat",
                 todayCount = 0,
                 overdueCount = 0,
+                totalActiveCount = 0,
                 nextRembugName = "Buka aplikasi untuk memuat data",
                 nextRembugSchedule = "-",
                 updatedAtText = "--:--"
             )
         }
 
-        val views = buildRemoteViews(context.applicationContext, summary)
         widgetIds.forEach { widgetId ->
+            val views = buildRemoteViews(appCtx, widgetId, summary)
             runCatching { manager.updateAppWidget(widgetId, views) }
+        }
+        runCatching {
+            manager.notifyAppWidgetViewDataChanged(widgetIds, R.id.widget_reminder_list)
         }
     }
 
-    private fun buildRemoteViews(context: Context, summary: WidgetSummaryData): RemoteViews {
+    private fun buildRemoteViews(
+        context: Context,
+        widgetId: Int,
+        summary: WidgetSummaryData
+    ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_kramat_summary)
+        views.setTextViewText(R.id.widget_account_label, summary.activeAccountLabel)
         views.setTextViewText(R.id.widget_count_today, summary.todayCount.toString())
         views.setTextViewText(R.id.widget_count_overdue, summary.overdueCount.toString())
+        views.setTextViewText(R.id.widget_total_reminders, "${summary.totalActiveCount} aktif")
         views.setTextViewText(R.id.widget_rembug_name, summary.nextRembugName)
         views.setTextViewText(R.id.widget_rembug_schedule, summary.nextRembugSchedule)
         views.setTextViewText(R.id.widget_updated_at, summary.updatedAtText)
+
+        // Attach scrollable ListView adapter backed by KramatWidgetReminderService
+        val serviceIntent = Intent(context, KramatWidgetReminderService::class.java).apply {
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            data = Uri.parse(toUri(Intent.URI_INTENT_SCHEME))
+        }
+        views.setRemoteAdapter(R.id.widget_reminder_list, serviceIntent)
+        views.setEmptyView(R.id.widget_reminder_list, R.id.widget_reminder_empty)
+
+        // Explicit mutable template PendingIntent so clicking any row in ListView opens the app
+        val itemTemplateIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val itemTemplatePending = PendingIntent.getActivity(
+            context,
+            700_100 + widgetId,
+            itemTemplateIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        )
+        views.setPendingIntentTemplate(R.id.widget_reminder_list, itemTemplatePending)
 
         views.setOnClickPendingIntent(
             R.id.widget_header,
@@ -192,6 +269,102 @@ object KramatWidgetUpdater {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
+}
+
+class KramatWidgetReminderService : RemoteViewsService() {
+    override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
+        return KramatWidgetReminderFactory(applicationContext)
+    }
+}
+
+private class KramatWidgetReminderFactory(
+    private val context: Context
+) : RemoteViewsService.RemoteViewsFactory {
+
+    private var reminders: List<Bill> = emptyList()
+    private val dateTimeFmt = SimpleDateFormat("dd MMM HH:mm", Locale.forLanguageTag("id-ID"))
+
+    override fun onCreate() {
+        // Loaded in onDataSetChanged
+    }
+
+    override fun onDataSetChanged() {
+        reminders = runCatching {
+            runBlocking(Dispatchers.IO) {
+                val dao = TagihKuDatabase.getInstance(context.applicationContext).dao()
+                val repo = OfflineTagihKuRepository(dao)
+                val activeAccount = repo.getActiveAccountDomainOnce()
+                val bills = repo.getAllBillsDomainOnce()
+                filterWidgetBillsForAccount(
+                    bills = bills,
+                    activeAccountName = activeAccount?.displayName.orEmpty()
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    override fun onDestroy() {
+        reminders = emptyList()
+    }
+
+    override fun getCount(): Int = reminders.size
+
+    override fun getViewAt(position: Int): RemoteViews? {
+        if (position !in reminders.indices) return null
+        val bill = reminders[position]
+        val now = System.currentTimeMillis()
+        val effectiveStatus = bill.effectiveStatus(now)
+        val isToday = bill.isDueToday(now)
+
+        val views = RemoteViews(context.packageName, R.layout.widget_reminder_item)
+        views.setTextViewText(R.id.widget_item_member, bill.memberName.ifBlank { bill.title })
+        val meta = listOfNotNull(
+            bill.parsedPurpose.label,
+            bill.groupName.takeIf { it.isNotBlank() }
+        ).joinToString(" • ")
+        views.setTextViewText(R.id.widget_item_meta, meta)
+
+        val dateText = if (bill.dueDateMillis > 0L) dateTimeFmt.format(Date(bill.dueDateMillis)) else "-"
+        views.setTextViewText(R.id.widget_item_date, dateText)
+
+        when {
+            effectiveStatus == BillStatus.OVERDUE -> {
+                views.setTextViewText(R.id.widget_item_status, "Lewat")
+                views.setTextColor(R.id.widget_item_status, Color.parseColor("#991B1B"))
+                views.setInt(R.id.widget_item_status, "setBackgroundResource", R.drawable.widget_badge_overdue)
+            }
+            isToday -> {
+                views.setTextViewText(R.id.widget_item_status, "Hari Ini")
+                views.setTextColor(R.id.widget_item_status, Color.parseColor("#92400E"))
+                views.setInt(R.id.widget_item_status, "setBackgroundResource", R.drawable.widget_badge_today)
+            }
+            else -> {
+                views.setTextViewText(R.id.widget_item_status, "Aktif")
+                views.setTextColor(R.id.widget_item_status, Color.parseColor("#0F766E"))
+                views.setInt(R.id.widget_item_status, "setBackgroundResource", R.drawable.widget_badge_upcoming)
+            }
+        }
+
+        val fillInIntent = Intent().apply {
+            val filter = when {
+                effectiveStatus == BillStatus.OVERDUE -> "OVERDUE"
+                isToday -> "TODAY"
+                else -> "ALL"
+            }
+            putExtra(KramatWidgetUpdater.EXTRA_OPEN_BILL_FILTER, filter)
+        }
+        views.setOnClickFillInIntent(R.id.widget_item_root, fillInIntent)
+        return views
+    }
+
+    override fun getLoadingView(): RemoteViews? = null
+
+    override fun getViewTypeCount(): Int = 1
+
+    override fun getItemId(position: Int): Long =
+        reminders.getOrNull(position)?.id?.hashCode()?.toLong() ?: position.toLong()
+
+    override fun hasStableIds(): Boolean = true
 }
 
 class KramatSummaryWidgetProvider : AppWidgetProvider() {

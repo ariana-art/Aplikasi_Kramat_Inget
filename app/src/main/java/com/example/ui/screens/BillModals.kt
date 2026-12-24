@@ -228,6 +228,7 @@ fun BillFormBottomSheet(
         RecurrenceRule.entries.firstOrNull { it.name == selectedRecurrenceName } ?: RecurrenceRule.NONE
     }
     var validationError by rememberSaveable { mutableStateOf<String?>(null) }
+    var showSaveConfirmation by rememberSaveable { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -499,28 +500,8 @@ fun BillFormBottomSheet(
                         r == null -> validationError = "Pilih rembug terlebih dahulu."
                         m == null -> validationError = "Pilih anggota terlebih dahulu."
                         else -> {
-                            val amount = amountText.toLongOrNull() ?: 0L
-                            val autoTitle = editingBill?.title?.takeIf { it.isNotBlank() }
-                                ?: "${selectedPurpose.label} • ${m.fullName}"
-                            onSave(
-                                editingBill?.id,
-                                editingBill?.parsedStatus ?: BillStatus.PENDING,
-                                m.id,
-                                m.memberCode.ifBlank { "AGT" },
-                                m.fullName,
-                                phoneText.ifBlank { m.phone },
-                                r.village.ifBlank { m.village },
-                                r.name,
-                                selectedPurpose,
-                                autoTitle,
-                                amount,
-                                combinedDateTimeMillis,
-                                combinedDateTimeMillis,
-                                reminderEnabled,
-                                notesText,
-                                editingBill?.parsedSource ?: BillSource.MANUAL,
-                                selectedRecurrence
-                            )
+                            validationError = null
+                            showSaveConfirmation = true
                         }
                     }
                 },
@@ -532,6 +513,102 @@ fun BillFormBottomSheet(
                 Text(if (editingBill == null) "Simpan Pengingat" else "Simpan Perubahan")
             }
         }
+    }
+
+    if (showSaveConfirmation && selectedRembug != null && selectedMember != null) {
+        val r = selectedRembug!!
+        val m = selectedMember!!
+        val amount = amountText.toLongOrNull() ?: 0L
+        AlertDialog(
+            onDismissRequest = { showSaveConfirmation = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.CloudDone,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(if (editingBill == null) "Konfirmasi Simpan Data" else "Konfirmasi Perubahan Data")
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Pastikan data berikut sudah benar sebelum disimpan dan dikirim ke database online:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("Keperluan: ${selectedPurpose.label}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
+                            Text("Anggota: ${m.fullName}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
+                            Text("Rembug: ${r.name}${r.village.takeIf { it.isNotBlank() }?.let { " • Desa $it" }.orEmpty()}", style = MaterialTheme.typography.bodySmall)
+                            Text("Jadwal: ${formatShortDate(combinedDateTimeMillis)} • ${formatTimeHM(selectedHour, selectedMinute)}", style = MaterialTheme.typography.bodySmall)
+                            if (selectedRecurrence != RecurrenceRule.NONE) {
+                                Text("Rutin: ${selectedRecurrence.label}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (amount > 0L) {
+                                Text("Nominal: ${formatRupiah(amount)}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            val displayPhone = phoneText.ifBlank { m.phone }
+                            if (displayPhone.isNotBlank()) {
+                                Text("No. HP/WA: $displayPhone", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (notesText.isNotBlank()) {
+                                Text("Catatan: $notesText", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSaveConfirmation = false
+                        val autoTitle = editingBill?.title?.takeIf { it.isNotBlank() }
+                            ?: "${selectedPurpose.label} • ${m.fullName}"
+                        onSave(
+                            editingBill?.id,
+                            editingBill?.parsedStatus ?: BillStatus.PENDING,
+                            m.id,
+                            m.memberCode.ifBlank { "AGT" },
+                            m.fullName,
+                            phoneText.ifBlank { m.phone },
+                            r.village.ifBlank { m.village },
+                            r.name,
+                            selectedPurpose,
+                            autoTitle,
+                            amount,
+                            combinedDateTimeMillis,
+                            combinedDateTimeMillis,
+                            reminderEnabled,
+                            notesText,
+                            editingBill?.parsedSource ?: BillSource.MANUAL,
+                            selectedRecurrence
+                        )
+                    },
+                    enabled = !isBusy,
+                    modifier = Modifier.testTag("confirm_save_bill_button")
+                ) {
+                    Text("Ya, Simpan & Kirim")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showSaveConfirmation = false },
+                    enabled = !isBusy
+                ) {
+                    Text("Periksa Lagi")
+                }
+            }
+        )
     }
 
     if (showRembugPicker) {

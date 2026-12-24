@@ -116,6 +116,7 @@ fun MainAppScaffold(
     val chatError by viewModel.chatError.collectAsStateWithLifecycle()
     val importPreview by viewModel.importPreview.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    val billSaveSyncState by viewModel.billSaveSyncState.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val isJadwalSyncing by viewModel.isJadwalSyncing.collectAsStateWithLifecycle()
     val jadwalSyncSeq by viewModel.jadwalSyncSeq.collectAsStateWithLifecycle()

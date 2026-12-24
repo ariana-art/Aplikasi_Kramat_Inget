@@ -79,6 +79,23 @@ enum class HistoryFilter(val label: String) {
     KUNJUNGAN("Kunjungan")
 }
 
+enum class BillSaveSyncPhase {
+    IDLE,
+    SAVING_LOCAL,
+    UPLOADING_ONLINE,
+    SUCCESS_ONLINE,
+    SAVED_LOCAL_ONLY,
+    UPLOAD_FAILED,
+    ERROR
+}
+
+data class BillSaveSyncState(
+    val phase: BillSaveSyncPhase = BillSaveSyncPhase.IDLE,
+    val title: String = "",
+    val message: String = "",
+    val bill: Bill? = null
+)
+
 class OfflineTagihKuViewModel(
     private val repository: OfflineTagihKuRepository
 ) : ViewModel() {
@@ -165,6 +182,13 @@ class OfflineTagihKuViewModel(
 
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+
+    private val _billSaveSyncState = MutableStateFlow(BillSaveSyncState())
+    val billSaveSyncState: StateFlow<BillSaveSyncState> = _billSaveSyncState.asStateFlow()
+
+    fun clearBillSaveSyncState() {
+        _billSaveSyncState.value = BillSaveSyncState()
+    }
 
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()

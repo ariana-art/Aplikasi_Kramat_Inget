@@ -17,10 +17,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.Groups
@@ -39,15 +43,18 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -309,6 +316,14 @@ fun GeneralReminderHomeScreen(
     }
 }
 
+private enum class AccountSettingSheet {
+    THEME,
+    SYNC,
+    REMINDER,
+    WHATSAPP,
+    NOTIFICATION_TEST
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GeneralAccountScreen(
@@ -341,6 +356,7 @@ fun GeneralAccountScreen(
     var reminderMinute by remember { mutableIntStateOf(account.reminderMinute) }
     var remindDaysBefore by remember { mutableIntStateOf(account.remindDaysBefore) }
     var sheetUrl by remember { mutableStateOf(syncConfig.spreadsheetUrl) }
+    var activeSheet by remember { mutableStateOf<AccountSettingSheet?>(null) }
 
     LaunchedEffect(account.id, account.rembugFilter, account.reminderHour, account.reminderMinute, account.remindDaysBefore, account.dailySummaryEnabled) {
         rembugFilter = account.rembugFilter
@@ -356,15 +372,37 @@ fun GeneralAccountScreen(
         }
     }
 
+    val reminderSubtitle = remember(dailyEnabled, reminderHour, reminderMinute, remindDaysBefore, rembugFilter) {
+        val status = if (dailyEnabled) "Aktif ${formatTimeHM(reminderHour, reminderMinute)}" else "Nonaktif"
+        val daysText = if (remindDaysBefore == 0) "Hari H" else "H-$remindDaysBefore"
+        val scope = rembugFilter.ifBlank { "Semua Rembug" }
+        "$status • $daysText • $scope"
+    }
+    val syncSubtitle = remember(isSyncing, pendingSyncCount) {
+        when {
+            isSyncing -> "Sedang menyinkronkan data..."
+            pendingSyncCount > 0 -> "$pendingSyncCount data menunggu kirim online"
+            else -> "Tarik pembaruan jadwal terbaru"
+        }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Column {
-                Text("Akun & Pengingat", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onBackground)
-                Text("Atur tema, chat WA, notifikasi, filter rembug, dan perbarui data", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = "Akun & Pengaturan",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "Pilih menu setelan di bawah untuk mengatur aplikasi dengan rapi",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
@@ -372,28 +410,32 @@ fun GeneralAccountScreen(
         item {
             Card3D(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(22.dp),
                 borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                elevation = 10.dp,
-                lipDepth = 3.5.dp,
+                elevation = 9.dp,
+                lipDepth = 3.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     InitialsAvatar(name = account.displayName)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(account.displayName, style = MaterialTheme.typography.titleMedium)
-                        Text("@${account.username} • Akun Umum (Lokal HP)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            text = "@${account.username} • Akun Umum (Lokal HP)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     Pill3D(
                         backgroundColor = MaterialTheme.colorScheme.primaryContainer,
                         elevation = 3.dp
                     ) {
                         Text(
-                            text = "Pengingat",
+                            text = "Aktif",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -403,131 +445,269 @@ fun GeneralAccountScreen(
             }
         }
 
-        // Fresh Color Theme Picker
+        // Group 1: Tampilan & Data
         item {
-            ThemePickerCard()
-        }
-
-        // Clean Update Data Only (no database settings for non-admin accounts)
-        item {
-            UpdateDataCard(
-                syncConfig = syncConfig,
-                isSyncing = isSyncing,
-                pendingSyncCount = pendingSyncCount,
-                subtitleOverride = "Tarik pembaruan jadwal terbaru",
-                onUpdateClick = onUpdateDataClick
-            )
-        }
-
-        // WhatsApp Chat Template Settings Card
-        item {
-            WhatsAppSettingsCard(
-                activeUserName = account.displayName,
-                onFeedback = onFeedback
-            )
-        }
-
-        // Setelan Tes Notifikasi Card
-        item {
-            NotificationTestSettingsCard(
-                hasNotificationPermission = hasNotificationPermission,
-                onRequestPermission = onRequestNotificationPermission,
-                onTestTagihan = onTestTagihanNotification,
-                onTestKunjungan = onTestKunjunganNotification,
-                onTestRembug = onTestRembugNotification
-            )
-        }
-
-        // Notification & Rembug Filter Settings
-        item {
+            SettingsGroupSectionTitle("Tampilan & Data")
+            Spacer(modifier = Modifier.height(6.dp))
             Card3D(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                shape = RoundedCornerShape(24.dp),
-                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                elevation = 9.dp,
-                lipDepth = 3.dp,
+                shape = RoundedCornerShape(22.dp),
+                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                elevation = 7.dp,
+                lipDepth = 2.5.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                            Column {
-                                Text("Pengingat Harian", style = MaterialTheme.typography.titleMedium)
-                                Text("Ringkasan setiap ${formatTimeHM(reminderHour, reminderMinute)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        Switch(checked = dailyEnabled, onCheckedChange = { dailyEnabled = it })
-                    }
-
-                    if (rembugList.isNotEmpty()) {
-                        OutlinedButton(
-                            onClick = { showRembugPicker = true },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = if (rembugFilter.isBlank()) "Filter Rembug Default: Semua Rembug"
-                                else "Filter Rembug Default: $rembugFilter",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    Text("Jam Notifikasi", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(7, 8, 9, 13, 16, 19).forEach { h ->
-                            FilterChip(
-                                selected = reminderHour == h,
-                                onClick = { reminderHour = h; reminderMinute = 0 },
-                                label = { Text(formatTimeHM(h, 0)) }
-                            )
-                        }
-                    }
-
-                    Text("Pengingat Sebelum Jatuh Tempo", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(0 to "Hari H", 1 to "H-1", 3 to "H-3", 7 to "H-7").forEach { (d, lbl) ->
-                            FilterChip(
-                                selected = remindDaysBefore == d,
-                                onClick = { remindDaysBefore = d },
-                                label = { Text(lbl) }
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = { onSavePreferences(rembugFilter, reminderHour, reminderMinute, remindDaysBefore, dailyEnabled) },
-                        enabled = !isBusy,
-                        modifier = Modifier.fillMaxWidth().testTag("general_save_prefs_button")
-                    ) { Text("Simpan Pengaturan") }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsListRow(
+                        icon = Icons.Filled.Palette,
+                        iconTint = MaterialTheme.colorScheme.secondary,
+                        iconContainer = MaterialTheme.colorScheme.secondaryContainer,
+                        title = "Tema Warna Aplikasi",
+                        subtitle = "Pilih tampilan warna favorit aplikasi",
+                        onClick = { activeSheet = AccountSettingSheet.THEME },
+                        modifier = Modifier.testTag("settings_row_theme")
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+                    SettingsListRow(
+                        icon = Icons.Filled.CloudSync,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        iconContainer = MaterialTheme.colorScheme.primaryContainer,
+                        title = "Sinkronisasi & Update Data",
+                        subtitle = syncSubtitle,
+                        showLoading = isSyncing,
+                        onClick = { activeSheet = AccountSettingSheet.SYNC },
+                        modifier = Modifier.testTag("settings_row_sync")
+                    )
                 }
             }
         }
 
-
-
-        // Switch Account Button
+        // Group 2: Pengingat & Notifikasi
         item {
-            OutlinedButton(
-                onClick = onSwitchAccountClick,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("general_switch_account_screen_button")
+            SettingsGroupSectionTitle("Pengingat & Notifikasi")
+            Spacer(modifier = Modifier.height(6.dp))
+            Card3D(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(22.dp),
+                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                elevation = 7.dp,
+                lipDepth = 2.5.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Ganti Akun / Kembali ke Layar Akun")
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsListRow(
+                        icon = Icons.Filled.Schedule,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        iconContainer = MaterialTheme.colorScheme.primaryContainer,
+                        title = "Pengingat Harian & Filter Rembug",
+                        subtitle = reminderSubtitle,
+                        onClick = { activeSheet = AccountSettingSheet.REMINDER },
+                        modifier = Modifier.testTag("settings_row_reminder")
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+                    SettingsListRow(
+                        icon = Icons.Filled.Chat,
+                        iconTint = MaterialTheme.colorScheme.tertiary,
+                        iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                        title = "Template Chat WhatsApp",
+                        subtitle = "Atur format pesan pengingat untuk anggota",
+                        onClick = { activeSheet = AccountSettingSheet.WHATSAPP },
+                        modifier = Modifier.testTag("settings_row_whatsapp")
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+                    SettingsListRow(
+                        icon = Icons.Filled.NotificationsActive,
+                        iconTint = if (hasNotificationPermission) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        iconContainer = if (hasNotificationPermission) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
+                        title = "Suara, Gaya & Tes Notifikasi",
+                        subtitle = if (hasNotificationPermission) "Izin aktif • Ketuk untuk uji notifikasi"
+                        else "Izin belum aktif • Ketuk untuk mengaktifkan",
+                        onClick = { activeSheet = AccountSettingSheet.NOTIFICATION_TEST },
+                        modifier = Modifier.testTag("settings_row_notification_test")
+                    )
+                }
+            }
+        }
+
+        // Group 3: Akun
+        item {
+            SettingsGroupSectionTitle("Akun")
+            Spacer(modifier = Modifier.height(6.dp))
+            Card3D(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                shape = RoundedCornerShape(22.dp),
+                borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                elevation = 7.dp,
+                lipDepth = 2.5.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                SettingsListRow(
+                    icon = Icons.Filled.SwapHoriz,
+                    iconTint = MaterialTheme.colorScheme.error,
+                    iconContainer = MaterialTheme.colorScheme.errorContainer,
+                    title = "Ganti Akun / Kembali ke Layar Akun",
+                    subtitle = "Beralih ke akun petugas lain di perangkat ini",
+                    onClick = onSwitchAccountClick,
+                    modifier = Modifier.testTag("general_switch_account_screen_button")
+                )
             }
         }
 
         item { Spacer(modifier = Modifier.height(72.dp)) }
+    }
+
+    // Bottom sheets for each setting row
+    activeSheet?.let { sheet ->
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { activeSheet = null },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (sheet) {
+                    AccountSettingSheet.THEME -> {
+                        ThemePickerCard()
+                    }
+                    AccountSettingSheet.SYNC -> {
+                        UpdateDataCard(
+                            syncConfig = syncConfig,
+                            isSyncing = isSyncing,
+                            pendingSyncCount = pendingSyncCount,
+                            subtitleOverride = "Tarik pembaruan jadwal terbaru",
+                            onUpdateClick = onUpdateDataClick
+                        )
+                    }
+                    AccountSettingSheet.WHATSAPP -> {
+                        WhatsAppSettingsCard(
+                            activeUserName = account.displayName,
+                            onFeedback = onFeedback
+                        )
+                    }
+                    AccountSettingSheet.NOTIFICATION_TEST -> {
+                        NotificationTestSettingsCard(
+                            hasNotificationPermission = hasNotificationPermission,
+                            onRequestPermission = onRequestNotificationPermission,
+                            onTestTagihan = onTestTagihanNotification,
+                            onTestKunjungan = onTestKunjunganNotification,
+                            onTestRembug = onTestRembugNotification
+                        )
+                    }
+                    AccountSettingSheet.REMINDER -> {
+                        Text(
+                            text = "Pengingat Harian & Filter Rembug",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    Icons.Filled.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                                Column {
+                                    Text("Pengingat Harian", style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = "Ringkasan setiap ${formatTimeHM(reminderHour, reminderMinute)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Switch(checked = dailyEnabled, onCheckedChange = { dailyEnabled = it })
+                        }
+
+                        if (rembugList.isNotEmpty()) {
+                            OutlinedButton(
+                                onClick = { showRembugPicker = true },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = if (rembugFilter.isBlank()) "Filter Rembug Default: Semua Rembug"
+                                    else "Filter Rembug Default: $rembugFilter",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Jam Notifikasi",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(7, 8, 9, 13, 16, 19).forEach { h ->
+                                FilterChip(
+                                    selected = reminderHour == h,
+                                    onClick = { reminderHour = h; reminderMinute = 0 },
+                                    label = { Text(formatTimeHM(h, 0)) }
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "Pengingat Sebelum Jatuh Tempo",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(0 to "Hari H", 1 to "H-1", 3 to "H-3", 7 to "H-7").forEach { (d, lbl) ->
+                                FilterChip(
+                                    selected = remindDaysBefore == d,
+                                    onClick = { remindDaysBefore = d },
+                                    label = { Text(lbl) }
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                onSavePreferences(rembugFilter, reminderHour, reminderMinute, remindDaysBefore, dailyEnabled)
+                                activeSheet = null
+                            },
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("general_save_prefs_button")
+                        ) {
+                            Text("Simpan Pengaturan")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (showRembugPicker) {
@@ -542,5 +722,76 @@ fun GeneralAccountScreen(
                 showRembugPicker = false
             }
         )
+    }
+}
+
+@Composable
+private fun SettingsGroupSectionTitle(title: String) {
+    Text(
+        text = title.uppercase(),
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 6.dp)
+    )
+}
+
+@Composable
+private fun SettingsListRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: androidx.compose.ui.graphics.Color,
+    iconContainer: androidx.compose.ui.graphics.Color,
+    title: String,
+    subtitle: String,
+    showLoading: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(iconContainer)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = iconTint,
+                modifier = Modifier.size(21.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (showLoading) {
+            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+        } else {
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }

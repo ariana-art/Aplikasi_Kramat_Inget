@@ -87,6 +87,35 @@ class NewFeaturesUnitTest {
     }
 
     @Test
+    fun widgetSummaryFiltersStrictlyByActiveAccount() {
+        val now = dayMillis(2026, Calendar.DECEMBER, 24, 10)
+        val today = dayMillis(2026, Calendar.DECEMBER, 24, 14)
+        val yesterday = dayMillis(2026, Calendar.DECEMBER, 23, 9)
+        val tomorrow = dayMillis(2026, Calendar.DECEMBER, 25, 9)
+
+        val bills = listOf(
+            sampleBill("1", "Siti", dueMillis = today, createdBy = "Budi"),
+            sampleBill("2", "Dewi", dueMillis = yesterday, createdBy = "budi"),
+            sampleBill("3", "Rina", dueMillis = tomorrow, createdBy = "Andi"),
+            sampleBill("4", "Joko", dueMillis = yesterday, status = BillStatus.PAID, createdBy = "Budi")
+        )
+        val rembugs = listOf(
+            Rembug("r1", "R1", "Rembug Melati", "Kramat", "Kamis", "15:00", "Balai", "Pak A", "", true)
+        )
+
+        val budiSummary = computeWidgetSummary(bills, rembugs, nowMillis = now, activeAccountName = "Budi")
+        assertEquals(1, budiSummary.todayCount)
+        assertEquals(1, budiSummary.overdueCount)
+        assertEquals(2, budiSummary.totalActiveCount)
+        assertEquals("Akun: Budi", budiSummary.activeAccountLabel)
+
+        val loggedOutSummary = computeWidgetSummary(bills, rembugs, nowMillis = now, activeAccountName = "")
+        assertEquals(0, loggedOutSummary.totalActiveCount)
+        assertEquals(0, loggedOutSummary.todayCount)
+        assertEquals(0, loggedOutSummary.overdueCount)
+    }
+
+    @Test
     fun proneDelayFilterMatchesOnlyUnpaidBillsWithTwoOrMorePromises() {
         val now = dayMillis(2026, Calendar.DECEMBER, 24, 10)
         val due = dayMillis(2026, Calendar.DECEMBER, 26, 9)

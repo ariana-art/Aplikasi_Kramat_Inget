@@ -70,6 +70,11 @@
         </receiver>
 
         <service
+            android:name=".widget.KramatWidgetReminderService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <service
             android:name=".notifications.KramatFcmService"
             android:exported="false">
             <intent-filter>
