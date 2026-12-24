@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,10 +70,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Bill
 import com.example.data.model.BillStatus
+import com.example.data.model.Member
+import com.example.data.model.Rembug
 import com.example.ui.components.Card3D
 import com.example.ui.components.ChatUnreadBadge3D
+import com.example.ui.components.GlobalSearchBillRow
+import com.example.ui.components.GlobalSearchFilterChips
+import com.example.ui.components.GlobalSearchMemberRow
+import com.example.ui.components.GlobalSearchRembugRow
+import com.example.ui.components.GlobalSearchScope
 import com.example.ui.components.IconOrb3D
 import com.example.ui.components.Pill3D
+import com.example.ui.components.TagihKuSearchBar
+import com.example.ui.components.performGlobalSearch
 import com.example.ui.theme.LocalAppAccents
 import java.util.Calendar
 
@@ -94,6 +104,8 @@ fun HomeHubScreen(
     isAdmin: Boolean,
     roleSubtitle: String,
     bills: List<Bill>,
+    rembugList: List<Rembug> = emptyList(),
+    members: List<Member> = emptyList(),
     menuItems: List<HomeMenuIcon>,
     hasNotificationPermission: Boolean,
     isSyncing: Boolean = false,
@@ -108,6 +120,9 @@ fun HomeHubScreen(
     onWhatsAppClick: (Bill) -> Unit,
     onCallClick: ((Bill) -> Unit)? = null,
     onPromiseClick: ((Bill) -> Unit)? = null,
+    onRembugClick: (Rembug) -> Unit = {},
+    onMemberClick: (Member) -> Unit = {},
+    onDialMember: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val greeting = remember { resolveIndonesianGreeting() }
@@ -116,6 +131,18 @@ fun HomeHubScreen(
     }
     val summary = remember(bills) { computeDashboardSummary(bills) }
     val previewBills = remember(summary.urgentBills) { summary.urgentBills.take(3) }
+
+    var globalQuery by rememberSaveable { mutableStateOf("") }
+    var globalScope by rememberSaveable { mutableStateOf(GlobalSearchScope.ALL) }
+    val isSearching = globalQuery.isNotBlank()
+    val searchResult = remember(globalQuery, bills, rembugList, members) {
+        performGlobalSearch(
+            rawQuery = globalQuery,
+            bills = bills,
+            rembugList = rembugList,
+            members = members
+        )
+    }
 
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
@@ -141,142 +168,266 @@ fun HomeHubScreen(
             )
         }
 
-        if (!hasNotificationPermission) {
-            item {
-                NotificationPermissionCard(onRequestPermission = onRequestNotificationPermission)
-            }
+        // 1b. Global Search across Anggota, Rembug, and Tagihan/Kunjungan
+        item {
+            TagihKuSearchBar(
+                query = globalQuery,
+                onQueryChange = {
+                    globalQuery = it
+                    if (it.isBlank()) globalScope = GlobalSearchScope.ALL
+                },
+                placeholder = "Cari global: anggota, rembug, atau tagihan...",
+                modifier = Modifier.testTag("home_global_search_input")
+            )
         }
 
-        // 2. Tactile 3D Icon Launcher Grid (replaces bottom tab bar)
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Menu Utama",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "Pilih ikon untuk membuka fitur",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (showQuickSyncAction) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable(enabled = !isSyncing, onClick = onQuickSyncClick)
-                            .testTag("home_quick_sync_pill")
+        if (isSearching) {
+            item {
+                GlobalSearchFilterChips(
+                    result = searchResult,
+                    selectedScope = globalScope,
+                    onScopeChange = { globalScope = it }
+                )
+            }
+
+            if (searchResult.totalCount == 0) {
+                item {
+                    Card3D(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        shape = RoundedCornerShape(18.dp),
+                        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        elevation = 4.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            if (isSyncing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Filled.Refresh,
-                                    contentDescription = "Perbarui data",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
                             Text(
-                                text = "Sinkron",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                text = "Tidak ada hasil untuk \"$globalQuery\"",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Coba cari nama anggota, kode, nama rembug, desa, atau petugas.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
                 }
-            }
-        }
+            } else {
+                val perSectionLimit = if (globalScope == GlobalSearchScope.ALL) 6 else 25
 
-        item {
-            AnimatedVisibility(
-                visible = appeared,
-                enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
-                    slideInVertically(
-                        initialOffsetY = { it / 6 },
-                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-                    )
-            ) {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val columns = when {
-                        maxWidth >= 700.dp -> 4
-                        maxWidth < 330.dp -> 2
-                        else -> 3
+                if ((globalScope == GlobalSearchScope.ALL || globalScope == GlobalSearchScope.BILLS) &&
+                    searchResult.bills.isNotEmpty()
+                ) {
+                    item {
+                        Text(
+                            text = "Tagihan & Kunjungan (${searchResult.bills.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
                     }
-                    val rows = remember(menuItems, columns) { menuItems.chunked(columns) }
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        rows.forEach { rowItems ->
+                    items(
+                        items = searchResult.bills.take(perSectionLimit),
+                        key = { "gs_bill_${it.id}" }
+                    ) { bill ->
+                        GlobalSearchBillRow(
+                            bill = bill,
+                            onClick = { onBillClick(bill) }
+                        )
+                    }
+                }
+
+                if ((globalScope == GlobalSearchScope.ALL || globalScope == GlobalSearchScope.REMBUG) &&
+                    searchResult.rembugs.isNotEmpty()
+                ) {
+                    item {
+                        Text(
+                            text = "Rembug (${searchResult.rembugs.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    items(
+                        items = searchResult.rembugs.take(perSectionLimit),
+                        key = { "gs_rembug_${it.id}" }
+                    ) { rembug ->
+                        GlobalSearchRembugRow(
+                            rembug = rembug,
+                            onClick = { onRembugClick(rembug) }
+                        )
+                    }
+                }
+
+                if ((globalScope == GlobalSearchScope.ALL || globalScope == GlobalSearchScope.MEMBERS) &&
+                    searchResult.members.isNotEmpty()
+                ) {
+                    item {
+                        Text(
+                            text = "Anggota (${searchResult.members.size})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    items(
+                        items = searchResult.members.take(perSectionLimit),
+                        key = { "gs_member_${it.id}" }
+                    ) { member ->
+                        GlobalSearchMemberRow(
+                            member = member,
+                            onClick = { onMemberClick(member) },
+                            onDialClick = if (member.phone.isNotBlank()) {
+                                { onDialMember(member.phone) }
+                            } else null
+                        )
+                    }
+                }
+            }
+        } else {
+            if (!hasNotificationPermission) {
+                item {
+                    NotificationPermissionCard(onRequestPermission = onRequestNotificationPermission)
+                }
+            }
+
+            // 2. Tactile 3D Icon Launcher Grid (replaces bottom tab bar)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Menu Utama",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "Pilih ikon untuk membuka fitur",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (showQuickSyncAction) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(enabled = !isSyncing, onClick = onQuickSyncClick)
+                                .testTag("home_quick_sync_pill")
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                rowItems.forEach { item ->
-                                    HomeIconTile3D(
-                                        item = item,
-                                        modifier = Modifier.weight(1f)
+                                if (isSyncing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.Refresh,
+                                        contentDescription = "Perbarui data",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
-                                repeat(columns - rowItems.size) {
-                                    Spacer(modifier = Modifier.weight(1f))
+                                Text(
+                                    text = "Sinkron",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                AnimatedVisibility(
+                    visible = appeared,
+                    enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                        slideInVertically(
+                            initialOffsetY = { it / 6 },
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                        )
+                ) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val columns = when {
+                            maxWidth >= 700.dp -> 4
+                            maxWidth < 330.dp -> 2
+                            else -> 3
+                        }
+                        val rows = remember(menuItems, columns) { menuItems.chunked(columns) }
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            rows.forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    rowItems.forEach { item ->
+                                        HomeIconTile3D(
+                                            item = item,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    repeat(columns - rowItems.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // 3. Compact Upcoming Reminders Preview
-        if (previewBills.isNotEmpty()) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Jadwal Terdekat",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    TextButton(
-                        onClick = onViewAllBillsClick,
-                        modifier = Modifier.testTag("home_view_all_bills_button")
+            // 3. Compact Upcoming Reminders Preview
+            if (previewBills.isNotEmpty()) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Lihat Semua", fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Jadwal Terdekat",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        TextButton(
+                            onClick = onViewAllBillsClick,
+                            modifier = Modifier.testTag("home_view_all_bills_button")
+                        ) {
+                            Text("Lihat Semua", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
-            }
-            items(previewBills, key = { it.id }) { bill ->
-                UrgentBillCard(
-                    bill = bill,
-                    showMarkPaid = bill.effectiveStatus() != BillStatus.PAID,
-                    onClick = { onBillClick(bill) },
-                    onMarkPaid = { onMarkPaidClick(bill) },
-                    onWhatsApp = { onWhatsAppClick(bill) },
-                    onCallClick = onCallClick?.let { cb -> { cb(bill) } },
-                    onPromiseClick = onPromiseClick?.let { cb -> { cb(bill) } }
-                )
+                items(previewBills, key = { it.id }) { bill ->
+                    UrgentBillCard(
+                        bill = bill,
+                        showMarkPaid = bill.effectiveStatus() != BillStatus.PAID,
+                        onClick = { onBillClick(bill) },
+                        onMarkPaid = { onMarkPaidClick(bill) },
+                        onWhatsApp = { onWhatsAppClick(bill) },
+                        onCallClick = onCallClick?.let { cb -> { cb(bill) } },
+                        onPromiseClick = onPromiseClick?.let { cb -> { cb(bill) } }
+                    )
+                }
             }
         }
     }

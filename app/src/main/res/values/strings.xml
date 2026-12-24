@@ -35,4 +35,12 @@
     <string name="empty_rembug_desc">Admin dapat menambahkan jadwal rembug lengkap dengan hari, jam, lokasi, dan penanggung jawab.</string>
     <string name="empty_logs_title">Belum Ada Riwayat Update</string>
     <string name="empty_logs_desc">Riwayat tombol Update Data, impor file CSV/JSON, atau ekspor backup akan tampil di sini.</string>
+
+    <string name="widget_title">Kramat Inget</string>
+    <string name="widget_description">Ringkasan cepat Hari Ini, Lewat Tempo, dan Jadwal Rembug Terdekat di layar utama HP.</string>
+    <string name="widget_label_today">Hari Ini</string>
+    <string name="widget_label_overdue">Lewat Tempo</string>
+    <string name="widget_label_next_rembug">JADWAL REMBUG TERDEKAT</string>
+    <string name="widget_rembug_empty">Belum ada jadwal rembug</string>
+    <string name="widget_refresh_desc">Perbarui ringkasan widget</string>
 </resources>

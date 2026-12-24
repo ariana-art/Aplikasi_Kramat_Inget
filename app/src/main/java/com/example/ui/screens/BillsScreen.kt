@@ -50,13 +50,17 @@ import com.example.ui.components.BillPurposeTag
 import com.example.ui.components.BillSourceTag
 import com.example.ui.components.BillStatusBadge
 import com.example.ui.components.Card3D
+import com.example.ui.components.DateRangeFilterChipRow
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.IconOrb3D
 import com.example.ui.components.InitialsAvatar
+import com.example.ui.components.ProneDelayBadge
 import com.example.ui.components.TagihKuSearchBar
 import com.example.ui.components.dueCountdownLabel
+import com.example.ui.components.matchesBillFilter
 import com.example.ui.theme.OverdueRed
 import com.example.ui.viewmodel.BillFilter
+import com.example.ui.viewmodel.DateRangeFilter
 
 @Composable
 fun BillsScreen(
@@ -64,10 +68,12 @@ fun BillsScreen(
     selectedFilter: BillFilter,
     selectedSource: BillSource?,
     searchQuery: String,
+    dateRangeFilter: DateRangeFilter = DateRangeFilter(),
     isAdmin: Boolean,
     onFilterChange: (BillFilter) -> Unit,
     onSourceFilterChange: (BillSource?) -> Unit,
     onSearchQueryChange: (String) -> Unit,
+    onDateRangeChange: (DateRangeFilter) -> Unit = {},
     onAddBillClick: () -> Unit,
     onBillClick: (Bill) -> Unit,
     onToggleReminder: (Bill, Boolean) -> Unit,
@@ -142,6 +148,11 @@ fun BillsScreen(
             }
         }
 
+        DateRangeFilterChipRow(
+            dateRange = dateRangeFilter,
+            onDateRangeChange = onDateRangeChange
+        )
+
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -162,7 +173,7 @@ fun BillsScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        val filtered = remember(bills, selectedFilter, selectedSource, searchQuery) {
+        val filtered = remember(bills, selectedFilter, selectedSource, searchQuery, dateRangeFilter) {
             val now = System.currentTimeMillis()
             val q = searchQuery.trim().lowercase()
             bills.filter { bill ->
@@ -171,14 +182,12 @@ fun BillsScreen(
                     bill.createdBy.isBlank() &&
                     bill.amount <= 0L
                 if (isPlaceholderWaiting) return@filter false
-                val effective = bill.effectiveStatus(now)
-                val matchStatus = when (selectedFilter) {
-                    BillFilter.ALL -> effective != BillStatus.PAID
-                    BillFilter.OVERDUE -> effective == BillStatus.OVERDUE
-                    BillFilter.TODAY -> bill.isDueToday(now)
-                    BillFilter.UPCOMING -> effective == BillStatus.PENDING && !bill.isDueToday(now)
-                    BillFilter.PAID -> effective == BillStatus.PAID
-                }
+                val matchStatusAndDate = matchesBillFilter(
+                    bill = bill,
+                    filter = selectedFilter,
+                    dateRange = dateRangeFilter,
+                    nowMillis = now
+                )
                 val matchSource = selectedSource == null || bill.parsedSource == selectedSource
                 val matchQuery = q.isEmpty() ||
                     bill.memberName.lowercase().contains(q) ||
@@ -187,7 +196,7 @@ fun BillsScreen(
                     bill.title.lowercase().contains(q) ||
                     bill.groupName.lowercase().contains(q) ||
                     bill.createdBy.lowercase().contains(q)
-                matchStatus && matchSource && matchQuery
+                matchStatusAndDate && matchSource && matchQuery
             }.sortedBy { it.dueDateMillis }
         }
 
@@ -270,8 +279,9 @@ fun BillListItemCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     BillStatusBadge(status = effective, isDueToday = bill.isDueToday())
+                    ProneDelayBadge(promiseCount = bill.promiseCount)
                     Text(
                         text = if (isPaid) formatShortDate(bill.dueDateMillis) else formatDateTime(bill.dueDateMillis),
                         style = MaterialTheme.typography.labelSmall,

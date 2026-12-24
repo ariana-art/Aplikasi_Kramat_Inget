@@ -3,173 +3,26 @@ package com.example.notifications
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.PowerManager
-import com.example.data.local.OfflineTagihKuRepository
-import com.example.data.local.TagihKuDatabase
-import com.example.data.model.AccountRole
-import com.example.data.model.BillStatus
-import com.example.data.prefs.AppPrefsStore
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 /**
- * Periodically wakes up via AlarmManager (setExactAndAllowWhileIdle when permitted,
- * falling back to setAndAllowWhileIdle) while the app is closed to pull live
- * DATA JADWAL & DATA CHAT updates for the active account, fire per-account
- * notifications, and keep scheduled alarms up to date.
+ * Legacy broadcast entry point preserved for compatibility with existing triggers.
+ * Delegates all background sync work to [BackgroundSyncWorker] (Jetpack WorkManager)
+ * so execution respects network constraints, Doze mode, and battery optimization
+ * without holding manual WakeLocks.
  */
 class BackgroundSyncReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        val pendingResult = goAsync()
         val appCtx = context.applicationContext
-        val wakeLock = runCatching {
-            val pm = appCtx.getSystemService(Context.POWER_SERVICE) as PowerManager
-            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "KramatInget:BgSync").apply {
-                setReferenceCounted(false)
-                acquire(15_000L)
-            }
-        }.getOrNull()
-        CoroutineScope(Dispatchers.IO).launch {
-            var shouldReschedule = true
-            var summary = "Selesai"
-            try {
-                ReminderScheduler.ensureNotificationChannels(appCtx)
-                val prefs = AppPrefsStore.ensureLoaded(appCtx)
-                NotificationPrefsStore.ensureLoaded(appCtx)
-
-                val dao = TagihKuDatabase.getInstance(appCtx).dao()
-                val repo = OfflineTagihKuRepository(dao)
-                val activeAccount = repo.getActiveAccountDomainOnce()
-                if (activeAccount == null) {
-                    shouldReschedule = false
-                    ReminderScheduler.cancelBackgroundSync(appCtx)
-                    return@launch
-                }
-
-                val isAdmin = activeAccount.role == AccountRole.ADMIN
-                val accountName = activeAccount.displayName.trim()
-                var notifSentCount = 0
-
-                // 1. Sync DATA JADWAL (best-effort online pull)
-                val jadwalResult = repo.syncJadwalOnly(fallbackPetugas = accountName)
-                val allBills = repo.getAllBillsDomainOnce()
-
-                // Admin-only incoming Tagihan/Kunjungan notification
-                if (isAdmin && jadwalResult.isSuccess) {
-                    val initialized = AppPrefsStore.isAdminSeenBillsInitialized(appCtx)
-                    val currentIds = allBills.map { it.id }.toSet()
-                    if (!initialized) {
-                        AppPrefsStore.saveAdminSeenBillIds(appCtx, currentIds)
-                    } else {
-                        val seenIds = AppPrefsStore.getAdminSeenBillIds(appCtx)
-                        val newlyArrived = allBills.filter { bill ->
-                            bill.id !in seenIds &&
-                                !bill.syncPending &&
-                                bill.parsedStatus != BillStatus.PAID &&
-                                !bill.createdBy.trim().equals(accountName, ignoreCase = true)
-                        }
-                        if (newlyArrived.isNotEmpty()) {
-                            if (ReminderScheduler.showAdminIncomingDataNotification(appCtx, newlyArrived)) {
-                                notifSentCount += newlyArrived.size
-                            }
-                        }
-                        AppPrefsStore.saveAdminSeenBillIds(appCtx, seenIds + currentIds)
-                    }
-                }
-
-                // 2. Keep scheduled alarms strictly per account (Admin additionally gets 30-min advance alarms)
-                val myBills = allBills.filter {
-                    it.createdBy.trim().equals(accountName, ignoreCase = true)
-                }
-                ReminderScheduler.syncUpcomingBillAlarms(appCtx, myBills)
-                ReminderScheduler.syncAdminAdvanceBillAlarms(appCtx, allBills, isAdmin)
-
-                val myPending = myBills.count { it.effectiveStatus() != BillStatus.PAID }
-                val myOverdue = myBills.count { it.effectiveStatus() == BillStatus.OVERDUE }
-                ReminderScheduler.scheduleDailySummary(
-                    context = appCtx,
-                    enabled = activeAccount.dailySummaryEnabled,
-                    hour = activeAccount.reminderHour,
-                    minute = activeAccount.reminderMinute,
-                    pendingCount = myPending,
-                    overdueCount = myOverdue
-                )
-
-                // 3. Sync DATA CHAT & notify only unread messages for this active account
-                val chatResult = repo.syncChatMessages()
-                if (chatResult.isSuccess) {
-                    val messages = repo.getAllChatMessagesDomainOnce()
-                    if (messages.isNotEmpty()) {
-                        val latestTs = messages.maxOf { it.createdAtMillis }
-                        val lastReadTs = AppPrefsStore.getLastReadChatMillis(appCtx, activeAccount.id)
-                        val lastNotifiedTs = AppPrefsStore.getLastNotifiedChatMillis(appCtx, activeAccount.id)
-                        if (lastReadTs == 0L && lastNotifiedTs == 0L) {
-                            // First-ever background sync for this account: seed baseline silently
-                            AppPrefsStore.setLastNotifiedChatMillis(appCtx, activeAccount.id, latestTs)
-                        } else {
-                            val baselineTs = maxOf(lastReadTs, lastNotifiedTs)
-                            val unread = messages.filter { msg ->
-                                val isMine = msg.senderName.trim().equals(accountName, ignoreCase = true) &&
-                                    msg.senderRole == activeAccount.role
-                                !isMine && msg.createdAtMillis > baselineTs
-                            }
-                            if (unread.isNotEmpty()) {
-                                if (ReminderScheduler.showTeamChatNotification(appCtx, unread)) {
-                                    notifSentCount += unread.size
-                                }
-                                AppPrefsStore.setLastNotifiedChatMillis(
-                                    appCtx,
-                                    activeAccount.id,
-                                    unread.maxOf { it.createdAtMillis }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                summary = when {
-                    !ReminderScheduler.hasNotificationPermission(appCtx) -> "Izin notifikasi belum aktif"
-                    jadwalResult.isFailure && chatResult.isFailure -> "Gagal terhubung ke server"
-                    notifSentCount > 0 -> "$notifSentCount notifikasi dikirim"
-                    else -> "Aktif • tidak ada data baru"
-                }
-
-                AppPrefsStore.update(appCtx) { current ->
-                    current.copy(
-                        lastBgSyncAtMillis = System.currentTimeMillis(),
-                        lastBgSyncSummary = summary
-                    )
-                }
-
-                // Keep using latest configured interval
-                if (shouldReschedule) {
-                    ReminderScheduler.scheduleNextBackgroundSync(appCtx, prefs.bgSyncIntervalMinutes)
-                }
-            } catch (_: Exception) {
-                AppPrefsStore.update(appCtx) { current ->
-                    current.copy(
-                        lastBgSyncAtMillis = System.currentTimeMillis(),
-                        lastBgSyncSummary = "Gangguan sementara, akan dicoba ulang"
-                    )
-                }
-                if (shouldReschedule) {
-                    ReminderScheduler.scheduleNextBackgroundSync(appCtx)
-                }
-            } finally {
-                runCatching {
-                    if (wakeLock?.isHeld == true) wakeLock.release()
-                }
-                pendingResult.finish()
-            }
-        }
+        // Ensure any leftover legacy AlarmManager schedule is cleared and handed over to WorkManager
+        ReminderScheduler.cancelLegacyBackgroundSyncAlarm(appCtx)
+        BackgroundSyncWorker.enqueueImmediateSync(appCtx)
+        BackgroundSyncWorker.schedulePeriodicSync(appCtx)
     }
 
     companion object {
         fun triggerImmediateCheck(context: Context) {
-            val intent = Intent(context.applicationContext, BackgroundSyncReceiver::class.java)
-            context.applicationContext.sendBroadcast(intent)
+            BackgroundSyncWorker.enqueueImmediateSync(context.applicationContext)
         }
     }
 }

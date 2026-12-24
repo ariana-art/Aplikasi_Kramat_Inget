@@ -83,7 +83,11 @@ fun MainAppScaffold(
     deepLinkBillId: String?,
     onDeepLinkConsumed: () -> Unit,
     deepLinkOpenChat: Boolean = false,
-    onOpenChatConsumed: () -> Unit = {}
+    onOpenChatConsumed: () -> Unit = {},
+    deepLinkBillFilter: String? = null,
+    onBillFilterDeepLinkConsumed: () -> Unit = {},
+    deepLinkOpenRembug: Boolean = false,
+    onOpenRembugConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -101,9 +105,11 @@ fun MainAppScaffold(
     val billFilter by viewModel.billFilter.collectAsStateWithLifecycle()
     val billSourceFilter by viewModel.billSourceFilter.collectAsStateWithLifecycle()
     val billSearch by viewModel.billSearchQuery.collectAsStateWithLifecycle()
+    val billDateRange by viewModel.billDateRange.collectAsStateWithLifecycle()
     val historyFilter by viewModel.historyFilter.collectAsStateWithLifecycle()
     val historySearch by viewModel.historySearchQuery.collectAsStateWithLifecycle()
     val memberSearch by viewModel.memberSearchQuery.collectAsStateWithLifecycle()
+    val rembugSearch by viewModel.rembugSearchQuery.collectAsStateWithLifecycle()
     val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
     val isChatSyncing by viewModel.isChatSyncing.collectAsStateWithLifecycle()
     val isSendingChat by viewModel.isSendingChat.collectAsStateWithLifecycle()
@@ -474,6 +480,35 @@ fun MainAppScaffold(
         }
     }
 
+    LaunchedEffect(deepLinkBillFilter, isAdmin) {
+        val rawFilter = deepLinkBillFilter ?: return@LaunchedEffect
+        val parsed = runCatching {
+            com.example.ui.viewmodel.BillFilter.valueOf(rawFilter)
+        }.getOrNull()
+        if (parsed != null) {
+            viewModel.setBillFilter(parsed)
+            if (isAdmin) {
+                showAdminChat = false
+                viewModel.selectAdminTab(AdminTab.BILLS)
+            } else {
+                viewModel.selectGeneralTab(GeneralTab.REMINDER)
+            }
+        }
+        onBillFilterDeepLinkConsumed()
+    }
+
+    LaunchedEffect(deepLinkOpenRembug, isAdmin) {
+        if (deepLinkOpenRembug) {
+            if (isAdmin) {
+                showAdminChat = false
+                viewModel.selectAdminTab(AdminTab.REMBUG)
+            } else {
+                viewModel.selectGeneralTab(GeneralTab.REMBUG)
+            }
+            onOpenRembugConsumed()
+        }
+    }
+
     LaunchedEffect(pendingOpenBillId, allBills) {
         val targetId = pendingOpenBillId
         if (!targetId.isNullOrBlank() && allBills.any { it.id == targetId }) {
@@ -497,6 +532,7 @@ fun MainAppScaffold(
             pendingCount = pendingCount,
             overdueCount = overdueCount
         )
+        com.example.widget.KramatWidgetUpdater.requestUpdate(context)
     }
 
     // Back handler returns to Home hub first
@@ -808,6 +844,8 @@ fun MainAppScaffold(
                             isAdmin = true,
                             roleSubtitle = "Admin • Kramat Inget",
                             bills = allBills,
+                            rembugList = allRembug,
+                            members = allMembers,
                             menuItems = homeMenuItems,
                             hasNotificationPermission = hasNotificationPermission,
                             isSyncing = isSyncing,
@@ -821,17 +859,28 @@ fun MainAppScaffold(
                             onMarkPaidClick = { bill -> handleMarkBillPaid(bill, false) },
                             onWhatsAppClick = { bill -> whatsAppTargetBill = bill },
                             onCallClick = { bill -> ReminderScheduler.dialMember(context, bill.memberPhone) },
-                            onPromiseClick = { bill -> promiseTargetBill = bill }
+                            onPromiseClick = { bill -> promiseTargetBill = bill },
+                            onRembugClick = { r ->
+                                viewModel.setRembugSearchQuery(r.name)
+                                viewModel.selectAdminTab(AdminTab.REMBUG)
+                            },
+                            onMemberClick = { mbr ->
+                                viewModel.setMemberSearchQuery(mbr.fullName)
+                                viewModel.selectAdminTab(AdminTab.MEMBERS)
+                            },
+                            onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) }
                         )
                         AdminTab.BILLS -> BillsScreen(
                             bills = allBills,
                             selectedFilter = billFilter,
                             selectedSource = billSourceFilter,
                             searchQuery = billSearch,
+                            dateRangeFilter = billDateRange,
                             isAdmin = true,
                             onFilterChange = viewModel::setBillFilter,
                             onSourceFilterChange = viewModel::setBillSourceFilter,
                             onSearchQueryChange = viewModel::setBillSearchQuery,
+                            onDateRangeChange = viewModel::setBillDateRange,
                             onAddBillClick = { updateBillFormTarget(null, null); showBillForm = true },
                             onBillClick = { detailBillId = it.id },
                             onToggleReminder = { bill, enabled ->
@@ -884,7 +933,9 @@ fun MainAppScaffold(
                             onCreateReminderForMember = { mbr ->
                                 updateBillFormTarget(null, mbr)
                                 showBillForm = true
-                            }
+                            },
+                            externalSearchQuery = rembugSearch,
+                            onExternalSearchQueryChange = viewModel::setRembugSearchQuery
                         )
                         AdminTab.MEMBERS -> MembersScreen(
                             rembugList = allRembug,
@@ -1057,6 +1108,8 @@ fun MainAppScaffold(
                                 "Petugas • Kramat Inget"
                             },
                             bills = allBills,
+                            rembugList = scopedRembug,
+                            members = scopedMembers,
                             menuItems = homeMenuItems,
                             hasNotificationPermission = hasNotificationPermission,
                             isSyncing = isJadwalSyncing || isSyncing,
@@ -1070,7 +1123,16 @@ fun MainAppScaffold(
                             onMarkPaidClick = { bill -> handleMarkBillPaid(bill, false) },
                             onWhatsAppClick = { bill -> whatsAppTargetBill = bill },
                             onCallClick = { bill -> ReminderScheduler.dialMember(context, bill.memberPhone) },
-                            onPromiseClick = { bill -> promiseTargetBill = bill }
+                            onPromiseClick = { bill -> promiseTargetBill = bill },
+                            onRembugClick = { r ->
+                                viewModel.setRembugSearchQuery(r.name)
+                                viewModel.selectGeneralTab(GeneralTab.REMBUG)
+                            },
+                            onMemberClick = { mbr ->
+                                updateBillFormTarget(null, mbr)
+                                showBillForm = true
+                            },
+                            onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) }
                         )
                         GeneralTab.REMINDER -> GeneralReminderHomeScreen(
                             account = activeAccount,
@@ -1081,8 +1143,10 @@ fun MainAppScaffold(
                             hasNotificationPermission = hasNotificationPermission,
                             selectedFilter = billFilter,
                             searchQuery = billSearch,
+                            dateRangeFilter = billDateRange,
                             onFilterChange = viewModel::setBillFilter,
                             onSearchQueryChange = viewModel::setBillSearchQuery,
+                            onDateRangeChange = viewModel::setBillDateRange,
                             onRequestNotificationPermission = requestNotifPermission,
                             onUpdateDataClick = { viewModel.refreshJadwalLive(silentIfFail = false) },
                             onImportAdminFileClick = {
@@ -1119,7 +1183,9 @@ fun MainAppScaffold(
                             onCreateReminderForMember = { mbr ->
                                 updateBillFormTarget(null, mbr)
                                 showBillForm = true
-                            }
+                            },
+                            externalSearchQuery = rembugSearch,
+                            onExternalSearchQueryChange = viewModel::setRembugSearchQuery
                         )
                         GeneralTab.CHAT -> TeamChatScreen(
                             account = activeAccount,

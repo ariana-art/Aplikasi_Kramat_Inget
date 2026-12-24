@@ -39,6 +39,8 @@ class MainActivity : ComponentActivity() {
 
     private var deepLinkBillId by mutableStateOf<String?>(null)
     private var deepLinkOpenChat by mutableStateOf(false)
+    private var deepLinkBillFilter by mutableStateOf<String?>(null)
+    private var deepLinkOpenRembug by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,6 +50,8 @@ class MainActivity : ComponentActivity() {
         com.example.data.prefs.AppPrefsStore.ensureLoaded(this)
         deepLinkBillId = intent?.getStringExtra(ReminderScheduler.EXTRA_OPEN_BILL_ID)
         deepLinkOpenChat = intent?.getBooleanExtra(ReminderScheduler.EXTRA_OPEN_CHAT, false) == true
+        deepLinkBillFilter = intent?.getStringExtra(com.example.widget.KramatWidgetUpdater.EXTRA_OPEN_BILL_FILTER)
+        deepLinkOpenRembug = intent?.getBooleanExtra(com.example.widget.KramatWidgetUpdater.EXTRA_OPEN_REMBUG, false) == true
 
         setContent {
             val appPrefs by com.example.data.prefs.AppPrefsStore.state.collectAsStateWithLifecycle()
@@ -200,7 +204,11 @@ class MainActivity : ComponentActivity() {
                             deepLinkBillId = deepLinkBillId,
                             onDeepLinkConsumed = { deepLinkBillId = null },
                             deepLinkOpenChat = deepLinkOpenChat,
-                            onOpenChatConsumed = { deepLinkOpenChat = false }
+                            onOpenChatConsumed = { deepLinkOpenChat = false },
+                            deepLinkBillFilter = deepLinkBillFilter,
+                            onBillFilterDeepLinkConsumed = { deepLinkBillFilter = null },
+                            deepLinkOpenRembug = deepLinkOpenRembug,
+                            onOpenRembugConsumed = { deepLinkOpenRembug = false }
                         )
                     }
                 }
@@ -217,6 +225,13 @@ class MainActivity : ComponentActivity() {
         }
         if (intent.getBooleanExtra(ReminderScheduler.EXTRA_OPEN_CHAT, false)) {
             deepLinkOpenChat = true
+        }
+        val filterExtra = intent.getStringExtra(com.example.widget.KramatWidgetUpdater.EXTRA_OPEN_BILL_FILTER)
+        if (!filterExtra.isNullOrBlank()) {
+            deepLinkBillFilter = filterExtra
+        }
+        if (intent.getBooleanExtra(com.example.widget.KramatWidgetUpdater.EXTRA_OPEN_REMBUG, false)) {
+            deepLinkOpenRembug = true
         }
     }
 }

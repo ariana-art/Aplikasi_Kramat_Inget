@@ -56,6 +56,19 @@
             android:enabled="true"
             android:exported="false" />
 
+        <receiver
+            android:name=".widget.KramatSummaryWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.example.kramatinget.ACTION_WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kramat_summary_widget_info" />
+        </receiver>
+
         <service
             android:name=".notifications.KramatFcmService"
             android:exported="false">

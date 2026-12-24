@@ -73,6 +73,7 @@ import com.example.data.model.computeNextRembugMeetingMillis
 import com.example.data.model.formatShortDate
 import com.example.data.model.formatTimeHM
 import com.example.ui.components.Card3D
+import com.example.ui.components.DateRangeFilterChipRow
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.IconOrb3D
 import com.example.ui.components.InitialsAvatar
@@ -83,7 +84,9 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.TagihKuSearchBar
 import com.example.ui.components.ThemePickerCard
 import com.example.ui.components.WhatsAppSettingsCard
+import com.example.ui.components.matchesBillFilter
 import com.example.ui.viewmodel.BillFilter
+import com.example.ui.viewmodel.DateRangeFilter
 
 @Composable
 fun GeneralReminderHomeScreen(
@@ -95,8 +98,10 @@ fun GeneralReminderHomeScreen(
     hasNotificationPermission: Boolean,
     selectedFilter: BillFilter,
     searchQuery: String,
+    dateRangeFilter: DateRangeFilter = DateRangeFilter(),
     onFilterChange: (BillFilter) -> Unit,
     onSearchQueryChange: (String) -> Unit,
+    onDateRangeChange: (DateRangeFilter) -> Unit = {},
     onRequestNotificationPermission: () -> Unit,
     onUpdateDataClick: () -> Unit,
     onImportAdminFileClick: () -> Unit,
@@ -111,10 +116,16 @@ fun GeneralReminderHomeScreen(
     modifier: Modifier = Modifier
 ) {
     val generalFilters = remember {
-        listOf(BillFilter.ALL, BillFilter.OVERDUE, BillFilter.TODAY, BillFilter.UPCOMING)
+        listOf(
+            BillFilter.ALL,
+            BillFilter.OVERDUE,
+            BillFilter.TODAY,
+            BillFilter.UPCOMING,
+            BillFilter.PRONE_DELAY
+        )
     }
     var onlyMyRembug by remember { mutableStateOf(false) }
-    val filteredBills = remember(bills, selectedFilter, searchQuery, onlyMyRembug, account.rembugFilter) {
+    val filteredBills = remember(bills, selectedFilter, searchQuery, onlyMyRembug, account.rembugFilter, dateRangeFilter) {
         val now = System.currentTimeMillis()
         val q = searchQuery.trim().lowercase()
         val rf = account.rembugFilter.trim()
@@ -125,20 +136,18 @@ fun GeneralReminderHomeScreen(
                 bill.amount <= 0L
             if (isPlaceholderWaiting) return@filter false
             val matchRembugScope = !onlyMyRembug || rf.isBlank() || bill.groupName.equals(rf, ignoreCase = true)
-            val effective = bill.effectiveStatus(now)
-            val matchStatus = when (selectedFilter) {
-                BillFilter.ALL -> effective != BillStatus.PAID
-                BillFilter.OVERDUE -> effective == BillStatus.OVERDUE
-                BillFilter.TODAY -> bill.isDueToday(now)
-                BillFilter.UPCOMING -> effective == BillStatus.PENDING && !bill.isDueToday(now)
-                BillFilter.PAID -> effective == BillStatus.PAID
-            }
+            val matchStatusAndDate = matchesBillFilter(
+                bill = bill,
+                filter = selectedFilter,
+                dateRange = dateRangeFilter,
+                nowMillis = now
+            )
             val matchQuery = q.isEmpty() ||
                 bill.memberName.lowercase().contains(q) ||
                 bill.groupName.lowercase().contains(q) ||
                 bill.title.lowercase().contains(q) ||
                 bill.createdBy.lowercase().contains(q)
-            matchRembugScope && matchStatus && matchQuery
+            matchRembugScope && matchStatusAndDate && matchQuery
         }.sortedBy { it.dueDateMillis }
     }
 
@@ -261,6 +270,13 @@ fun GeneralReminderHomeScreen(
                     )
                 }
             }
+        }
+
+        item {
+            DateRangeFilterChipRow(
+                dateRange = dateRangeFilter,
+                onDateRangeChange = onDateRangeChange
+            )
         }
 
         if (filteredBills.isEmpty()) {

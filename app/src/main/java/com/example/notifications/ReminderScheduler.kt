@@ -594,26 +594,28 @@ object ReminderScheduler {
     }
 
     /**
-     * Schedules the next silent background sync check (DATA JADWAL & DATA CHAT)
-     * so notifications can fire even when the app is closed.
-     * Uses a single fixed requestCode so it never risks hitting Android's 500-alarm cap.
+     * Schedules battery-friendly, network-constrained, Doze-resilient background sync
+     * (DATA JADWAL & DATA CHAT) via Jetpack WorkManager.
+     * Also clears any leftover legacy AlarmManager sync alarm on upgraded installs.
      */
     fun scheduleNextBackgroundSync(context: Context, delayMinutes: Long? = null) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        cancelLegacyBackgroundSyncAlarm(context)
         val chosenMinutes = delayMinutes ?: AppPrefsStore.ensureLoaded(context).bgSyncIntervalMinutes
-        val safeDelayMs = chosenMinutes.coerceIn(2L, 120L) * 60_000L
-        val triggerAt = System.currentTimeMillis() + safeDelayMs
-        val intent = Intent(context, BackgroundSyncReceiver::class.java)
-        val pendingIntent = PendingIntent.getBroadcast(
-            context,
-            BACKGROUND_SYNC_REQUEST_CODE,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        scheduleCompat(alarmManager, triggerAt, pendingIntent)
+        if (chosenMinutes in 1L..14L) {
+            // Short one-off delay (e.g. post-boot catch-up) + keep periodic WorkManager alive
+            BackgroundSyncWorker.enqueueImmediateSync(context, initialDelayMinutes = chosenMinutes)
+            BackgroundSyncWorker.schedulePeriodicSync(context)
+        } else {
+            BackgroundSyncWorker.schedulePeriodicSync(context, chosenMinutes)
+        }
     }
 
     fun cancelBackgroundSync(context: Context) {
+        cancelLegacyBackgroundSyncAlarm(context)
+        BackgroundSyncWorker.cancelAllSyncWork(context)
+    }
+
+    internal fun cancelLegacyBackgroundSyncAlarm(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, BackgroundSyncReceiver::class.java)
         val existing = PendingIntent.getBroadcast(

@@ -1288,10 +1288,10 @@ fun InstantPushGuideCard(
                 }
             }
 
-            // Speed selector for background polling
+            // WorkManager background sync interval selector (network-constrained & Doze-safe)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Kecepatan Cek Notifikasi Latar Belakang",
+                    text = "Interval Sinkron Otomatis (WorkManager • Hemat Baterai)",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1300,9 +1300,9 @@ fun InstantPushGuideCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(
-                        3L to "3 mnt (Cepat)",
-                        5L to "5 mnt (Normal)",
-                        15L to "15 mnt (Hemat)"
+                        15L to "15 mnt (Standar)",
+                        30L to "30 mnt (Hemat)",
+                        60L to "60 mnt (Ekstra Hemat)"
                     ).forEach { (mins, label) ->
                         FilterChip(
                             selected = bgSyncIntervalMinutes == mins,
@@ -1312,6 +1312,11 @@ fun InstantPushGuideCard(
                         )
                     }
                 }
+                Text(
+                    text = "Hanya berjalan saat ada koneksi internet & tahan mode Doze.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Text(
                     text = if (lastBgSyncAtMillis > 0L) {
                         "Terakhir cek otomatis: ${formatDateTime(lastBgSyncAtMillis)}" +

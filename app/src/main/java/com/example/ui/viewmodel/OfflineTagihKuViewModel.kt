@@ -40,7 +40,37 @@ enum class BillFilter(val label: String) {
     OVERDUE("Lewat Tempo"),
     TODAY("Hari Ini"),
     UPCOMING("Mendatang"),
+    PRONE_DELAY("Rawan Menunda"),
     PAID("Selesai")
+}
+
+data class DateRangeFilter(
+    val startDateMillis: Long? = null,
+    val endDateMillis: Long? = null
+) {
+    val isActive: Boolean
+        get() = startDateMillis != null || endDateMillis != null
+
+    fun matches(dueDateMillis: Long): Boolean {
+        if (!isActive) return true
+        if (dueDateMillis <= 0L) return false
+        val day = com.example.data.model.startOfDayMillis(dueDateMillis)
+        val afterStart = startDateMillis?.let { day >= com.example.data.model.startOfDayMillis(it) } ?: true
+        val beforeEnd = endDateMillis?.let { day <= com.example.data.model.startOfDayMillis(it) } ?: true
+        return afterStart && beforeEnd
+    }
+
+    fun compactLabel(): String {
+        val startStr = startDateMillis?.let { formatShortDate(it) }
+        val endStr = endDateMillis?.let { formatShortDate(it) }
+        return when {
+            startStr != null && endStr != null && startStr == endStr -> startStr
+            startStr != null && endStr != null -> "$startStr – $endStr"
+            startStr != null -> "Mulai $startStr"
+            endStr != null -> "s/d $endStr"
+            else -> "Rentang Tanggal"
+        }
+    }
 }
 
 enum class HistoryFilter(val label: String) {
@@ -115,6 +145,9 @@ class OfflineTagihKuViewModel(
     private val _billSearchQuery = MutableStateFlow("")
     val billSearchQuery: StateFlow<String> = _billSearchQuery.asStateFlow()
 
+    private val _billDateRange = MutableStateFlow(DateRangeFilter())
+    val billDateRange: StateFlow<DateRangeFilter> = _billDateRange.asStateFlow()
+
     private val _historyFilter = MutableStateFlow(HistoryFilter.ALL)
     val historyFilter: StateFlow<HistoryFilter> = _historyFilter.asStateFlow()
 
@@ -123,6 +156,9 @@ class OfflineTagihKuViewModel(
 
     private val _memberSearchQuery = MutableStateFlow("")
     val memberSearchQuery: StateFlow<String> = _memberSearchQuery.asStateFlow()
+
+    private val _rembugSearchQuery = MutableStateFlow("")
+    val rembugSearchQuery: StateFlow<String> = _rembugSearchQuery.asStateFlow()
 
     private val _importPreview = MutableStateFlow<ImportPreviewState?>(null)
     val importPreview: StateFlow<ImportPreviewState?> = _importPreview.asStateFlow()
@@ -162,9 +198,12 @@ class OfflineTagihKuViewModel(
     fun setBillFilter(filter: BillFilter) { _billFilter.value = filter }
     fun setBillSourceFilter(source: BillSource?) { _billSourceFilter.value = source }
     fun setBillSearchQuery(query: String) { _billSearchQuery.value = query }
+    fun setBillDateRange(range: DateRangeFilter) { _billDateRange.value = range }
+    fun clearBillDateRange() { _billDateRange.value = DateRangeFilter() }
     fun setHistoryFilter(filter: HistoryFilter) { _historyFilter.value = filter }
     fun setHistorySearchQuery(query: String) { _historySearchQuery.value = query }
     fun setMemberSearchQuery(query: String) { _memberSearchQuery.value = query }
+    fun setRembugSearchQuery(query: String) { _rembugSearchQuery.value = query }
     fun clearImportPreview() { _importPreview.value = null }
     fun emitMessage(msg: String) { _events.tryEmit(msg) }
 

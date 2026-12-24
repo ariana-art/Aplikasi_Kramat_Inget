@@ -1398,6 +1398,10 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         dao.getAllBillsOnce().map { it.toDomain() }
     }
 
+    suspend fun getAllRembugDomainOnce(): List<Rembug> = withContext(Dispatchers.IO) {
+        dao.getAllRembugOnce().map { it.toDomain() }
+    }
+
     suspend fun getAllChatMessagesDomainOnce(): List<TeamChatMessage> = withContext(Dispatchers.IO) {
         dao.getAllChatMessagesOnce().map { it.toDomain() }
     }

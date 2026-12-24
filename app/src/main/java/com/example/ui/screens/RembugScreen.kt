@@ -91,12 +91,19 @@ fun RembugScreen(
     onEditMember: (Member) -> Unit = {},
     onDeleteMember: (Member) -> Unit = {},
     onCreateReminderForMember: (Member) -> Unit = {},
+    externalSearchQuery: String? = null,
+    onExternalSearchQueryChange: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var detailRembug by remember { mutableStateOf<Rembug?>(null) }
     var deleteTarget by remember { mutableStateOf<Rembug?>(null) }
     var deleteMemberTarget by remember { mutableStateOf<Member?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
+    var localSearchQuery by remember { mutableStateOf("") }
+    val searchQuery = externalSearchQuery ?: localSearchQuery
+    val updateSearchQuery: (String) -> Unit = { next ->
+        if (onExternalSearchQueryChange != null) onExternalSearchQueryChange(next)
+        else localSearchQuery = next
+    }
     var selectedVillage by remember { mutableStateOf<String?>(null) }
 
     val villages = remember(rembugList) {
@@ -140,7 +147,7 @@ fun RembugScreen(
 
         TagihKuSearchBar(
             query = searchQuery,
-            onQueryChange = { searchQuery = it },
+            onQueryChange = updateSearchQuery,
             placeholder = "Cari desa atau nama rembug...",
             modifier = Modifier.testTag("rembug_search_input")
         )

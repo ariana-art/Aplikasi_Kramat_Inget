@@ -64,6 +64,7 @@ class BillReminderReceiver : BroadcastReceiver() {
                         runCatching {
                             TagihKuDatabase.getInstance(appCtx).dao()
                                 .markBillPaid(billId, System.currentTimeMillis())
+                            com.example.widget.KramatWidgetUpdater.requestUpdate(appCtx)
                         }
                         pendingResult.finish()
                     }

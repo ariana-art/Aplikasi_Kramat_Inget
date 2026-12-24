@@ -120,7 +120,7 @@ data class AppPrefs(
     val appLockEnabled: Boolean = false,
     val appLockPinHash: String = "",
     val appLockPinSalt: String = "",
-    val bgSyncIntervalMinutes: Long = 5L,
+    val bgSyncIntervalMinutes: Long = 15L,
     val lastBgSyncAtMillis: Long = 0L,
     val lastBgSyncSummary: String = "",
     val fcmToken: String = "",
@@ -170,7 +170,7 @@ object AppPrefsStore {
                 appLockEnabled = sp.getBoolean(KEY_APP_LOCK_ENABLED, false),
                 appLockPinHash = sp.getString(KEY_APP_LOCK_HASH, "").orEmpty(),
                 appLockPinSalt = sp.getString(KEY_APP_LOCK_SALT, "").orEmpty(),
-                bgSyncIntervalMinutes = sp.getLong(KEY_BG_SYNC_INTERVAL_MIN, 5L).coerceIn(2L, 60L),
+                bgSyncIntervalMinutes = sp.getLong(KEY_BG_SYNC_INTERVAL_MIN, 15L).coerceIn(15L, 120L),
                 lastBgSyncAtMillis = sp.getLong(KEY_LAST_BG_SYNC_MS, 0L),
                 lastBgSyncSummary = sp.getString(KEY_LAST_BG_SYNC_SUMMARY, "").orEmpty(),
                 fcmToken = sp.getString(KEY_FCM_TOKEN, "").orEmpty(),
@@ -191,7 +191,7 @@ object AppPrefsStore {
         val normalized = updated.copy(
             waCountryCode = cleanCountry,
             waTemplate = cleanTemplate,
-            bgSyncIntervalMinutes = updated.bgSyncIntervalMinutes.coerceIn(2L, 60L)
+            bgSyncIntervalMinutes = updated.bgSyncIntervalMinutes.coerceIn(15L, 120L)
         )
         val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         sp.edit()
