@@ -22,6 +22,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -263,6 +265,317 @@ fun RembugPickerDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = onDismiss) { Text("Tutup") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MultiRembugPickerDialog(
+    rembugList: List<Rembug>,
+    members: List<Member> = emptyList(),
+    selectedRembugNames: List<String>,
+    onDismiss: () -> Unit,
+    onConfirm: (List<String>) -> Unit
+) {
+    var search by remember { mutableStateOf("") }
+    var selectedVillage by remember { mutableStateOf<String?>(null) }
+    var draftSelection by remember(selectedRembugNames) {
+        val initial = LinkedHashMap<String, String>()
+        selectedRembugNames.forEach { raw ->
+            val cleaned = raw.trim()
+            if (cleaned.isNotEmpty()) {
+                initial.putIfAbsent(cleaned.lowercase(), cleaned)
+            }
+        }
+        mutableStateOf(initial.toMap())
+    }
+
+    val villages = remember(rembugList) {
+        rembugList.mapNotNull { it.village.trim().takeIf(String::isNotEmpty) }.distinct().sorted()
+    }
+
+    val memberCountByRembugKey = remember(members) {
+        members.groupingBy { "${it.village.trim().lowercase()}|${it.rembugName.trim().lowercase()}" }
+            .eachCount()
+    }
+
+    val filtered = remember(rembugList, search, selectedVillage) {
+        val q = search.trim().lowercase()
+        rembugList.filter { r ->
+            val matchVillage = selectedVillage == null || r.village.equals(selectedVillage, ignoreCase = true)
+            val matchQuery = q.isEmpty() ||
+                r.name.lowercase().contains(q) ||
+                r.village.lowercase().contains(q) ||
+                r.code.lowercase().contains(q)
+            matchVillage && matchQuery
+        }.sortedWith(compareBy({ it.village.lowercase() }, { it.name.lowercase() }))
+    }
+
+    val toggleRembug: (Rembug) -> Unit = { r ->
+        val key = r.name.trim().lowercase()
+        if (key.isNotEmpty()) {
+            val next = LinkedHashMap(draftSelection)
+            if (next.containsKey(key)) {
+                next.remove(key)
+            } else {
+                next[key] = r.name.trim()
+            }
+            draftSelection = next
+        }
+    }
+
+    val allFilteredSelected = remember(filtered, draftSelection) {
+        filtered.isNotEmpty() && filtered.all { draftSelection.containsKey(it.name.trim().lowercase()) }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .heightIn(max = 650.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Pilih Rembug", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            text = if (draftSelection.isEmpty()) {
+                                "${filtered.size} rembug tersedia • Bisa pilih lebih dari satu"
+                            } else {
+                                "${draftSelection.size} dipilih dari ${rembugList.size} rembug"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Filled.Close, contentDescription = "Tutup")
+                    }
+                }
+
+                TagihKuSearchBar(
+                    query = search,
+                    onQueryChange = { search = it },
+                    placeholder = "Cari nama rembug atau desa...",
+                    modifier = Modifier.testTag("multi_rembug_picker_search")
+                )
+
+                if (villages.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedVillage == null,
+                            onClick = { selectedVillage = null },
+                            label = { Text("Semua Desa") }
+                        )
+                        villages.forEach { desa ->
+                            FilterChip(
+                                selected = selectedVillage == desa,
+                                onClick = { selectedVillage = if (selectedVillage == desa) null else desa },
+                                label = { Text(desa) }
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    color = if (draftSelection.isEmpty()) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { draftSelection = emptyMap() }
+                        .testTag("multi_rembug_select_all_none")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Semua Rembug (Tanpa Filter)",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        if (draftSelection.isEmpty()) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = "Dipilih",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+
+                if (filtered.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = {
+                                val next = LinkedHashMap(draftSelection)
+                                if (allFilteredSelected) {
+                                    filtered.forEach { next.remove(it.name.trim().lowercase()) }
+                                } else {
+                                    filtered.forEach { r ->
+                                        val key = r.name.trim().lowercase()
+                                        if (key.isNotEmpty()) next[key] = r.name.trim()
+                                    }
+                                }
+                                draftSelection = next
+                            },
+                            modifier = Modifier.testTag("multi_rembug_toggle_visible_button")
+                        ) {
+                            Text(
+                                text = when {
+                                    allFilteredSelected && selectedVillage != null -> "Batal pilih $selectedVillage"
+                                    allFilteredSelected -> "Batal pilih semua tampil"
+                                    selectedVillage != null -> "Pilih semua $selectedVillage (${filtered.size})"
+                                    else -> "Pilih semua tampil (${filtered.size})"
+                                },
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        if (draftSelection.isNotEmpty()) {
+                            TextButton(
+                                onClick = { draftSelection = emptyMap() },
+                                modifier = Modifier.testTag("multi_rembug_clear_button")
+                            ) {
+                                Text(
+                                    text = "Reset",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (filtered.isEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("Rembug tidak ditemukan", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Coba ubah kata kunci atau filter desa.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                    ) {
+                        items(filtered, key = { it.id }) { r ->
+                            val isSelected = draftSelection.containsKey(r.name.trim().lowercase())
+                            val count = memberCountByRembugKey["${r.village.trim().lowercase()}|${r.name.trim().lowercase()}"] ?: 0
+                            Surface(
+                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                else MaterialTheme.colorScheme.surfaceContainerLow,
+                                shape = RoundedCornerShape(14.dp),
+                                border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { toggleRembug(r) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Groups,
+                                        contentDescription = null,
+                                        tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = r.name,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            if (r.village.isNotBlank()) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.LocationOn,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                                Text(
+                                                    text = r.village,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            if (count > 0) {
+                                                Text(
+                                                    text = (if (r.village.isNotBlank()) "• " else "") + "$count anggota",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Checkbox(
+                                        checked = isSelected,
+                                        onCheckedChange = { toggleRembug(r) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Batal")
+                    }
+                    Button(
+                        onClick = { onConfirm(draftSelection.values.toList()) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.testTag("multi_rembug_confirm_button")
+                    ) {
+                        Text(
+                            if (draftSelection.isEmpty()) "Terapkan (Semua)"
+                            else "Terapkan (${draftSelection.size})"
+                        )
+                    }
                 }
             }
         }

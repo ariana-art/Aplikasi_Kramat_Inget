@@ -125,19 +125,19 @@ fun MainAppScaffold(
     val chatReadMap by AppPrefsStore.chatReadTimestamps.collectAsStateWithLifecycle()
     val appPrefs by AppPrefsStore.state.collectAsStateWithLifecycle()
 
-    // Apply optional Rembug filter for Akun Umum
+    // Apply optional Rembug filter (supports multi-rembug) for Akun Umum
     val rembugFilter = if (!isAdmin) activeAccount.rembugFilter.trim() else ""
     val scopedBills = remember(allBills, rembugFilter) {
         if (rembugFilter.isBlank()) allBills
-        else allBills.filter { it.groupName.equals(rembugFilter, ignoreCase = true) }
+        else allBills.filter { com.example.data.model.matchesRembugFilter(it.groupName, rembugFilter) }
     }
     val scopedRembug = remember(allRembug, rembugFilter) {
         if (rembugFilter.isBlank()) allRembug
-        else allRembug.filter { it.name.equals(rembugFilter, ignoreCase = true) }
+        else allRembug.filter { com.example.data.model.matchesRembugFilter(it.name, rembugFilter) }
     }
     val scopedMembers = remember(allMembers, rembugFilter) {
         if (rembugFilter.isBlank()) allMembers
-        else allMembers.filter { it.rembugName.equals(rembugFilter, ignoreCase = true) }
+        else allMembers.filter { com.example.data.model.matchesRembugFilter(it.rembugName, rembugFilter) }
     }
     // Strictly per-account reminders for local notifications & Daily Summary counts
     val myNotificationBills = remember(allBills, activeAccount.displayName) {
@@ -1104,7 +1104,7 @@ fun MainAppScaffold(
                             displayName = activeAccount.displayName,
                             isAdmin = false,
                             roleSubtitle = if (activeAccount.rembugFilter.isNotBlank()) {
-                                "Petugas • ${activeAccount.rembugFilter}"
+                                "Petugas • ${com.example.data.model.formatRembugFilterLabel(activeAccount.rembugFilter)}"
                             } else {
                                 "Petugas • Kramat Inget"
                             },

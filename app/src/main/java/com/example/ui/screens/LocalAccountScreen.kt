@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.AccountRole
@@ -308,7 +309,7 @@ fun LocalAccountScreen(
                                                     style = MaterialTheme.typography.titleMedium
                                                 )
                                                 val scope = if (acc.rembugFilter.isNotBlank())
-                                                    " • Rembug: ${acc.rembugFilter}" else ""
+                                                    " • Rembug: ${com.example.data.model.formatRembugFilterLabel(acc.rembugFilter)}" else ""
                                                 Text(
                                                     text = "Akun Petugas • Pengingat & Histori$scope",
                                                     style = MaterialTheme.typography.bodySmall,
@@ -489,9 +490,9 @@ private fun CreateLocalAccountDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = if (rembugFilter.isBlank()) "Filter Rembug: Semua Rembug"
-                            else "Filter Rembug: $rembugFilter",
-                            maxLines = 1
+                            text = "Filter Rembug: ${com.example.data.model.formatRembugFilterLabel(rembugFilter)}",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -521,14 +522,13 @@ private fun CreateLocalAccountDialog(
     )
 
     if (showRembugPicker) {
-        RembugPickerDialog(
+        MultiRembugPickerDialog(
             rembugList = rembugList,
             members = emptyList(),
-            selectedRembug = rembugList.firstOrNull { it.name.equals(rembugFilter, ignoreCase = true) },
-            allowClearAll = true,
+            selectedRembugNames = com.example.data.model.parseRembugFilter(rembugFilter),
             onDismiss = { showRembugPicker = false },
-            onSelect = { picked ->
-                rembugFilter = picked?.name.orEmpty()
+            onConfirm = { pickedNames ->
+                rembugFilter = com.example.data.model.encodeRembugFilter(pickedNames)
                 showRembugPicker = false
             }
         )

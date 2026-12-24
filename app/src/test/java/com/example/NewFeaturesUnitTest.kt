@@ -176,4 +176,29 @@ class NewFeaturesUnitTest {
         val empty = performGlobalSearch("   ", bills, rembugs, members)
         assertEquals(0, empty.totalCount)
     }
+
+    @Test
+    fun multiRembugFilterSupportsMultipleValuesAndBackwardCompat() {
+        assertEquals(emptyList<String>(), com.example.data.model.parseRembugFilter(""))
+        assertEquals(listOf("061.A/ARAB SAUDI"), com.example.data.model.parseRembugFilter("061.A/ARAB SAUDI"))
+
+        val encoded = com.example.data.model.encodeRembugFilter(
+            listOf("061.A/ARAB SAUDI", "062.A/TURKEY", "061.a/arab saudi", "063.A/JERMAN")
+        )
+        assertEquals("061.A/ARAB SAUDI||062.A/TURKEY||063.A/JERMAN", encoded)
+        assertTrue(com.example.data.model.matchesRembugFilter("062.a/turkey", encoded))
+        assertFalse(com.example.data.model.matchesRembugFilter("065.A/BELANDA", encoded))
+        assertTrue(com.example.data.model.matchesRembugFilter("065.A/BELANDA", ""))
+
+        assertEquals("Semua Rembug", com.example.data.model.formatRembugFilterLabel(""))
+        assertEquals("061.A/ARAB SAUDI", com.example.data.model.formatRembugFilterLabel("061.A/ARAB SAUDI"))
+        assertEquals(
+            "061.A/ARAB SAUDI, 062.A/TURKEY +1 lainnya",
+            com.example.data.model.formatRembugFilterLabel(encoded)
+        )
+        assertEquals(
+            "3 Rembug dipilih",
+            com.example.data.model.formatRembugFilterShortLabel(encoded)
+        )
+    }
 }

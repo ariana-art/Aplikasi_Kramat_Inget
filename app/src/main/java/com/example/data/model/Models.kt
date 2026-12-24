@@ -141,6 +141,65 @@ data class LocalAccount(
     val createdAtMillis: Long = 0L
 )
 
+const val REMBUG_FILTER_DELIMITER = "||"
+
+fun parseRembugFilter(raw: String?): List<String> {
+    if (raw.isNullOrBlank()) return emptyList()
+    val seen = LinkedHashSet<String>()
+    val result = mutableListOf<String>()
+    raw.split(REMBUG_FILTER_DELIMITER).forEach { part ->
+        val cleaned = part.trim()
+        if (cleaned.isNotEmpty()) {
+            val key = cleaned.lowercase()
+            if (seen.add(key)) {
+                result.add(cleaned)
+            }
+        }
+    }
+    return result
+}
+
+fun encodeRembugFilter(names: Collection<String>): String {
+    val seen = LinkedHashSet<String>()
+    val result = mutableListOf<String>()
+    names.forEach { part ->
+        val cleaned = part.trim()
+        if (cleaned.isNotEmpty()) {
+            val key = cleaned.lowercase()
+            if (seen.add(key)) {
+                result.add(cleaned)
+            }
+        }
+    }
+    return result.joinToString(REMBUG_FILTER_DELIMITER)
+}
+
+fun matchesRembugFilter(rembugName: String, rawFilter: String?): Boolean {
+    val selected = parseRembugFilter(rawFilter)
+    if (selected.isEmpty()) return true
+    val target = rembugName.trim()
+    return selected.any { it.equals(target, ignoreCase = true) }
+}
+
+fun formatRembugFilterLabel(rawFilter: String?, emptyLabel: String = "Semua Rembug"): String {
+    val selected = parseRembugFilter(rawFilter)
+    return when (selected.size) {
+        0 -> emptyLabel
+        1 -> selected.first()
+        2 -> "${selected[0]}, ${selected[1]}"
+        else -> "${selected[0]}, ${selected[1]} +${selected.size - 2} lainnya"
+    }
+}
+
+fun formatRembugFilterShortLabel(rawFilter: String?, emptyLabel: String = "Semua Rembug"): String {
+    val selected = parseRembugFilter(rawFilter)
+    return when (selected.size) {
+        0 -> emptyLabel
+        1 -> selected.first()
+        else -> "${selected.size} Rembug dipilih"
+    }
+}
+
 data class Rembug(
     val id: String,
     val code: String,

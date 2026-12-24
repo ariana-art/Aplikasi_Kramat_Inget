@@ -815,7 +815,7 @@ fun DatabaseScreen(
                                     Text(
                                         text = acc.role.label +
                                             if (acc.role == AccountRole.UMUM && acc.rembugFilter.isNotBlank())
-                                                " • Rembug: ${acc.rembugFilter}"
+                                                " • Rembug: ${com.example.data.model.formatRembugFilterLabel(acc.rembugFilter)}"
                                             else "",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant

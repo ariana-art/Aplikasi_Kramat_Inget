@@ -144,7 +144,7 @@ fun GeneralReminderHomeScreen(
                 bill.createdBy.isBlank() &&
                 bill.amount <= 0L
             if (isPlaceholderWaiting) return@filter false
-            val matchRembugScope = !onlyMyRembug || rf.isBlank() || bill.groupName.equals(rf, ignoreCase = true)
+            val matchRembugScope = !onlyMyRembug || com.example.data.model.matchesRembugFilter(bill.groupName, rf)
             val matchStatusAndDate = matchesBillFilter(
                 bill = bill,
                 filter = selectedFilter,
@@ -241,7 +241,7 @@ fun GeneralReminderHomeScreen(
                     FilterChip(
                         selected = onlyMyRembug,
                         onClick = { onlyMyRembug = true },
-                        label = { Text("Rembug: ${account.rembugFilter}") }
+                        label = { Text("Rembug: ${com.example.data.model.formatRembugFilterShortLabel(account.rembugFilter)}") }
                     )
                 }
             }
@@ -397,7 +397,7 @@ fun GeneralAccountScreen(
     val reminderSubtitle = remember(dailyEnabled, reminderHour, reminderMinute, remindDaysBefore, rembugFilter) {
         val status = if (dailyEnabled) "Aktif ${formatTimeHM(reminderHour, reminderMinute)}" else "Nonaktif"
         val daysText = if (remindDaysBefore == 0) "Hari H" else "H-$remindDaysBefore"
-        val scope = rembugFilter.ifBlank { "Semua Rembug" }
+        val scope = com.example.data.model.formatRembugFilterShortLabel(rembugFilter)
         "$status • $daysText • $scope"
     }
     val syncSubtitle = remember(isSyncing, pendingSyncCount) {
@@ -690,8 +690,7 @@ fun GeneralAccountScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = if (rembugFilter.isBlank()) "Filter Rembug Default: Semua Rembug"
-                                    else "Filter Rembug Default: $rembugFilter",
+                                    text = "Filter Rembug Default: ${com.example.data.model.formatRembugFilterLabel(rembugFilter)}",
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -752,14 +751,13 @@ fun GeneralAccountScreen(
     }
 
     if (showRembugPicker) {
-        RembugPickerDialog(
+        MultiRembugPickerDialog(
             rembugList = rembugList,
             members = emptyList(),
-            selectedRembug = rembugList.firstOrNull { it.name.equals(rembugFilter, ignoreCase = true) },
-            allowClearAll = true,
+            selectedRembugNames = com.example.data.model.parseRembugFilter(rembugFilter),
             onDismiss = { showRembugPicker = false },
-            onSelect = { picked ->
-                rembugFilter = picked?.name.orEmpty()
+            onConfirm = { pickedNames ->
+                rembugFilter = com.example.data.model.encodeRembugFilter(pickedNames)
                 showRembugPicker = false
             }
         )
