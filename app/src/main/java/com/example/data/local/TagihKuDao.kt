@@ -156,4 +156,23 @@ interface TagihKuDao {
 
     @Query("DELETE FROM activity_logs")
     suspend fun clearActivityLogs()
+
+    // --- Bukti Transfer Anggota ---
+    @Query("SELECT * FROM transfer_proofs ORDER BY transferDateMillis DESC, createdAtMillis DESC")
+    fun observeTransferProofs(): Flow<List<TransferProofEntity>>
+
+    @Query("SELECT * FROM transfer_proofs ORDER BY transferDateMillis DESC, createdAtMillis DESC")
+    suspend fun getAllTransferProofsOnce(): List<TransferProofEntity>
+
+    @Query("SELECT * FROM transfer_proofs WHERE id = :id LIMIT 1")
+    suspend fun getTransferProofById(id: String): TransferProofEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTransferProof(proof: TransferProofEntity)
+
+    @Query("UPDATE transfer_proofs SET photoUrl = :url, syncPending = 0, updatedAtMillis = :now WHERE id = :id")
+    suspend fun markTransferProofUploaded(id: String, url: String, now: Long)
+
+    @Query("DELETE FROM transfer_proofs WHERE id = :id")
+    suspend fun deleteTransferProofById(id: String)
 }

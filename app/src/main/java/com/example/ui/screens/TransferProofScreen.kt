@@ -1,0 +1,781 @@
+package com.example.ui.screens
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.model.LocalAccount
+import com.example.data.model.Member
+import com.example.data.model.Rembug
+import com.example.data.model.TransferProof
+import com.example.data.model.formatRupiah
+import com.example.data.model.formatShortDate
+import com.example.data.model.startOfDayMillis
+import com.example.ui.viewmodel.TransferProofViewModel
+import java.io.File
+import java.util.Calendar
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * Rekap Bukti Transfer anggota.
+ *
+ * Form: Desa → Rembug → Anggota, Tanggal Transaksi, Tanggal Transfer, dan Foto bukti.
+ * Daftar rekap bisa difilter per tanggal transaksi; foto diunggah ke Drive lalu
+ * link-nya tersimpan di spreadsheet.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun TransferProofScreen(
+    rembugList: List<Rembug>,
+    members: List<Member>,
+    activeAccount: LocalAccount,
+    appsScriptUrl: String,
+    viewModel: TransferProofViewModel,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val proofs by viewModel.proofs.collectAsStateWithLifecycle()
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+
+    var showForm by rememberSaveable { mutableStateOf(false) }
+    var filterDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showFilterDialog by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(message) {
+        message?.let { viewModel.clearMessage() }
+    }
+
+    val filteredProofs = remember(proofs, filterDate) {
+        val day = filterDate
+        if (day == null) proofs
+        else proofs.filter { startOfDayMillis(it.transactionDateMillis) == startOfDayMillis(day) }
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = { showForm = true },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f).testTag("transfer_proof_add_button")
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("Tambah Bukti")
+                }
+                OutlinedButton(
+                    onClick = { showFilterDialog = true },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.testTag("transfer_proof_filter_button")
+                ) {
+                    Icon(Icons.Filled.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text(if (filterDate == null) "Semua" else formatShortDate(filterDate!!))
+                }
+            }
+        }
+
+        if (busy) {
+            item {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+
+        if (filteredProofs.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Image,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(30.dp)
+                        )
+                        Text(
+                            text = "Belum ada bukti transfer",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Text(
+                            text = if (filterDate == null) {
+                                "Ketuk “Tambah Bukti” untuk mencatat transfer anggota."
+                            } else {
+                                "Tidak ada bukti transfer pada tanggal ini."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        items(filteredProofs, key = { it.id }) { proof ->
+            TransferProofRow(
+                proof = proof,
+                onOpenPhoto = { openProofPhoto(context, proof) },
+                onUpload = { viewModel.uploadToSheet(proof, appsScriptUrl) },
+                onDelete = { viewModel.deleteProof(proof) }
+            )
+        }
+
+        item { Spacer(modifier = Modifier.height(8.dp)) }
+    }
+
+    if (showForm) {
+        TransferProofFormDialog(
+            rembugList = rembugList,
+            members = members,
+            activeAccount = activeAccount,
+            onDismiss = { showForm = false },
+            onSave = { proof, uploadNow ->
+                viewModel.saveLocally(proof) { saved ->
+                    showForm = false
+                    if (uploadNow) viewModel.uploadToSheet(saved, appsScriptUrl)
+                }
+            }
+        )
+    }
+
+    if (showFilterDialog) {
+        val dateState = rememberDatePickerState(initialSelectedDateMillis = filterDate)
+        DatePickerDialog(
+            onDismissRequest = { showFilterDialog = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    filterDate = dateState.selectedDateMillis?.let(::utcPickerToLocalDay)
+                    showFilterDialog = false
+                }) { Text("Terapkan") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    filterDate = null
+                    showFilterDialog = false
+                }) { Text("Hapus Filter") }
+            }
+        ) {
+            DatePicker(state = dateState)
+        }
+    }
+}
+
+@Composable
+private fun TransferProofRow(
+    proof: TransferProof,
+    onOpenPhoto: () -> Unit,
+    onUpload: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = proof.memberName.ifBlank { "Tanpa nama" },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = listOfNotNull(
+                            proof.rembugName.takeIf { it.isNotBlank() },
+                            proof.village.takeIf { it.isNotBlank() }?.let { "Desa $it" }
+                        ).joinToString(" • ").ifBlank { "-" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (proof.amount > 0L) {
+                    Text(
+                        text = formatRupiah(proof.amount),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Transaksi: ${formatShortDate(proof.transactionDateMillis)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Transfer: ${formatShortDate(proof.transferDateMillis)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (proof.isUploaded) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    }
+                ) {
+                    Text(
+                        text = if (proof.isUploaded) "Terkirim" else "Belum terkirim",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (proof.isUploaded) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                if (proof.hasPhoto) {
+                    TextButton(onClick = onOpenPhoto) {
+                        Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text("Foto")
+                    }
+                }
+                if (!proof.isUploaded) {
+                    TextButton(onClick = onUpload) {
+                        Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text("Kirim")
+                    }
+                }
+                TextButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun TransferProofFormDialog(
+    rembugList: List<Rembug>,
+    members: List<Member>,
+    activeAccount: LocalAccount,
+    onDismiss: () -> Unit,
+    onSave: (TransferProof, Boolean) -> Unit
+) {
+    val context = LocalContext.current
+
+    var village by rememberSaveable { mutableStateOf("") }
+    var rembugId by rememberSaveable { mutableStateOf("") }
+    var rembugName by rememberSaveable { mutableStateOf("") }
+    var memberId by rememberSaveable { mutableStateOf("") }
+    var memberName by rememberSaveable { mutableStateOf("") }
+    var memberCode by rememberSaveable { mutableStateOf("") }
+
+    var transactionDate by rememberSaveable { mutableStateOf(startOfDayMillis(System.currentTimeMillis())) }
+    var transferDate by rememberSaveable { mutableStateOf(startOfDayMillis(System.currentTimeMillis())) }
+    var amountText by rememberSaveable { mutableStateOf("") }
+    var notes by rememberSaveable { mutableStateOf("") }
+    var photoPath by rememberSaveable { mutableStateOf("") }
+    var uploadNow by rememberSaveable { mutableStateOf(true) }
+
+    var picker by remember { mutableStateOf<ProofPicker?>(null) }
+    var showTransactionPicker by remember { mutableStateOf(false) }
+    var showTransferPicker by remember { mutableStateOf(false) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+
+    val villages = remember(rembugList) {
+        rembugList.map { it.village.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+    }
+    val rembugOptions = remember(rembugList, village) {
+        if (village.isBlank()) rembugList else rembugList.filter { it.village.trim().equals(village, true) }
+    }
+    val memberOptions = remember(members, rembugId, rembugName) {
+        members.filter { member ->
+            (rembugId.isNotBlank() && member.rembugId == rembugId) ||
+                (rembugId.isBlank() && rembugName.isNotBlank() &&
+                    member.rembugName.equals(rembugName, ignoreCase = true))
+        }
+    }
+
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok) photoPath = pendingCameraFile?.absolutePath.orEmpty()
+    }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            copyUriToProofFile(context, uri)?.let { photoPath = it.absolutePath }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Bukti Transfer Baru") },
+        confirmButton = {
+            TextButton(onClick = {
+                val id = "tp_" + UUID.randomUUID().toString().take(12)
+                val proof = TransferProof(
+                    id = id,
+                    village = village,
+                    rembugName = rembugName,
+                    memberId = memberId,
+                    memberCode = memberCode,
+                    memberName = memberName,
+                    transactionDateMillis = transactionDate,
+                    transferDateMillis = transferDate,
+                    amount = amountText.filter(Char::isDigit).toLongOrNull() ?: 0L,
+                    notes = notes.trim(),
+                    photoPath = photoPath,
+                    createdBy = activeAccount.displayName
+                )
+                onSave(proof, uploadNow)
+            }) { Text("Simpan") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(430.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item {
+                        PickerField(
+                            label = "1. Desa",
+                            value = village,
+                            placeholder = "Pilih desa",
+                            onClick = { picker = ProofPicker.VILLAGE }
+                        )
+                    }
+                    item {
+                        PickerField(
+                            label = "2. Rembug",
+                            value = rembugName,
+                            placeholder = "Pilih rembug",
+                            onClick = { picker = ProofPicker.REMBUG }
+                        )
+                    }
+                    item {
+                        PickerField(
+                            label = "3. Anggota",
+                            value = memberName,
+                            placeholder = "Pilih anggota",
+                            onClick = { picker = ProofPicker.MEMBER }
+                        )
+                    }
+                    item {
+                        PickerField(
+                            label = "4. Tanggal Transaksi",
+                            value = formatShortDate(transactionDate),
+                            placeholder = "Pilih tanggal",
+                            onClick = { showTransactionPicker = true }
+                        )
+                    }
+                    item {
+                        PickerField(
+                            label = "5. Tanggal Transfer",
+                            value = formatShortDate(transferDate),
+                            placeholder = "Pilih tanggal",
+                            onClick = { showTransferPicker = true }
+                        )
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = amountText.filter(Char::isDigit).let { digits ->
+                                if (digits.isBlank()) "" else formatThousandsInput(digits)
+                            },
+                            onValueChange = { amountText = it.filter(Char::isDigit) },
+                            label = { Text("Nominal Transfer (opsional)") },
+                            prefix = { Text("Rp ") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = notes,
+                            onValueChange = { notes = it },
+                            label = { Text("Catatan (opsional)") },
+                            maxLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    item {
+                        Text(
+                            text = "6. Bukti Transfer (foto)",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                    item {
+                        photoPath.takeIf { it.isNotBlank() }?.let { path ->
+                            val bitmap = remember(path) {
+                                runCatching { BitmapFactory.decodeFile(path) }.getOrNull()?.asImageBitmap()
+                            }
+                            if (bitmap != null) {
+                                Image(
+                                    bitmap = bitmap,
+                                    contentDescription = "Bukti transfer",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(120.dp)
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    val file = createProofFile(context)
+                                    pendingCameraFile = file
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        file
+                                    )
+                                    takePicture.launch(uri)
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.size(4.dp))
+                                Text("Kamera")
+                            }
+                            OutlinedButton(
+                                onClick = { pickImage.launch("image/*") },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.size(4.dp))
+                                Text("Galeri")
+                            }
+                        }
+                    }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Kirim ke spreadsheet setelah simpan",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(checked = uploadNow, onCheckedChange = { uploadNow = it })
+                        }
+                    }
+                    item {
+                        Text(
+                            text = "Foto akan diunggah ke Google Drive dan link-nya dicatat di sheet " +
+                                "DATA BUKTI TRANSFER.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    item { HorizontalDivider() }
+                }
+            }
+        }
+    )
+
+    // Picker dialogs
+    picker?.let { current ->
+        val (title, options) = when (current) {
+            ProofPicker.VILLAGE -> "Pilih Desa" to villages
+            ProofPicker.REMBUG -> "Pilih Rembug" to rembugOptions.map { it.name }
+            ProofPicker.MEMBER -> "Pilih Anggota" to memberOptions.map { it.fullName }
+        }
+        AlertDialog(
+            onDismissRequest = { picker = null },
+            title = { Text(title) },
+            confirmButton = { TextButton(onClick = { picker = null }) { Text("Tutup") } },
+            text = {
+                LazyColumn(modifier = Modifier.height(320.dp)) {
+                    items(options) { option ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    when (current) {
+                                        ProofPicker.VILLAGE -> {
+                                            village = option
+                                            rembugId = ""
+                                            rembugName = ""
+                                            memberId = ""
+                                            memberName = ""
+                                            memberCode = ""
+                                        }
+                                        ProofPicker.REMBUG -> {
+                                            val rembug = rembugOptions.firstOrNull { it.name == option }
+                                            rembugName = option
+                                            rembugId = rembug?.id.orEmpty()
+                                            if (village.isBlank()) village = rembug?.village.orEmpty()
+                                            memberId = ""
+                                            memberName = ""
+                                            memberCode = ""
+                                        }
+                                        ProofPicker.MEMBER -> {
+                                            val member = memberOptions.firstOrNull { it.fullName == option }
+                                            memberName = option
+                                            memberId = member?.id.orEmpty()
+                                            memberCode = member?.memberCode.orEmpty()
+                                            if (rembugName.isBlank()) rembugName = member?.rembugName.orEmpty()
+                                            if (village.isBlank()) village = member?.village.orEmpty()
+                                        }
+                                    }
+                                    picker = null
+                                }
+                                .padding(vertical = 12.dp)
+                        ) {
+                            Text(option.ifBlank { "-" }, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    if (showTransactionPicker) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = transactionDate)
+        DatePickerDialog(
+            onDismissRequest = { showTransactionPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    transactionDate = state.selectedDateMillis?.let(::utcPickerToLocalDay) ?: transactionDate
+                    showTransactionPicker = false
+                }) { Text("Pilih") }
+            }
+        ) { DatePicker(state = state) }
+    }
+
+    if (showTransferPicker) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = transferDate)
+        DatePickerDialog(
+            onDismissRequest = { showTransferPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    transferDate = state.selectedDateMillis?.let(::utcPickerToLocalDay) ?: transferDate
+                    showTransferPicker = false
+                }) { Text("Pilih") }
+            }
+        ) { DatePicker(state = state) }
+    }
+}
+
+private enum class ProofPicker { VILLAGE, REMBUG, MEMBER }
+
+@Composable
+private fun PickerField(
+    label: String,
+    value: String,
+    placeholder: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = value.ifBlank { placeholder },
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.SemiBold
+                    ),
+                    color = if (value.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    Icons.Filled.CalendarMonth,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    }
+}
+
+// --- Helper foto & tanggal ---
+
+private fun createProofFile(context: Context): File {
+    val dir = File(context.filesDir, "transfer_proofs")
+    if (!dir.exists()) dir.mkdirs()
+    return File(dir, "proof_${System.currentTimeMillis()}.jpg")
+}
+
+private fun copyUriToProofFile(context: Context, uri: Uri): File? = runCatching {
+    val target = createProofFile(context)
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        target.outputStream().use { output -> input.copyTo(output) }
+    } ?: return null
+    target
+}.getOrNull()
+
+private fun openProofPhoto(context: Context, proof: TransferProof) {
+    runCatching {
+        if (proof.photoUrl.isNotBlank()) {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(proof.photoUrl))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } else if (proof.photoPath.isNotBlank()) {
+            val file = File(proof.photoPath)
+            if (!file.exists()) return
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "image/jpeg")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            )
+        }
+    }
+}
+
+private fun utcPickerToLocalDay(utcMillis: Long): Long {
+    val utc = Calendar.getInstance(Locale.US).apply {
+        timeZone = java.util.TimeZone.getTimeZone("UTC")
+        timeInMillis = utcMillis
+    }
+    val local = Calendar.getInstance().apply {
+        clear()
+        set(
+            utc.get(Calendar.YEAR),
+            utc.get(Calendar.MONTH),
+            utc.get(Calendar.DAY_OF_MONTH),
+            0, 0, 0
+        )
+    }
+    return local.timeInMillis
+}
+
+private fun formatThousandsInput(digits: String): String {
+    if (digits.isEmpty()) return ""
+    val builder = StringBuilder()
+    var counter = 0
+    for (index in digits.lastIndex downTo 0) {
+        if (counter > 0 && counter % 3 == 0) builder.append('.')
+        builder.append(digits[index])
+        counter++
+    }
+    return builder.reverse().toString()
+}

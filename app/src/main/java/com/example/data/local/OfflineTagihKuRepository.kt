@@ -1393,6 +1393,33 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         )
     }
 
+    // --- Bukti Transfer Anggota ---
+
+    fun observeTransferProofs(): Flow<List<TransferProof>> =
+        dao.observeTransferProofs().map { list -> list.map { it.toDomain() } }
+
+    suspend fun getTransferProofsOnce(): List<TransferProof> = withContext(Dispatchers.IO) {
+        dao.getAllTransferProofsOnce().map { it.toDomain() }
+    }
+
+    suspend fun saveTransferProof(proof: TransferProof): TransferProof = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val entity = proof.copy(
+            createdAtMillis = if (proof.createdAtMillis > 0L) proof.createdAtMillis else now,
+            updatedAtMillis = now
+        ).toEntity()
+        dao.upsertTransferProof(entity)
+        entity.toDomain()
+    }
+
+    suspend fun markTransferProofUploaded(id: String, photoUrl: String) = withContext(Dispatchers.IO) {
+        dao.markTransferProofUploaded(id, photoUrl, System.currentTimeMillis())
+    }
+
+    suspend fun deleteTransferProof(id: String) = withContext(Dispatchers.IO) {
+        dao.deleteTransferProofById(id)
+    }
+
     suspend fun getActiveAccountDomainOnce(): LocalAccount? = withContext(Dispatchers.IO) {
         val activeId = dao.getSyncConfigOnce()?.activeAccountId ?: return@withContext null
         dao.getAccountById(activeId)?.toDomain()
@@ -1545,4 +1572,42 @@ private fun ActivityLogEntity.toDomain() = ActivityLog(
     actorName = actorName,
     actorRole = AccountRole.fromRaw(actorRole),
     createdAtMillis = createdAtMillis
+)
+
+private fun TransferProofEntity.toDomain() = TransferProof(
+    id = id,
+    village = village,
+    rembugName = rembugName,
+    memberId = memberId,
+    memberCode = memberCode,
+    memberName = memberName,
+    transactionDateMillis = transactionDateMillis,
+    transferDateMillis = transferDateMillis,
+    amount = amount,
+    notes = notes,
+    photoPath = photoPath,
+    photoUrl = photoUrl,
+    createdBy = createdBy,
+    syncPending = syncPending,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
+)
+
+private fun TransferProof.toEntity() = TransferProofEntity(
+    id = id,
+    village = village,
+    rembugName = rembugName,
+    memberId = memberId,
+    memberCode = memberCode,
+    memberName = memberName,
+    transactionDateMillis = transactionDateMillis,
+    transferDateMillis = transferDateMillis,
+    amount = amount,
+    notes = notes,
+    photoPath = photoPath,
+    photoUrl = photoUrl,
+    createdBy = createdBy,
+    syncPending = syncPending,
+    createdAtMillis = createdAtMillis,
+    updatedAtMillis = updatedAtMillis
 )

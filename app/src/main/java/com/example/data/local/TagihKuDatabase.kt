@@ -16,9 +16,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SyncLogEntity::class,
         SyncConfigEntity::class,
         ChatMessageEntity::class,
-        ActivityLogEntity::class
+        ActivityLogEntity::class,
+        TransferProofEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class TagihKuDatabase : RoomDatabase() {
@@ -86,6 +87,33 @@ abstract class TagihKuDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS transfer_proofs (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        village TEXT NOT NULL,
+                        rembugName TEXT NOT NULL,
+                        memberId TEXT NOT NULL,
+                        memberCode TEXT NOT NULL,
+                        memberName TEXT NOT NULL,
+                        transactionDateMillis INTEGER NOT NULL,
+                        transferDateMillis INTEGER NOT NULL,
+                        amount INTEGER NOT NULL DEFAULT 0,
+                        notes TEXT NOT NULL DEFAULT '',
+                        photoPath TEXT NOT NULL DEFAULT '',
+                        photoUrl TEXT NOT NULL DEFAULT '',
+                        createdBy TEXT NOT NULL DEFAULT '',
+                        syncPending INTEGER NOT NULL DEFAULT 1,
+                        createdAtMillis INTEGER NOT NULL DEFAULT 0,
+                        updatedAtMillis INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): TagihKuDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -93,7 +121,7 @@ abstract class TagihKuDatabase : RoomDatabase() {
                     TagihKuDatabase::class.java,
                     "tagihku_offline.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }

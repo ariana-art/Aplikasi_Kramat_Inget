@@ -6,4 +6,7 @@
     <external-cache-path
         name="external_apk_updates"
         path="updates/" />
+    <files-path
+        name="transfer_proofs"
+        path="transfer_proofs/" />
 </paths>

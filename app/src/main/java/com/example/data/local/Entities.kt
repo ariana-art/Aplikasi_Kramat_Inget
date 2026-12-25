@@ -121,3 +121,28 @@ data class ActivityLogEntity(
     val actorRole: String,
     val createdAtMillis: Long
 )
+
+@Entity(tableName = "transfer_proofs")
+data class TransferProofEntity(
+    @PrimaryKey val id: String,
+    val village: String,
+    val rembugName: String,
+    val memberId: String,
+    val memberCode: String,
+    val memberName: String,
+    /** Tanggal transaksi (tagihan/setoran) yang dibuktikan. */
+    val transactionDateMillis: Long,
+    /** Tanggal transfer sebenarnya. */
+    val transferDateMillis: Long,
+    /** Nominal yang ditransfer (opsional, 0 = tidak diisi). */
+    val amount: Long = 0L,
+    val notes: String = "",
+    /** Path file foto lokal (kosong bila tidak ada). */
+    val photoPath: String = "",
+    /** Link foto di Google Drive setelah diunggah ke spreadsheet. */
+    val photoUrl: String = "",
+    val createdBy: String = "",
+    val syncPending: Boolean = true,
+    val createdAtMillis: Long = 0L,
+    val updatedAtMillis: Long = 0L
+)

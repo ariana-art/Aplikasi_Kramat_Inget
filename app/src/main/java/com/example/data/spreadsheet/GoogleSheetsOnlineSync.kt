@@ -59,6 +59,83 @@ object GoogleSheetsOnlineSync {
     const val SHEET_DATA_REMBUG = "DATA REMBUG"
     const val SHEET_DATA_JADWAL = "DATA JADWAL"
     const val SHEET_DATA_CHAT = "DATA CHAT"
+    const val SHEET_DATA_BUKTI_TRANSFER = "DATA BUKTI TRANSFER"
+
+    private val uploadClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(120, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
+    /**
+     * Mengirim bukti transfer ke Google Sheets + mengunggah foto ke Google Drive.
+     * Mengembalikan URL foto (link) yang disimpan di kolom spreadsheet.
+     */
+    suspend fun uploadTransferProof(
+        appsScriptUrl: String,
+        proof: com.example.data.model.TransferProof,
+        photoBase64: String,
+        photoMime: String = "image/jpeg"
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val cleanUrl = appsScriptUrl.trim().ifBlank { DEFAULT_APPS_SCRIPT_URL }
+        if (photoBase64.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Foto bukti transfer belum ada."))
+        }
+
+        val payload = JSONObject().apply {
+            put("action", "upload_bukti_transfer")
+            put("id", proof.id)
+            put("desa", proof.village)
+            put("rembug", proof.rembugName)
+            put("anggota", proof.memberName)
+            put("kodeAnggota", proof.memberCode)
+            put("tanggalTransaksi", formatSheetDate(proof.transactionDateMillis))
+            put("tanggalTransfer", formatSheetDate(proof.transferDateMillis))
+            put("nominal", proof.amount)
+            put("catatan", proof.notes)
+            put("petugas", proof.createdBy)
+            put("fotoBase64", photoBase64)
+            put("fotoMime", photoMime)
+        }
+
+        runCatching {
+            val request = Request.Builder()
+                .url(cleanUrl)
+                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                .header("Accept", "application/json,text/plain,*/*")
+                .build()
+            uploadClient.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Gagal kirim bukti transfer (HTTP ${response.code}).")
+                }
+                if (body.trimStart().startsWith("<!DOCTYPE html", ignoreCase = true) ||
+                    body.trimStart().startsWith("<html", ignoreCase = true)
+                ) {
+                    throw IllegalStateException("URL Apps Script perlu akses 'Anyone' (Siapa saja).")
+                }
+                val json = JSONObject(body)
+                if (!json.optBoolean("ok", false)) {
+                    throw IllegalStateException(
+                        json.optString("error", "Apps Script menolak unggahan bukti transfer.")
+                    )
+                }
+                json.optString("fotoUrl", "").ifBlank {
+                    throw IllegalStateException(
+                        "Apps Script belum mengembalikan link foto. Perbarui & deploy ulang skrip."
+                    )
+                }
+            }
+        }
+    }
+
+    private fun formatSheetDate(millis: Long): String {
+        if (millis <= 0L) return ""
+        return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(millis))
+    }
 
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 

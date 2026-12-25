@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Groups
@@ -59,7 +60,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.model.AccountRole
+import com.example.data.local.OfflineTagihKuRepository
+import com.example.data.local.TagihKuDatabase
 import com.example.data.model.Bill
 import com.example.data.model.BillStatus
 import com.example.data.model.LocalAccount
@@ -80,6 +86,7 @@ import com.example.ui.components.raisedTile3D
 import com.example.ui.viewmodel.AdminTab
 import com.example.ui.viewmodel.GeneralTab
 import com.example.ui.viewmodel.OfflineTagihKuViewModel
+import com.example.ui.viewmodel.TransferProofViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -259,6 +266,16 @@ fun MainAppScaffold(
     var showThemeDialog by rememberSaveable { mutableStateOf(false) }
     var showAdminChat by rememberSaveable { mutableStateOf(false) }
     var showCalculator by rememberSaveable { mutableStateOf(false) }
+    var showTransferProof by rememberSaveable { mutableStateOf(false) }
+    val transferProofViewModel: TransferProofViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                TransferProofViewModel(
+                    OfflineTagihKuRepository(TagihKuDatabase.getInstance(context).dao())
+                )
+            }
+        }
+    )
     var promiseTargetBill by remember { mutableStateOf<Bill?>(null) }
     var whatsAppTargetBill by remember { mutableStateOf<Bill?>(null) }
     val pendingSyncCount = remember(allBills) { allBills.count { it.syncPending } }
@@ -588,6 +605,8 @@ fun MainAppScaffold(
     // Back handler returns to Home hub first
     if (showCalculator) {
         BackHandler { showCalculator = false }
+    } else if (showTransferProof) {
+        BackHandler { showTransferProof = false }
     } else if (isAdmin && showAdminChat) {
         BackHandler { showAdminChat = false }
     } else if (isAdmin && adminTab != AdminTab.HOME) {
@@ -715,6 +734,15 @@ fun MainAppScaffold(
                     accentColor = Color(0xFF7C3AED),
                     testTag = "nav_calculator",
                     onClick = { showAdminChat = false; showCalculator = true }
+                ),
+                HomeMenuIcon(
+                    id = "admin_transfer_proof",
+                    label = "Bukti Transfer",
+                    subtitle = "Rekap transfer anggota",
+                    icon = Icons.Filled.AccountBalanceWallet,
+                    accentColor = Color(0xFF0E9F6E),
+                    testTag = "nav_transfer_proof",
+                    onClick = { showAdminChat = false; showTransferProof = true }
                 )
             )
         } else {
@@ -784,14 +812,24 @@ fun MainAppScaffold(
                     accentColor = Color(0xFF7C3AED),
                     testTag = "nav_calculator",
                     onClick = { showCalculator = true }
+                ),
+                HomeMenuIcon(
+                    id = "gen_transfer_proof",
+                    label = "Bukti Transfer",
+                    subtitle = "Rekap transfer anggota",
+                    icon = Icons.Filled.AccountBalanceWallet,
+                    accentColor = Color(0xFF0E9F6E),
+                    testTag = "nav_transfer_proof",
+                    onClick = { showTransferProof = true }
                 )
             )
         }
     }
 
-    val isOnHome = !showCalculator && if (isAdmin) (!showAdminChat && adminTab == AdminTab.HOME) else (generalTab == GeneralTab.HOME)
+    val isOnHome = !showCalculator && !showTransferProof && if (isAdmin) (!showAdminChat && adminTab == AdminTab.HOME) else (generalTab == GeneralTab.HOME)
     val subScreenHeader = when {
         showCalculator -> "Kalkulator Angsuran" to "Simulasi angsuran pinjaman"
+        showTransferProof -> "Rekap Bukti Transfer" to "Bukti transfer anggota & rekap per tanggal"
         isAdmin && !showAdminChat && adminTab == AdminTab.BILLS -> "Pengingat" to "Daftar tagihan & kunjungan"
         isAdmin && !showAdminChat && adminTab == AdminTab.HISTORY -> "Histori Tagih" to "Riwayat selesai & lunas"
         isAdmin && !showAdminChat && adminTab == AdminTab.REMBUG -> "Data Rembug" to "${allRembug.size} kelompok rembug"
@@ -857,7 +895,7 @@ fun MainAppScaffold(
                 pressedElevation = 4.dp,
                 hoveredElevation = 12.dp
             )
-            if (isAdmin && !showAdminChat && !showCalculator) {
+            if (isAdmin && !showAdminChat && !showCalculator && !showTransferProof) {
                 when (adminTab) {
                     AdminTab.HOME, AdminTab.BILLS -> ExtendedFloatingActionButton(
                         onClick = { updateBillFormTarget(null, null); showBillForm = true },
@@ -895,7 +933,7 @@ fun MainAppScaffold(
                     )
                     else -> Unit
                 }
-            } else if (!isAdmin && !showCalculator && (generalTab == GeneralTab.HOME || generalTab == GeneralTab.REMINDER)) {
+            } else if (!isAdmin && !showCalculator && !showTransferProof && (generalTab == GeneralTab.HOME || generalTab == GeneralTab.REMINDER)) {
                 ExtendedFloatingActionButton(
                     onClick = { updateBillFormTarget(null, null); showBillForm = true },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -939,6 +977,14 @@ fun MainAppScaffold(
             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                 if (showCalculator) {
                     InstallmentCalculatorScreen()
+                } else if (showTransferProof) {
+                    TransferProofScreen(
+                        rembugList = allRembug,
+                        members = allMembers,
+                        activeAccount = activeAccount,
+                        appsScriptUrl = syncConfig.appsScriptUrl,
+                        viewModel = transferProofViewModel
+                    )
                 } else if (isAdmin && showAdminChat) {
                     TeamChatScreen(
                         account = activeAccount,
