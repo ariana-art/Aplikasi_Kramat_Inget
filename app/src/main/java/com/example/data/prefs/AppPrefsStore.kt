@@ -1,0 +1,314 @@
+package com.example.data.prefs
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class AppThemePalette(
+    val displayName: String,
+    val subtitle: String,
+    val seedHex: Long,
+    val gradientStartHex: Long,
+    val gradientMidHex: Long,
+    val gradientEndHex: Long
+) {
+    MINT_TEAL(
+        displayName = "Mint Segar",
+        subtitle = "Toska cerah & kuning hangat",
+        seedHex = 0xFF0D9488,
+        gradientStartHex = 0xFF0F766E,
+        gradientMidHex = 0xFF0D9488,
+        gradientEndHex = 0xFF0EA5E9
+    ),
+    OCEAN_BLUE(
+        displayName = "Biru Samudra",
+        subtitle = "Biru langit bersih & koral",
+        seedHex = 0xFF0284C7,
+        gradientStartHex = 0xFF0369A1,
+        gradientMidHex = 0xFF0284C7,
+        gradientEndHex = 0xFF06B6D4
+    ),
+    ROYAL_INDIGO(
+        displayName = "Indigo Modern",
+        subtitle = "Indigo segar & aksen mint",
+        seedHex = 0xFF4F46E5,
+        gradientStartHex = 0xFF3730A3,
+        gradientMidHex = 0xFF4F46E5,
+        gradientEndHex = 0xFF7C3AED
+    ),
+    SUNSET_CORAL(
+        displayName = "Koral Hangat",
+        subtitle = "Oranye segar & toska tenang",
+        seedHex = 0xFFEA580C,
+        gradientStartHex = 0xFFC2410C,
+        gradientMidHex = 0xFFEA580C,
+        gradientEndHex = 0xFFF59E0B
+    ),
+    BERRY_ROSE(
+        displayName = "Beri Elegan",
+        subtitle = "Rose cerah & amber lembut",
+        seedHex = 0xFFE11D48,
+        gradientStartHex = 0xFFBE123C,
+        gradientMidHex = 0xFFE11D48,
+        gradientEndHex = 0xFFDB2777
+    ),
+    FOREST_LIME(
+        displayName = "Hijau Daun",
+        subtitle = "Hijau natural segar & biru",
+        seedHex = 0xFF16A34A,
+        gradientStartHex = 0xFF15803D,
+        gradientMidHex = 0xFF16A34A,
+        gradientEndHex = 0xFF0D9488
+    );
+
+    companion object {
+        fun fromRaw(raw: String?): AppThemePalette =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MINT_TEAL
+    }
+}
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("Otomatis"),
+    LIGHT("Terang"),
+    DARK("Gelap");
+
+    companion object {
+        fun fromRaw(raw: String?): ThemeMode =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: SYSTEM
+    }
+}
+
+enum class WhatsAppAppOption(val label: String, val packageName: String?) {
+    AUTO("Otomatis", null),
+    WHATSAPP("WhatsApp", "com.whatsapp"),
+    WHATSAPP_BUSINESS("WA Business", "com.whatsapp.w4b");
+
+    companion object {
+        fun fromRaw(raw: String?): WhatsAppAppOption =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: AUTO
+    }
+}
+
+object WhatsAppTemplateDefaults {
+    const val DEFAULT_TEMPLATE =
+        "Halo {nama}, kami dari tim {petugas} (Aplikasi Kramat Inget) mengingatkan jadwal {keperluan} " +
+            "({rembug}{desa_info}) pada {tanggal} pukul {jam}{nominal_info}. {catatan_info}Terima kasih."
+
+    val PLACEHOLDERS = listOf(
+        "{nama}" to "Nama Anggota",
+        "{keperluan}" to "Tagihan / Kunjungan",
+        "{rembug}" to "Nama Rembug",
+        "{desa}" to "Nama Desa",
+        "{tanggal}" to "Tanggal Jadwal",
+        "{jam}" to "Jam Jadwal",
+        "{nominal}" to "Nominal Rp",
+        "{catatan}" to "Catatan",
+        "{status}" to "Status",
+        "{petugas}" to "Nama Petugas"
+    )
+}
+
+data class AppPrefs(
+    val themePalette: AppThemePalette = AppThemePalette.MINT_TEAL,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val waTemplate: String = WhatsAppTemplateDefaults.DEFAULT_TEMPLATE,
+    val waCountryCode: String = "62",
+    val waAppOption: WhatsAppAppOption = WhatsAppAppOption.AUTO,
+    val waTeamName: String = "Kramat Inget",
+    val waTestPhone: String = "",
+    val appLockEnabled: Boolean = false,
+    val appLockPinHash: String = "",
+    val appLockPinSalt: String = "",
+    val bgSyncIntervalMinutes: Long = 15L,
+    val lastBgSyncAtMillis: Long = 0L,
+    val lastBgSyncSummary: String = "",
+    val fcmToken: String = "",
+    val fcmStatusText: String = "Menunggu registrasi...",
+    val fcmTopicsText: String = "",
+    val onboardingCompleted: Boolean = false,
+    val autoCheckUpdate: Boolean = true,
+    val lastUpdateCheckAtMillis: Long = 0L,
+    val skippedUpdateVersion: String = ""
+)
+
+object AppPrefsStore {
+    private const val PREF_NAME = "kramat_inget_app_prefs"
+    private const val KEY_THEME_PALETTE = "theme_palette"
+    private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_WA_TEMPLATE = "wa_template"
+    private const val KEY_WA_COUNTRY_CODE = "wa_country_code"
+    private const val KEY_WA_APP_OPTION = "wa_app_option"
+    private const val KEY_WA_TEAM_NAME = "wa_team_name"
+    private const val KEY_WA_TEST_PHONE = "wa_test_phone"
+    private const val KEY_APP_LOCK_ENABLED = "admin_app_lock_enabled"
+    private const val KEY_APP_LOCK_HASH = "admin_app_lock_hash"
+    private const val KEY_APP_LOCK_SALT = "admin_app_lock_salt"
+    private const val KEY_BG_SYNC_INTERVAL_MIN = "bg_sync_interval_minutes"
+    private const val KEY_LAST_BG_SYNC_MS = "last_bg_sync_at_ms"
+    private const val KEY_LAST_BG_SYNC_SUMMARY = "last_bg_sync_summary"
+    private const val KEY_FCM_TOKEN = "fcm_device_token"
+    private const val KEY_FCM_STATUS = "fcm_status_text"
+    private const val KEY_FCM_TOPICS = "fcm_topics_text"
+    private const val KEY_ONBOARDING_COMPLETED = "initial_onboarding_completed"
+    private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update_enabled"
+    private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_at_ms"
+    private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
+
+    private val _state = MutableStateFlow(AppPrefs())
+    val state: StateFlow<AppPrefs> = _state.asStateFlow()
+
+    @Volatile
+    private var loaded = false
+
+    fun ensureLoaded(context: Context): AppPrefs {
+        if (!loaded) {
+            val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            val savedTemplate = sp.getString(KEY_WA_TEMPLATE, null)
+            val prefs = AppPrefs(
+                themePalette = AppThemePalette.fromRaw(sp.getString(KEY_THEME_PALETTE, null)),
+                themeMode = ThemeMode.fromRaw(sp.getString(KEY_THEME_MODE, null)),
+                waTemplate = if (savedTemplate.isNullOrBlank()) WhatsAppTemplateDefaults.DEFAULT_TEMPLATE else savedTemplate,
+                waCountryCode = sp.getString(KEY_WA_COUNTRY_CODE, "62").orEmpty().filter(Char::isDigit).ifBlank { "62" },
+                waAppOption = WhatsAppAppOption.fromRaw(sp.getString(KEY_WA_APP_OPTION, null)),
+                waTeamName = sp.getString(KEY_WA_TEAM_NAME, "Kramat Inget").orEmpty().ifBlank { "Kramat Inget" },
+                waTestPhone = sp.getString(KEY_WA_TEST_PHONE, "").orEmpty(),
+                appLockEnabled = sp.getBoolean(KEY_APP_LOCK_ENABLED, false),
+                appLockPinHash = sp.getString(KEY_APP_LOCK_HASH, "").orEmpty(),
+                appLockPinSalt = sp.getString(KEY_APP_LOCK_SALT, "").orEmpty(),
+                bgSyncIntervalMinutes = sp.getLong(KEY_BG_SYNC_INTERVAL_MIN, 15L).coerceIn(15L, 120L),
+                lastBgSyncAtMillis = sp.getLong(KEY_LAST_BG_SYNC_MS, 0L),
+                lastBgSyncSummary = sp.getString(KEY_LAST_BG_SYNC_SUMMARY, "").orEmpty(),
+                fcmToken = sp.getString(KEY_FCM_TOKEN, "").orEmpty(),
+                fcmStatusText = sp.getString(KEY_FCM_STATUS, "Menunggu registrasi...").orEmpty().ifBlank { "Menunggu registrasi..." },
+                fcmTopicsText = sp.getString(KEY_FCM_TOPICS, "").orEmpty(),
+                onboardingCompleted = sp.getBoolean(KEY_ONBOARDING_COMPLETED, false),
+                autoCheckUpdate = sp.getBoolean(KEY_AUTO_CHECK_UPDATE, true),
+                lastUpdateCheckAtMillis = sp.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L),
+                skippedUpdateVersion = sp.getString(KEY_SKIPPED_UPDATE_VERSION, "").orEmpty()
+            )
+            _state.value = prefs
+            loaded = true
+        }
+        return _state.value
+    }
+
+    fun update(context: Context, transform: (AppPrefs) -> AppPrefs): AppPrefs {
+        val updated = transform(ensureLoaded(context))
+        val cleanCountry = updated.waCountryCode.filter(Char::isDigit).ifBlank { "62" }
+        val cleanTemplate = updated.waTemplate.ifBlank { WhatsAppTemplateDefaults.DEFAULT_TEMPLATE }
+        val normalized = updated.copy(
+            waCountryCode = cleanCountry,
+            waTemplate = cleanTemplate,
+            bgSyncIntervalMinutes = updated.bgSyncIntervalMinutes.coerceIn(15L, 120L)
+        )
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        sp.edit()
+            .putString(KEY_THEME_PALETTE, normalized.themePalette.name)
+            .putString(KEY_THEME_MODE, normalized.themeMode.name)
+            .putString(KEY_WA_TEMPLATE, normalized.waTemplate)
+            .putString(KEY_WA_COUNTRY_CODE, normalized.waCountryCode)
+            .putString(KEY_WA_APP_OPTION, normalized.waAppOption.name)
+            .putString(KEY_WA_TEAM_NAME, normalized.waTeamName)
+            .putString(KEY_WA_TEST_PHONE, normalized.waTestPhone)
+            .putBoolean(KEY_APP_LOCK_ENABLED, normalized.appLockEnabled)
+            .putString(KEY_APP_LOCK_HASH, normalized.appLockPinHash)
+            .putString(KEY_APP_LOCK_SALT, normalized.appLockPinSalt)
+            .putLong(KEY_BG_SYNC_INTERVAL_MIN, normalized.bgSyncIntervalMinutes)
+            .putLong(KEY_LAST_BG_SYNC_MS, normalized.lastBgSyncAtMillis)
+            .putString(KEY_LAST_BG_SYNC_SUMMARY, normalized.lastBgSyncSummary)
+            .putString(KEY_FCM_TOKEN, normalized.fcmToken)
+            .putString(KEY_FCM_STATUS, normalized.fcmStatusText)
+            .putString(KEY_FCM_TOPICS, normalized.fcmTopicsText)
+            .putBoolean(KEY_ONBOARDING_COMPLETED, normalized.onboardingCompleted)
+            .putBoolean(KEY_AUTO_CHECK_UPDATE, normalized.autoCheckUpdate)
+            .putLong(KEY_LAST_UPDATE_CHECK_MS, normalized.lastUpdateCheckAtMillis)
+            .putString(KEY_SKIPPED_UPDATE_VERSION, normalized.skippedUpdateVersion)
+            .apply()
+        _state.value = normalized
+        return normalized
+    }
+
+    // --- Unread Chat Read & Notified Timestamps (per local account) ---
+    private const val KEY_CHAT_READ_PREFIX = "last_read_chat_ts_"
+    private const val KEY_CHAT_NOTIFIED_PREFIX = "last_notified_chat_ts_"
+    private val _chatReadTimestamps = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val chatReadTimestamps: StateFlow<Map<String, Long>> = _chatReadTimestamps.asStateFlow()
+
+    fun getLastReadChatMillis(context: Context, accountId: String): Long {
+        if (accountId.isBlank()) return 0L
+        val current = _chatReadTimestamps.value[accountId]
+        if (current != null) return current
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val saved = sp.getLong(KEY_CHAT_READ_PREFIX + accountId, 0L)
+        _chatReadTimestamps.value = _chatReadTimestamps.value + (accountId to saved)
+        return saved
+    }
+
+    fun setLastReadChatMillis(context: Context, accountId: String, timestampMillis: Long) {
+        if (accountId.isBlank()) return
+        val prev = getLastReadChatMillis(context, accountId)
+        val next = maxOf(prev, timestampMillis)
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val prevNotified = sp.getLong(KEY_CHAT_NOTIFIED_PREFIX + accountId, 0L)
+        if (next == prev && prevNotified >= next && _chatReadTimestamps.value.containsKey(accountId)) return
+        val editor = sp.edit().putLong(KEY_CHAT_READ_PREFIX + accountId, next)
+        if (next > prevNotified) {
+            editor.putLong(KEY_CHAT_NOTIFIED_PREFIX + accountId, next)
+        }
+        editor.apply()
+        _chatReadTimestamps.value = _chatReadTimestamps.value + (accountId to next)
+    }
+
+    fun getLastNotifiedChatMillis(context: Context, accountId: String): Long {
+        if (accountId.isBlank()) return 0L
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return sp.getLong(KEY_CHAT_NOTIFIED_PREFIX + accountId, 0L)
+    }
+
+    fun setLastNotifiedChatMillis(context: Context, accountId: String, timestampMillis: Long) {
+        if (accountId.isBlank()) return
+        val prev = getLastNotifiedChatMillis(context, accountId)
+        val next = maxOf(prev, timestampMillis)
+        if (next == prev) return
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        sp.edit().putLong(KEY_CHAT_NOTIFIED_PREFIX + accountId, next).apply()
+    }
+
+    // --- Admin Incoming Bill Baseline Tracking ---
+    private const val KEY_ADMIN_SEEN_BILLS_INIT = "admin_seen_bills_initialized"
+    private const val KEY_ADMIN_SEEN_BILLS_SET = "admin_seen_bill_ids"
+
+    fun isAdminSeenBillsInitialized(context: Context): Boolean {
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return sp.getBoolean(KEY_ADMIN_SEEN_BILLS_INIT, false)
+    }
+
+    fun getAdminSeenBillIds(context: Context): Set<String> {
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return sp.getStringSet(KEY_ADMIN_SEEN_BILLS_SET, emptySet()).orEmpty().toSet()
+    }
+
+    fun saveAdminSeenBillIds(context: Context, ids: Set<String>) {
+        // Keep bounded to avoid unbounded SharedPreferences growth
+        val bounded = if (ids.size > 1500) ids.toList().takeLast(1500).toSet() else ids
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        sp.edit()
+            .putBoolean(KEY_ADMIN_SEEN_BILLS_INIT, true)
+            .putStringSet(KEY_ADMIN_SEEN_BILLS_SET, bounded)
+            .apply()
+    }
+
+    // --- One-time opt-in reset for rembug reminders (bundled rembugs previously defaulted to true) ---
+    private const val KEY_REMBUG_REMINDER_OPTIN_MIGRATED = "rembug_reminder_optin_migrated_v1"
+
+    fun isRembugReminderOptInMigrated(context: Context): Boolean {
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        return sp.getBoolean(KEY_REMBUG_REMINDER_OPTIN_MIGRATED, false)
+    }
+
+    fun markRembugReminderOptInMigrated(context: Context) {
+        val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        sp.edit().putBoolean(KEY_REMBUG_REMINDER_OPTIN_MIGRATED, true).apply()
+    }
+}
