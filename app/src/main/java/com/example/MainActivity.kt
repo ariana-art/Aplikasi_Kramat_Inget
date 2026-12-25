@@ -59,7 +59,8 @@ class MainActivity : ComponentActivity() {
             val appPrefs by com.example.data.prefs.AppPrefsStore.state.collectAsStateWithLifecycle()
             TagihKuTheme(
                 palette = appPrefs.themePalette,
-                themeMode = appPrefs.themeMode
+                themeMode = appPrefs.themeMode,
+                fontOption = appPrefs.fontOption
             ) {
                 val database = remember { TagihKuDatabase.getInstance(applicationContext) }
                 val repository = remember { OfflineTagihKuRepository(database.dao()) }

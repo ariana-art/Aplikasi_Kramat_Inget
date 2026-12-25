@@ -13,6 +13,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.data.prefs.AppFontOption
 import com.example.data.prefs.AppThemePalette
 import com.example.data.prefs.ThemeMode
 
@@ -317,6 +318,7 @@ val TagihKuShapes = Shapes(
 fun TagihKuTheme(
     palette: AppThemePalette = AppThemePalette.MINT_TEAL,
     themeMode: ThemeMode = ThemeMode.LIGHT,
+    fontOption: AppFontOption = AppFontOption.PLUS_JAKARTA,
     darkTheme: Boolean? = null,
     content: @Composable () -> Unit
 ) {
@@ -339,7 +341,7 @@ fun TagihKuTheme(
     CompositionLocalProvider(LocalAppAccents provides accents) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = TagihKuTypography,
+            typography = typographyFor(fontOption),
             shapes = TagihKuShapes,
             content = content
         )

@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.prefs.AppFontOption
 
 val OutfitFontFamily = FontFamily(
     Font(R.font.outfit, FontWeight.Normal),
@@ -118,3 +119,35 @@ val TagihKuTypography = Typography(
         letterSpacing = 0.2.sp
     )
 )
+
+/** Keluarga font sesuai opsi yang dipilih pengguna. */
+fun fontFamilyFor(option: AppFontOption): FontFamily = when (option) {
+    AppFontOption.PLUS_JAKARTA -> PlusJakartaSansFontFamily
+    AppFontOption.OUTFIT -> OutfitFontFamily
+    AppFontOption.MONO -> JetBrainsMonoFontFamily
+    AppFontOption.SYSTEM_SANS -> FontFamily.SansSerif
+    AppFontOption.SYSTEM_SERIF -> FontFamily.Serif
+}
+
+/** Typography lengkap dengan keluarga font pilihan pengguna (ukuran tetap). */
+fun typographyFor(option: AppFontOption): Typography {
+    val family = fontFamilyFor(option)
+    val base = TagihKuTypography
+    return Typography(
+        displayLarge = base.displayLarge.copy(fontFamily = family),
+        displayMedium = base.displayMedium.copy(fontFamily = family),
+        displaySmall = base.displaySmall.copy(fontFamily = family),
+        headlineLarge = base.headlineLarge.copy(fontFamily = family),
+        headlineMedium = base.headlineMedium.copy(fontFamily = family),
+        headlineSmall = base.headlineSmall.copy(fontFamily = family),
+        titleLarge = base.titleLarge.copy(fontFamily = family),
+        titleMedium = base.titleMedium.copy(fontFamily = family),
+        titleSmall = base.titleSmall.copy(fontFamily = family),
+        bodyLarge = base.bodyLarge.copy(fontFamily = family),
+        bodyMedium = base.bodyMedium.copy(fontFamily = family),
+        bodySmall = base.bodySmall.copy(fontFamily = family),
+        labelLarge = base.labelLarge.copy(fontFamily = family),
+        labelMedium = base.labelMedium.copy(fontFamily = family),
+        labelSmall = base.labelSmall.copy(fontFamily = family)
+    )
+}

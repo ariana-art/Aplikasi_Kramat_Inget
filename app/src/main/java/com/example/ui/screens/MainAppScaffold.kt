@@ -166,6 +166,8 @@ fun MainAppScaffold(
                 hasNotificationPermission = ReminderScheduler.hasNotificationPermission(context)
                 viewModel.refreshJadwalLive(silentIfFail = true)
                 viewModel.refreshChat(silentIfFail = true)
+                // Cek pembaruan lagi setiap aplikasi kembali aktif (throttle 5 menit)
+                com.example.update.AppUpdateController.checkForUpdate(context, isManual = false)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

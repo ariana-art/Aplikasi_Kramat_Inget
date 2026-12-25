@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -32,11 +33,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -145,6 +149,7 @@ fun HomeHubScreen(
         )
     }
 
+    val homeContext = androidx.compose.ui.platform.LocalContext.current
     val updateState by com.example.update.AppUpdateController.state.collectAsStateWithLifecycle()
     val hasUpdateBanner = updateState is com.example.update.AppUpdateState.UpdateAvailable ||
         updateState is com.example.update.AppUpdateState.Downloading ||
@@ -170,7 +175,23 @@ fun HomeHubScreen(
                 todayCount = summary.todayCount,
                 activeCount = summary.totalCount - summary.paidCount,
                 onOpenThemePicker = onOpenThemePicker,
-                onSwitchAccountClick = onSwitchAccountClick
+                onSwitchAccountClick = onSwitchAccountClick,
+                hasUpdate = hasUpdateBanner,
+                onCheckUpdateClick = {
+                    if (hasUpdateBanner) {
+                        com.example.update.AppUpdateController.openDialog()
+                    } else {
+                        com.example.update.AppUpdateController.checkForUpdate(homeContext, isManual = true)
+                    }
+                }
+            )
+        }
+
+        // 1a. Info Rembug berjalan (marquee) agar teks panjang tetap terbaca
+        item {
+            RembugMarqueeCard(
+                rembugList = rembugList,
+                onClick = { rembug -> onRembugClick(rembug) }
             )
         }
 
@@ -456,7 +477,9 @@ private fun GreetingHeroCard3D(
     todayCount: Int,
     activeCount: Int,
     onOpenThemePicker: () -> Unit,
-    onSwitchAccountClick: () -> Unit
+    onSwitchAccountClick: () -> Unit,
+    hasUpdate: Boolean = false,
+    onCheckUpdateClick: () -> Unit = {}
 ) {
     val accents = LocalAppAccents.current
     val gradient = Brush.linearGradient(colors = accents.heroGradient)
@@ -551,6 +574,31 @@ private fun GreetingHeroCard3D(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
+                        IconButton(
+                            onClick = onCheckUpdateClick,
+                            modifier = Modifier.testTag("home_check_update_button")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (hasUpdate) {
+                                        Badge(containerColor = Color(0xFFFBBF24)) {}
+                                    }
+                                }
+                            ) {
+                                IconOrb3D(
+                                    baseColor = Color.White.copy(alpha = 0.24f),
+                                    size = 40.dp,
+                                    elevation = 4.dp
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.SystemUpdate,
+                                        contentDescription = "Cek Pembaruan",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
                         IconButton(
                             onClick = onOpenThemePicker,
                             modifier = Modifier.testTag("home_theme_picker_button")
@@ -851,5 +899,99 @@ private fun resolveIndonesianGreeting(): String {
         in 11..14 -> "Selamat Siang"
         in 15..17 -> "Selamat Sore"
         else -> "Selamat Malam"
+    }
+}
+
+/**
+ * Ringkasan rembug terdekat dengan teks berjalan (marquee) supaya nama rembug,
+ * desa, jadwal, dan petugas yang panjang tetap terbaca seluruhnya.
+ */
+@Composable
+private fun RembugMarqueeCard(
+    rembugList: List<Rembug>,
+    onClick: (Rembug) -> Unit
+) {
+    if (rembugList.isEmpty()) return
+
+    val nearest = remember(rembugList) {
+        rembugList
+            .map { rembug ->
+                rembug to com.example.data.model.computeNextRembugMeetingMillis(
+                    rembug.meetingDay,
+                    rembug.meetingTime
+                )
+            }
+            .minByOrNull { it.second }
+    } ?: return
+
+    val (rembug, nextMillis) = nearest
+    val scheduleText = listOfNotNull(
+        rembug.meetingDay.takeIf { it.isNotBlank() },
+        rembug.meetingTime.takeIf { it.isNotBlank() }?.let { "pukul $it" }
+    ).joinToString(" ")
+
+    val marqueeText = listOfNotNull(
+        rembug.name.takeIf { it.isNotBlank() },
+        rembug.village.takeIf { it.isNotBlank() }?.let { "Desa $it" },
+        scheduleText.takeIf { it.isNotBlank() },
+        com.example.data.model.formatShortDate(nextMillis).takeIf { it != "-" }?.let { "Berikutnya $it" },
+        rembug.leaderName.takeIf { it.isNotBlank() }?.let { "Petugas: $it" }
+    ).joinToString("   �   ")
+
+    Card3D(
+        shape = RoundedCornerShape(18.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        elevation = 4.dp,
+        lipDepth = 1.5.dp,
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+        onClick = { onClick(rembug) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_rembug_marquee")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Groups,
+                    contentDescription = "Rembug terdekat",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "REMBUG TERDEKAT",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = marqueeText,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier
+                    .size(16.dp)
+                    .rotate(180f)
+            )
+        }
     }
 }

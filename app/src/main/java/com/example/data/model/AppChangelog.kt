@@ -17,6 +17,17 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.1.0",
+            date = "25 Des 2026",
+            title = "Pilihan font, tombol cek update, info rembug berjalan",
+            items = listOf(
+                "5 pilihan font: Plus Jakarta, Outfit, JetBrains Mono, Sistem Sans, dan Sistem Serif.",
+                "Tombol Cek Pembaruan di Beranda (ikon di kartu sambutan) dengan penanda kuning saat ada versi baru.",
+                "Pemeriksaan pembaruan kini juga berjalan setiap aplikasi kembali aktif, bukan hanya saat dibuka.",
+                "Kartu info Rembug terdekat di Beranda memakai teks berjalan agar nama, desa, jadwal, dan petugas terbaca penuh."
+            )
+        ),
+        ChangelogEntry(
             version = "2.0.0",
             date = "25 Des 2026",
             title = "Tampilan baru gaya fintech",

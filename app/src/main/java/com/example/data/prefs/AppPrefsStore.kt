@@ -79,6 +79,22 @@ enum class ThemeMode(val label: String) {
     }
 }
 
+enum class AppFontOption(
+    val label: String,
+    val subtitle: String
+) {
+    PLUS_JAKARTA("Plus Jakarta", "Modern & nyaman dibaca"),
+    OUTFIT("Outfit", "Bulat & ramah"),
+    MONO("JetBrains Mono", "Monospace, rapi untuk angka"),
+    SYSTEM_SANS("Sistem Sans", "Font bawaan HP"),
+    SYSTEM_SERIF("Sistem Serif", "Klasik & tegas");
+
+    companion object {
+        fun fromRaw(raw: String?): AppFontOption =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: PLUS_JAKARTA
+    }
+}
+
 enum class WhatsAppAppOption(val label: String, val packageName: String?) {
     AUTO("Otomatis", null),
     WHATSAPP("WhatsApp", "com.whatsapp"),
@@ -112,6 +128,7 @@ object WhatsAppTemplateDefaults {
 data class AppPrefs(
     val themePalette: AppThemePalette = AppThemePalette.MINT_TEAL,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val fontOption: AppFontOption = AppFontOption.PLUS_JAKARTA,
     val waTemplate: String = WhatsAppTemplateDefaults.DEFAULT_TEMPLATE,
     val waCountryCode: String = "62",
     val waAppOption: WhatsAppAppOption = WhatsAppAppOption.AUTO,
@@ -140,6 +157,7 @@ object AppPrefsStore {
     private const val PREF_NAME = "kramat_inget_app_prefs"
     private const val KEY_THEME_PALETTE = "theme_palette"
     private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_FONT_OPTION = "app_font_option"
     private const val KEY_WA_TEMPLATE = "wa_template"
     private const val KEY_WA_COUNTRY_CODE = "wa_country_code"
     private const val KEY_WA_APP_OPTION = "wa_app_option"
@@ -176,6 +194,7 @@ object AppPrefsStore {
             val prefs = AppPrefs(
                 themePalette = AppThemePalette.fromRaw(sp.getString(KEY_THEME_PALETTE, null)),
                 themeMode = ThemeMode.fromRaw(sp.getString(KEY_THEME_MODE, null)),
+                fontOption = AppFontOption.fromRaw(sp.getString(KEY_FONT_OPTION, null)),
                 waTemplate = if (savedTemplate.isNullOrBlank()) WhatsAppTemplateDefaults.DEFAULT_TEMPLATE else savedTemplate,
                 waCountryCode = sp.getString(KEY_WA_COUNTRY_CODE, "62").orEmpty().filter(Char::isDigit).ifBlank { "62" },
                 waAppOption = WhatsAppAppOption.fromRaw(sp.getString(KEY_WA_APP_OPTION, null)),
@@ -219,6 +238,7 @@ object AppPrefsStore {
         sp.edit()
             .putString(KEY_THEME_PALETTE, normalized.themePalette.name)
             .putString(KEY_THEME_MODE, normalized.themeMode.name)
+            .putString(KEY_FONT_OPTION, normalized.fontOption.name)
             .putString(KEY_WA_TEMPLATE, normalized.waTemplate)
             .putString(KEY_WA_COUNTRY_CODE, normalized.waCountryCode)
             .putString(KEY_WA_APP_OPTION, normalized.waAppOption.name)
