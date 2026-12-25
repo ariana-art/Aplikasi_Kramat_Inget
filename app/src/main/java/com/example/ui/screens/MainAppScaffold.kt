@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
@@ -248,6 +249,7 @@ fun MainAppScaffold(
     }
     var showThemeDialog by rememberSaveable { mutableStateOf(false) }
     var showAdminChat by rememberSaveable { mutableStateOf(false) }
+    var showCalculator by rememberSaveable { mutableStateOf(false) }
     var promiseTargetBill by remember { mutableStateOf<Bill?>(null) }
     var whatsAppTargetBill by remember { mutableStateOf<Bill?>(null) }
     val pendingSyncCount = remember(allBills) { allBills.count { it.syncPending } }
@@ -561,7 +563,9 @@ fun MainAppScaffold(
     }
 
     // Back handler returns to Home hub first
-    if (isAdmin && showAdminChat) {
+    if (showCalculator) {
+        BackHandler { showCalculator = false }
+    } else if (isAdmin && showAdminChat) {
         BackHandler { showAdminChat = false }
     } else if (isAdmin && adminTab != AdminTab.HOME) {
         BackHandler { viewModel.selectAdminTab(AdminTab.HOME) }
@@ -679,6 +683,15 @@ fun MainAppScaffold(
                     badgeCount = pendingSyncCount,
                     testTag = "nav_database",
                     onClick = { viewModel.selectAdminTab(AdminTab.DATABASE) }
+                ),
+                HomeMenuIcon(
+                    id = "admin_calculator",
+                    label = "Kalkulator",
+                    subtitle = "Angsuran pinjaman",
+                    icon = Icons.Filled.Calculate,
+                    accentColor = Color(0xFF7C3AED),
+                    testTag = "nav_calculator",
+                    onClick = { showAdminChat = false; showCalculator = true }
                 )
             )
         } else {
@@ -739,13 +752,23 @@ fun MainAppScaffold(
                     accentColor = Color(0xFF4F46E5),
                     testTag = "nav_account",
                     onClick = { viewModel.selectGeneralTab(GeneralTab.ACCOUNT) }
+                ),
+                HomeMenuIcon(
+                    id = "gen_calculator",
+                    label = "Kalkulator",
+                    subtitle = "Angsuran pinjaman",
+                    icon = Icons.Filled.Calculate,
+                    accentColor = Color(0xFF7C3AED),
+                    testTag = "nav_calculator",
+                    onClick = { showCalculator = true }
                 )
             )
         }
     }
 
-    val isOnHome = if (isAdmin) (!showAdminChat && adminTab == AdminTab.HOME) else (generalTab == GeneralTab.HOME)
+    val isOnHome = !showCalculator && if (isAdmin) (!showAdminChat && adminTab == AdminTab.HOME) else (generalTab == GeneralTab.HOME)
     val subScreenHeader = when {
+        showCalculator -> "Kalkulator Angsuran" to "Simulasi angsuran pinjaman"
         isAdmin && !showAdminChat && adminTab == AdminTab.BILLS -> "Pengingat" to "Daftar tagihan & kunjungan"
         isAdmin && !showAdminChat && adminTab == AdminTab.HISTORY -> "Histori Tagih" to "Riwayat selesai & lunas"
         isAdmin && !showAdminChat && adminTab == AdminTab.REMBUG -> "Data Rembug" to "${allRembug.size} kelompok rembug"
@@ -768,7 +791,7 @@ fun MainAppScaffold(
                 pressedElevation = 4.dp,
                 hoveredElevation = 12.dp
             )
-            if (isAdmin && !showAdminChat) {
+            if (isAdmin && !showAdminChat && !showCalculator) {
                 when (adminTab) {
                     AdminTab.HOME, AdminTab.BILLS -> ExtendedFloatingActionButton(
                         onClick = { updateBillFormTarget(null, null); showBillForm = true },
@@ -806,7 +829,7 @@ fun MainAppScaffold(
                     )
                     else -> Unit
                 }
-            } else if (!isAdmin && (generalTab == GeneralTab.HOME || generalTab == GeneralTab.REMINDER)) {
+            } else if (!isAdmin && !showCalculator && (generalTab == GeneralTab.HOME || generalTab == GeneralTab.REMINDER)) {
                 ExtendedFloatingActionButton(
                     onClick = { updateBillFormTarget(null, null); showBillForm = true },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -848,7 +871,9 @@ fun MainAppScaffold(
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                if (isAdmin && showAdminChat) {
+                if (showCalculator) {
+                    InstallmentCalculatorScreen()
+                } else if (isAdmin && showAdminChat) {
                     TeamChatScreen(
                         account = activeAccount,
                         messages = chatMessages,
