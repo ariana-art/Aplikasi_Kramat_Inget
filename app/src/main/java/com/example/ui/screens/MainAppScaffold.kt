@@ -88,7 +88,9 @@ fun MainAppScaffold(
     deepLinkBillFilter: String? = null,
     onBillFilterDeepLinkConsumed: () -> Unit = {},
     deepLinkOpenRembug: Boolean = false,
-    onOpenRembugConsumed: () -> Unit = {}
+    onOpenRembugConsumed: () -> Unit = {},
+    deepLinkAddBill: Boolean = false,
+    onAddBillConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -516,6 +518,15 @@ fun MainAppScaffold(
                 viewModel.selectGeneralTab(GeneralTab.REMBUG)
             }
             onOpenRembugConsumed()
+        }
+    }
+
+    LaunchedEffect(deepLinkAddBill, isAdmin) {
+        if (deepLinkAddBill) {
+            if (isAdmin) showAdminChat = false
+            updateBillFormTarget(null, null)
+            showBillForm = true
+            onAddBillConsumed()
         }
     }
 

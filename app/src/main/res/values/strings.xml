@@ -37,10 +37,16 @@
     <string name="empty_logs_desc">Riwayat tombol Update Data, impor file CSV/JSON, atau ekspor backup akan tampil di sini.</string>
 
     <string name="widget_title">Kramat Inget</string>
-    <string name="widget_description">Daftar pengingat khusus akun aktif yang bisa di-scroll, lengkap dengan ringkasan Hari Ini, Lewat Tempo, dan Jadwal Rembug.</string>
+    <string name="widget_description">Widget transparan dengan ringkasan sisa tagihan, jumlah hari ini &amp; lewat tempo, daftar pengingat akun aktif yang bisa di-scroll, dan tombol ikon cepat (tambah pengingat, chat tim, rembug, buka aplikasi).</string>
     <string name="widget_account_loading">Memuat akun...</string>
     <string name="widget_label_today">Hari Ini</string>
     <string name="widget_label_overdue">Lewat Tempo</string>
+    <string name="widget_label_outstanding">SISA TAGIHAN</string>
+    <string name="widget_label_quick_actions">AKSI CEPAT</string>
+    <string name="widget_action_add_desc">Tambah pengingat baru</string>
+    <string name="widget_action_chat_desc">Buka Chat Tim</string>
+    <string name="widget_action_rembug_desc">Buka jadwal Rembug</string>
+    <string name="widget_action_open_desc">Buka aplikasi</string>
     <string name="widget_label_my_reminders">PENGINGAT AKUN INI (SCROLL)</string>
     <string name="widget_reminders_empty">Belum ada pengingat aktif yang diinput di akun ini.</string>
     <string name="widget_label_next_rembug">JADWAL REMBUG TERDEKAT</string>

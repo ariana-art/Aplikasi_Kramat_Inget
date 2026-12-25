@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     private var deepLinkOpenChat by mutableStateOf(false)
     private var deepLinkBillFilter by mutableStateOf<String?>(null)
     private var deepLinkOpenRembug by mutableStateOf(false)
+    private var deepLinkAddBill by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
         deepLinkOpenChat = intent?.getBooleanExtra(ReminderScheduler.EXTRA_OPEN_CHAT, false) == true
         deepLinkBillFilter = intent?.getStringExtra(com.example.widget.KramatWidgetUpdater.EXTRA_OPEN_BILL_FILTER)
         deepLinkOpenRembug = intent?.getBooleanExtra(com.example.widget.KramatWidgetUpdater.EXTRA_OPEN_REMBUG, false) == true
+        deepLinkAddBill = intent?.getBooleanExtra(com.example.widget.KramatWidgetUpdater.EXTRA_OPEN_ADD_BILL, false) == true
 
         setContent {
             val appPrefs by com.example.data.prefs.AppPrefsStore.state.collectAsStateWithLifecycle()
@@ -219,7 +221,9 @@ class MainActivity : ComponentActivity() {
                             deepLinkBillFilter = deepLinkBillFilter,
                             onBillFilterDeepLinkConsumed = { deepLinkBillFilter = null },
                             deepLinkOpenRembug = deepLinkOpenRembug,
-                            onOpenRembugConsumed = { deepLinkOpenRembug = false }
+                            onOpenRembugConsumed = { deepLinkOpenRembug = false },
+                            deepLinkAddBill = deepLinkAddBill,
+                            onAddBillConsumed = { deepLinkAddBill = false }
                         )
                     }
                 }
@@ -243,6 +247,9 @@ class MainActivity : ComponentActivity() {
         }
         if (intent.getBooleanExtra(com.example.widget.KramatWidgetUpdater.EXTRA_OPEN_REMBUG, false)) {
             deepLinkOpenRembug = true
+        }
+        if (intent.getBooleanExtra(com.example.widget.KramatWidgetUpdater.EXTRA_OPEN_ADD_BILL, false)) {
+            deepLinkAddBill = true
         }
     }
 }

@@ -20,8 +20,10 @@ import com.example.data.model.BillSource
 import com.example.data.model.BillStatus
 import com.example.data.model.Rembug
 import com.example.data.model.computeNextRembugMeetingMillis
+import com.example.data.model.formatRupiah
 import com.example.data.model.formatShortDate
 import com.example.notifications.BackgroundSyncWorker
+import com.example.notifications.ReminderScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -37,7 +39,9 @@ data class WidgetSummaryData(
     val totalActiveCount: Int,
     val nextRembugName: String,
     val nextRembugSchedule: String,
-    val updatedAtText: String
+    val updatedAtText: String,
+    val outstandingAmountText: String = "Rp 0",
+    val activeCountLabel: String = "0 aktif"
 )
 
 /**
@@ -82,6 +86,7 @@ fun computeWidgetSummary(
     )
     val todayCount = activeBills.count { it.isDueToday(nowMillis) }
     val overdueCount = activeBills.count { it.effectiveStatus(nowMillis) == BillStatus.OVERDUE }
+    val outstandingAmount = activeBills.sumOf { if (it.amount > 0L) it.amount else 0L }
 
     val candidateRembugs = rembugList.filter { it.reminderEnabled }.ifEmpty { rembugList }
     val nearestRembug = candidateRembugs
@@ -115,7 +120,9 @@ fun computeWidgetSummary(
         totalActiveCount = activeBills.size,
         nextRembugName = rembugName,
         nextRembugSchedule = rembugSchedule,
-        updatedAtText = timeFmt.format(Date(nowMillis))
+        updatedAtText = timeFmt.format(Date(nowMillis)),
+        outstandingAmountText = formatRupiah(outstandingAmount),
+        activeCountLabel = "${activeBills.size} aktif"
     )
 }
 
@@ -124,6 +131,7 @@ object KramatWidgetUpdater {
     const val ACTION_REFRESH = "com.example.kramatinget.ACTION_WIDGET_REFRESH"
     const val EXTRA_OPEN_BILL_FILTER = "open_bill_filter"
     const val EXTRA_OPEN_REMBUG = "open_rembug_tab"
+    const val EXTRA_OPEN_ADD_BILL = "open_add_bill"
 
     fun requestUpdate(context: Context) {
         val appCtx = context.applicationContext
@@ -196,7 +204,8 @@ object KramatWidgetUpdater {
         views.setTextViewText(R.id.widget_account_label, summary.activeAccountLabel)
         views.setTextViewText(R.id.widget_count_today, summary.todayCount.toString())
         views.setTextViewText(R.id.widget_count_overdue, summary.overdueCount.toString())
-        views.setTextViewText(R.id.widget_total_reminders, "${summary.totalActiveCount} aktif")
+        views.setTextViewText(R.id.widget_outstanding_amount, summary.outstandingAmountText)
+        views.setTextViewText(R.id.widget_outstanding_meta, summary.activeCountLabel)
         views.setTextViewText(R.id.widget_rembug_name, summary.nextRembugName)
         views.setTextViewText(R.id.widget_rembug_schedule, summary.nextRembugSchedule)
         views.setTextViewText(R.id.widget_updated_at, summary.updatedAtText)
@@ -226,6 +235,10 @@ object KramatWidgetUpdater {
             openAppPendingIntent(context, requestCode = 700_001)
         )
         views.setOnClickPendingIntent(
+            R.id.widget_amount_box,
+            openAppPendingIntent(context, requestCode = 700_006, billFilter = "ALL")
+        )
+        views.setOnClickPendingIntent(
             R.id.widget_tile_today,
             openAppPendingIntent(context, requestCode = 700_002, billFilter = "TODAY")
         )
@@ -236,6 +249,22 @@ object KramatWidgetUpdater {
         views.setOnClickPendingIntent(
             R.id.widget_rembug_box,
             openAppPendingIntent(context, requestCode = 700_004, openRembug = true)
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_action_add,
+            openAppPendingIntent(context, requestCode = 700_007, addBill = true)
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_action_chat,
+            openAppPendingIntent(context, requestCode = 700_008, openChat = true)
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_action_rembug,
+            openAppPendingIntent(context, requestCode = 700_009, openRembug = true)
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_action_open,
+            openAppPendingIntent(context, requestCode = 700_010)
         )
 
         val refreshIntent = Intent(context, KramatSummaryWidgetProvider::class.java).apply {
@@ -255,12 +284,16 @@ object KramatWidgetUpdater {
         context: Context,
         requestCode: Int,
         billFilter: String? = null,
-        openRembug: Boolean = false
+        openRembug: Boolean = false,
+        openChat: Boolean = false,
+        addBill: Boolean = false
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             if (!billFilter.isNullOrBlank()) putExtra(EXTRA_OPEN_BILL_FILTER, billFilter)
             if (openRembug) putExtra(EXTRA_OPEN_REMBUG, true)
+            if (openChat) putExtra(ReminderScheduler.EXTRA_OPEN_CHAT, true)
+            if (addBill) putExtra(EXTRA_OPEN_ADD_BILL, true)
         }
         return PendingIntent.getActivity(
             context,
@@ -319,6 +352,7 @@ private class KramatWidgetReminderFactory(
         val views = RemoteViews(context.packageName, R.layout.widget_reminder_item)
         views.setTextViewText(R.id.widget_item_member, bill.memberName.ifBlank { bill.title })
         val meta = listOfNotNull(
+            if (bill.amount > 0L) formatRupiah(bill.amount) else null,
             bill.parsedPurpose.label,
             bill.groupName.takeIf { it.isNotBlank() }
         ).joinToString(" • ")
@@ -330,30 +364,29 @@ private class KramatWidgetReminderFactory(
         when {
             effectiveStatus == BillStatus.OVERDUE -> {
                 views.setTextViewText(R.id.widget_item_status, "Lewat")
-                views.setTextColor(R.id.widget_item_status, Color.parseColor("#991B1B"))
+                views.setTextColor(R.id.widget_item_status, Color.parseColor("#FEE2E2"))
                 views.setInt(R.id.widget_item_status, "setBackgroundResource", R.drawable.widget_badge_overdue)
             }
             isToday -> {
                 views.setTextViewText(R.id.widget_item_status, "Hari Ini")
-                views.setTextColor(R.id.widget_item_status, Color.parseColor("#92400E"))
+                views.setTextColor(R.id.widget_item_status, Color.parseColor("#FDE68A"))
                 views.setInt(R.id.widget_item_status, "setBackgroundResource", R.drawable.widget_badge_today)
             }
             else -> {
                 views.setTextViewText(R.id.widget_item_status, "Aktif")
-                views.setTextColor(R.id.widget_item_status, Color.parseColor("#0F766E"))
+                views.setTextColor(R.id.widget_item_status, Color.parseColor("#99F6E4"))
                 views.setInt(R.id.widget_item_status, "setBackgroundResource", R.drawable.widget_badge_upcoming)
             }
         }
 
+        // Tapping any part of the row (including the chevron) opens that bill straight away
         val fillInIntent = Intent().apply {
-            val filter = when {
-                effectiveStatus == BillStatus.OVERDUE -> "OVERDUE"
-                isToday -> "TODAY"
-                else -> "ALL"
-            }
-            putExtra(KramatWidgetUpdater.EXTRA_OPEN_BILL_FILTER, filter)
+            putExtra(ReminderScheduler.EXTRA_OPEN_BILL_ID, bill.id)
         }
         views.setOnClickFillInIntent(R.id.widget_item_root, fillInIntent)
+        views.setOnClickFillInIntent(R.id.widget_item_chevron, Intent().apply {
+            putExtra(ReminderScheduler.EXTRA_OPEN_BILL_ID, bill.id)
+        })
         return views
     }
 

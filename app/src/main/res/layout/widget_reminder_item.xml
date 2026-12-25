@@ -9,7 +9,7 @@
     android:orientation="horizontal"
     android:paddingStart="9dp"
     android:paddingTop="6dp"
-    android:paddingEnd="9dp"
+    android:paddingEnd="6dp"
     android:paddingBottom="6dp">
 
     <LinearLayout
@@ -25,7 +25,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Nama Anggota"
-            android:textColor="#0F2120"
+            android:textColor="#FFFFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -37,8 +37,8 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Tagihan • Rembug"
-            android:textColor="#3E5855"
-            android:textSize="10sp" />
+            android:textColor="#B3FFFFFF"
+            android:textSize="9sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -58,8 +58,8 @@
             android:paddingEnd="6dp"
             android:paddingBottom="2dp"
             android:text="Hari Ini"
-            android:textColor="#92400E"
-            android:textSize="9sp"
+            android:textColor="#FCD34D"
+            android:textSize="8sp"
             android:textStyle="bold" />
 
         <TextView
@@ -68,7 +68,16 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:text="24 Des 09:00"
-            android:textColor="#516B68"
-            android:textSize="9sp" />
+            android:textColor="#80FFFFFF"
+            android:textSize="8sp" />
     </LinearLayout>
+
+    <ImageView
+        android:id="@+id/widget_item_chevron"
+        android:layout_width="14dp"
+        android:layout_height="14dp"
+        android:layout_marginStart="2dp"
+        android:contentDescription="@string/widget_action_open_desc"
+        android:src="@drawable/ic_widget_chevron"
+        android:tint="#59FFFFFF" />
 </LinearLayout>

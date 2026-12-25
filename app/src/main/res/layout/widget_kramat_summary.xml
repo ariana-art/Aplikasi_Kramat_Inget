@@ -5,9 +5,12 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_card"
     android:orientation="vertical"
-    android:padding="11dp">
+    android:paddingStart="12dp"
+    android:paddingTop="11dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="11dp">
 
-    <!-- Header Row -->
+    <!-- ================= Header ================= -->
     <LinearLayout
         android:id="@+id/widget_header"
         android:layout_width="match_parent"
@@ -16,16 +19,16 @@
         android:orientation="horizontal">
 
         <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:contentDescription="@string/app_name"
             android:src="@drawable/ic_notif_bell"
-            android:tint="#0D9488" />
+            android:tint="#5EEAD4" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="7dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -36,7 +39,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="@string/widget_title"
-                android:textColor="#0F2120"
+                android:textColor="#FFFFFFFF"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
@@ -47,9 +50,8 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="@string/widget_account_loading"
-                android:textColor="#0D9488"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+                android:textColor="#99FFFFFF"
+                android:textSize="9sp" />
         </LinearLayout>
 
         <TextView
@@ -58,25 +60,87 @@
             android:layout_height="wrap_content"
             android:layout_marginEnd="6dp"
             android:text="--:--"
-            android:textColor="#3E5855"
-            android:textSize="10sp" />
+            android:textColor="#80FFFFFF"
+            android:textSize="9sp" />
 
         <ImageButton
             android:id="@+id/widget_btn_refresh"
             android:layout_width="26dp"
             android:layout_height="26dp"
-            android:background="@drawable/widget_bg_rembug"
+            android:background="@drawable/widget_bg_icon_accent"
             android:contentDescription="@string/widget_refresh_desc"
-            android:padding="4dp"
+            android:padding="5dp"
             android:scaleType="centerInside"
-            android:src="@drawable/ic_widget_refresh" />
+            android:src="@drawable/ic_widget_refresh"
+            android:tint="#5EEAD4" />
     </LinearLayout>
 
-    <!-- Stat Tiles Row: Hari Ini & Lewat Tempo (Khusus Akun Aktif) -->
+    <!-- ================= Outstanding amount ================= -->
+    <LinearLayout
+        android:id="@+id/widget_amount_box"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/widget_bg_item"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="9dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="9dp"
+        android:paddingBottom="6dp">
+
+        <ImageView
+            android:layout_width="17dp"
+            android:layout_height="17dp"
+            android:contentDescription="@string/widget_label_outstanding"
+            android:src="@drawable/ic_widget_wallet"
+            android:tint="#5EEAD4" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="7dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/widget_label_outstanding"
+                android:textColor="#8FFFFFFF"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_outstanding_amount"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Rp 0"
+                android:textColor="#FFFFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/widget_outstanding_meta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="0 aktif"
+            android:textColor="#5EEAD4"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- ================= Stat chips (clickable) ================= -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
+        android:layout_marginTop="8dp"
         android:orientation="horizontal">
 
         <LinearLayout
@@ -89,27 +153,43 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="9dp"
-            android:paddingTop="5dp"
+            android:paddingTop="6dp"
             android:paddingEnd="9dp"
-            android:paddingBottom="5dp">
+            android:paddingBottom="6dp">
 
-            <TextView
+            <ImageView
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:contentDescription="@string/widget_label_today"
+                android:src="@drawable/ic_widget_today"
+                android:tint="#FCD34D" />
+
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:text="@string/widget_label_today"
-                android:textColor="#92400E"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/widget_count_today"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="0"
-                android:textColor="#D97706"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/widget_label_today"
+                    android:textColor="#FCD34D"
+                    android:textSize="8sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_count_today"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="0"
+                    android:textColor="#FDE68A"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
@@ -122,36 +202,51 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="9dp"
-            android:paddingTop="5dp"
+            android:paddingTop="6dp"
             android:paddingEnd="9dp"
-            android:paddingBottom="5dp">
+            android:paddingBottom="6dp">
 
-            <TextView
+            <ImageView
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:contentDescription="@string/widget_label_overdue"
+                android:src="@drawable/ic_widget_overdue"
+                android:tint="#FCA5A5" />
+
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:text="@string/widget_label_overdue"
-                android:textColor="#991B1B"
-                android:textSize="10sp"
-                android:textStyle="bold" />
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/widget_count_overdue"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="0"
-                android:textColor="#DC2626"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/widget_label_overdue"
+                    android:textColor="#FCA5A5"
+                    android:textSize="8sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_count_overdue"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="0"
+                    android:textColor="#FECACA"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Scrollable Account-Only Reminders Header -->
+    <!-- ================= Quick action icons ================= -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
-        android:layout_marginBottom="4dp"
+        android:layout_marginTop="9dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -159,66 +254,84 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="@string/widget_label_my_reminders"
-            android:textColor="#3E5855"
-            android:textSize="10sp"
+            android:text="@string/widget_label_quick_actions"
+            android:textColor="#8FFFFFFF"
+            android:textSize="8sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/widget_total_reminders"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="0 aktif"
-            android:textColor="#0D9488"
-            android:textSize="10sp"
-            android:textStyle="bold" />
+        <ImageButton
+            android:id="@+id/widget_action_add"
+            android:layout_width="31dp"
+            android:layout_height="31dp"
+            android:background="@drawable/widget_bg_icon_accent"
+            android:contentDescription="@string/widget_action_add_desc"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_add"
+            android:tint="#5EEAD4" />
+
+        <ImageButton
+            android:id="@+id/widget_action_chat"
+            android:layout_width="31dp"
+            android:layout_height="31dp"
+            android:layout_marginStart="7dp"
+            android:background="@drawable/widget_bg_icon"
+            android:contentDescription="@string/widget_action_chat_desc"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_chat"
+            android:tint="#FFFFFFFF" />
+
+        <ImageButton
+            android:id="@+id/widget_action_rembug"
+            android:layout_width="31dp"
+            android:layout_height="31dp"
+            android:layout_marginStart="7dp"
+            android:background="@drawable/widget_bg_icon"
+            android:contentDescription="@string/widget_action_rembug_desc"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_calendar"
+            android:tint="#FFFFFFFF" />
+
+        <ImageButton
+            android:id="@+id/widget_action_open"
+            android:layout_width="31dp"
+            android:layout_height="31dp"
+            android:layout_marginStart="7dp"
+            android:background="@drawable/widget_bg_icon"
+            android:contentDescription="@string/widget_action_open_desc"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_widget_launch"
+            android:tint="#FFFFFFFF" />
     </LinearLayout>
 
-    <!-- Scrollable ListView of Account Reminders -->
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <ListView
-            android:id="@+id/widget_reminder_list"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:divider="@android:color/transparent"
-            android:dividerHeight="4dp"
-            android:paddingBottom="2dp"
-            android:scrollbars="vertical" />
-
-        <TextView
-            android:id="@+id/widget_reminder_empty"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@drawable/widget_bg_item"
-            android:gravity="center"
-            android:padding="10dp"
-            android:text="@string/widget_reminders_empty"
-            android:textColor="#516B68"
-            android:textSize="11sp" />
-    </FrameLayout>
-
-    <!-- Compact Nearest Rembug Footer -->
+    <!-- ================= Nearest rembug ================= -->
     <LinearLayout
         android:id="@+id/widget_rembug_box"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:background="@drawable/widget_bg_rembug"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="9dp"
-        android:paddingTop="5dp"
+        android:paddingTop="6dp"
         android:paddingEnd="9dp"
-        android:paddingBottom="5dp">
+        android:paddingBottom="6dp">
+
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:contentDescription="@string/widget_label_next_rembug"
+            android:src="@drawable/ic_widget_calendar"
+            android:tint="#5EEAD4" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -229,8 +342,8 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="@string/widget_rembug_empty"
-                android:textColor="#0F2120"
-                android:textSize="11sp"
+                android:textColor="#FFFFFFFF"
+                android:textSize="10sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -240,17 +353,44 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="-"
-                android:textColor="#3E5855"
-                android:textSize="10sp" />
+                android:textColor="#A6FFFFFF"
+                android:textSize="9sp" />
         </LinearLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:text="Rembug"
-            android:textColor="#0D9488"
-            android:textSize="9sp"
-            android:textStyle="bold" />
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:contentDescription="@string/widget_label_next_rembug"
+            android:src="@drawable/ic_widget_chevron"
+            android:tint="#80FFFFFF" />
     </LinearLayout>
+
+    <!-- ================= Scrollable reminder list ================= -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="1">
+
+        <ListView
+            android:id="@+id/widget_reminder_list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:divider="@android:color/transparent"
+            android:dividerHeight="4dp"
+            android:paddingBottom="1dp"
+            android:scrollbars="vertical" />
+
+        <TextView
+            android:id="@+id/widget_reminder_empty"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/widget_bg_item"
+            android:gravity="center"
+            android:padding="8dp"
+            android:text="@string/widget_reminders_empty"
+            android:textColor="#99FFFFFF"
+            android:textSize="10sp" />
+    </FrameLayout>
 </LinearLayout>

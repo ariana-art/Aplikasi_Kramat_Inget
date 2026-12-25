@@ -13,6 +13,7 @@ Aplikasi Android offline untuk petugas dalam mencatat dan mengingatkan **Tagihan
 - **Tab Histori Tagih** — mencatat riwayat tagihan dan kunjungan yang sudah selesai.
 - **Opsi Notifikasi Lengkap** — gaya **Singkat**, **Lengkap** (tombol cepat Selesai & Tunda), dan **Full Layar** (alarm layar penuh), pilihan suara (**Bawaan**, **Alarm**, **Nada Dering**, **Pilih di HP**, atau **Hening**), getar, layar kunci, serta durasi tunda (snooze).
 - **Sinkronisasi Manual & Backup** — dukung impor/ekspor CSV & file backup `.json` untuk berbagi database antar HP Admin dan HP petugas.
+- **Widget Transparan Interaktif** — ringkasan sisa tagihan (Rupiah), jumlah jatuh tempo hari ini & lewat tempo, daftar pengingat akun aktif yang bisa di-scroll, jadwal Rembug terdekat, serta ikon aksi cepat (Tambah Pengingat, Chat Tim, Rembug, Buka Aplikasi) yang bisa langsung diketuk tanpa membuka aplikasi lebih dulu.
 
 ## Cara Download APK dari GitHub
 1. Push / simpan proyek ini ke repositori GitHub Anda (lewat tombol **GitHub** di AI Studio).
