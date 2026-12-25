@@ -163,8 +163,8 @@ fun InstallmentCalculatorScreen(
                     )
 
                     OutlinedTextField(
-                        value = plafonText,
-                        onValueChange = { plafonText = it.filter(Char::isDigit) },
+                        value = formatThousands(plafonText),
+                        onValueChange = { plafonText = normalizeDigits(it) },
                         label = { Text("1. Plafon") },
                         prefix = { Text("Rp ") },
                         singleLine = true,
@@ -222,8 +222,8 @@ fun InstallmentCalculatorScreen(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
-                            value = simpananWajibText,
-                            onValueChange = { simpananWajibText = it.filter(Char::isDigit) },
+                            value = formatThousands(simpananWajibText),
+                            onValueChange = { simpananWajibText = normalizeDigits(it) },
                             label = { Text("4. Simpanan Wajib") },
                             prefix = { Text("Rp ") },
                             singleLine = true,
@@ -231,8 +231,8 @@ fun InstallmentCalculatorScreen(
                             modifier = Modifier.weight(1f).testTag("calc_simpanan_wajib_input")
                         )
                         OutlinedTextField(
-                            value = simpanLainText,
-                            onValueChange = { simpanLainText = it.filter(Char::isDigit) },
+                            value = formatThousands(simpanLainText),
+                            onValueChange = { simpanLainText = normalizeDigits(it) },
                             label = { Text("5. Simpan Lain") },
                             prefix = { Text("Rp ") },
                             singleLine = true,
@@ -335,6 +335,26 @@ fun InstallmentCalculatorScreen(
 private fun formatPercent(value: Double): String {
     val rounded = Math.round(value * 100.0) / 100.0
     return if (rounded % 1.0 == 0.0) "${rounded.toInt()}%" else "$rounded%"
+}
+
+/** Menyimpan hanya digit, tanpa nol di depan, agar mudah diformat ulang. */
+private fun normalizeDigits(input: String): String {
+    val digits = input.filter(Char::isDigit)
+    if (digits.isEmpty()) return ""
+    return digits.trimStart('0').ifEmpty { "0" }
+}
+
+/** Format ribuan dengan titik, mis. 5000000 -> "5.000.000". */
+private fun formatThousands(digits: String): String {
+    if (digits.isEmpty()) return ""
+    val builder = StringBuilder()
+    var counter = 0
+    for (index in digits.lastIndex downTo 0) {
+        if (counter > 0 && counter % 3 == 0) builder.append('.')
+        builder.append(digits[index])
+        counter++
+    }
+    return builder.reverse().toString()
 }
 
 @Composable
