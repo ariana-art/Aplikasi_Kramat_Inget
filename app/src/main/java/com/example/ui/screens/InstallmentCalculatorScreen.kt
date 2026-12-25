@@ -48,7 +48,7 @@ private val PERIODE_PRESETS = listOf(25, 50, 75, 100)
 /**
  * Kalkulator Angsuran pinjaman.
  *
- * Rumus: Angsuran per Periode = (Plafon x Margin%) / Periode + Simpanan
+ * Rumus: Angsuran per Periode = (Plafon x Margin%) / Jumlah Periode (minggu) + Simpanan
  */
 @Composable
 fun InstallmentCalculatorScreen(
@@ -101,7 +101,7 @@ fun InstallmentCalculatorScreen(
                             modifier = Modifier.height(18.dp)
                         )
                         Text(
-                            text = "ANGSURAN PER PERIODE",
+                            text = "ANGSURAN PER PERIODE (MINGGU)",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
                         )
                     }
@@ -115,13 +115,13 @@ fun InstallmentCalculatorScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Rumus: (Plafon × Margin%) ÷ Periode + Simpanan",
+                        text = "Rumus: (Plafon × Margin%) ÷ Jumlah Periode (minggu) + Simpanan",
                         style = MaterialTheme.typography.bodySmall
                     )
                     if (request.periode <= 0) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Isi Periode lebih dari 0 untuk melihat hasil.",
+                            text = "Isi Periode (minggu) lebih dari 0 untuk melihat hasil.",
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.error
                         )
@@ -167,7 +167,7 @@ fun InstallmentCalculatorScreen(
                                 marginText = input.filter { it.isDigit() || it == '.' || it == ',' }
                             },
                             label = { Text("2. Margin") },
-                            suffix = { Text("% / bulan") },
+                            suffix = { Text("% / bln") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f).testTag("calc_margin_input")
@@ -184,7 +184,7 @@ fun InstallmentCalculatorScreen(
                     }
 
                     Text(
-                        text = "3. Periode",
+                        text = "3. Periode (minggu)",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -201,7 +201,8 @@ fun InstallmentCalculatorScreen(
                     OutlinedTextField(
                         value = periodeText,
                         onValueChange = { periodeText = it.filter(Char::isDigit) },
-                        label = { Text("Periode (atau isi manual)") },
+                        label = { Text("Jumlah periode") },
+                        suffix = { Text("minggu") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth().testTag("calc_periode_input")
@@ -279,6 +280,10 @@ fun InstallmentCalculatorScreen(
                     RincianRow("Total simpanan", formatRupiah(result.totalSimpanan), emphasize = true)
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     RincianRow(
+                        "Pokok per minggu (Plafon ÷ Periode)",
+                        if (request.periode > 0) formatRupiah(result.pokokPerPeriode) else "—"
+                    )
+                    RincianRow(
                         "Pokok per bulan (Plafon ÷ Tenor)",
                         if (request.tenorMonths > 0) formatRupiah(result.pokokPerBulan) else "—"
                     )
@@ -290,6 +295,12 @@ fun InstallmentCalculatorScreen(
                         "Total setoran (angsuran × periode)",
                         if (request.periode > 0) formatRupiah(result.totalSetoranPeriode) else "—"
                     )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    RincianRow(
+                        "Setoran lengkap per minggu (pokok + margin + simpanan)",
+                        if (request.periode > 0) formatRupiah(result.setoranLengkapPerPeriode) else "—",
+                        emphasize = true
+                    )
                 }
             }
         }
@@ -297,8 +308,9 @@ fun InstallmentCalculatorScreen(
         // ---------- Catatan ----------
         item {
             Text(
-                text = "Catatan: hasil utama hanya menghitung margin dan simpanan per periode. " +
-                    "Pokok pinjaman ditampilkan terpisah pada rincian (Plafon ÷ Tenor).",
+                text = "Periode dihitung dalam MINGGU (mis. 25 minggu). Hasil utama adalah angsuran " +
+                    "margin + simpanan per minggu; pokok pinjaman ditampilkan terpisah pada rincian " +
+                    "dan digabungkan pada baris setoran lengkap.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp)
