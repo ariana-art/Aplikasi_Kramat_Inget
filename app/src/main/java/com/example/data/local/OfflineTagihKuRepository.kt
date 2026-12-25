@@ -18,6 +18,7 @@ import com.example.data.model.SyncLog
 import com.example.data.model.SyncSourceType
 import com.example.data.model.SyncStatus
 import com.example.data.model.TeamChatMessage
+import com.example.data.model.TransferProof
 import com.example.data.model.computeReminderTimeMillis
 import com.example.data.model.formatShortDate
 import com.example.data.model.sanitizeDocId
