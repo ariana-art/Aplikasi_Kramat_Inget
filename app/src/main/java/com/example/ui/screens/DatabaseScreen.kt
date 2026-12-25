@@ -202,6 +202,11 @@ fun DatabaseScreen(
             com.example.ui.components.AppUpdateSettingsCard()
         }
 
+        // Admin-only broadcast message to all accounts
+        item {
+            com.example.ui.components.AdminBroadcastSettingsCard()
+        }
+
         // Online Google Sheets Team Sync Card
         item {
             OnlineSyncSettingsCard(

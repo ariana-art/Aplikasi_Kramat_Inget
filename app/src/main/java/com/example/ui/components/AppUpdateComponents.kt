@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
@@ -625,6 +626,7 @@ fun AppUpdateSettingsCard(
     val currentVersion = remember { AppUpdateManager.getInstalledVersionName(context) }
 
     val isChecking = updateState is AppUpdateState.Checking
+    var showChangelog by remember { mutableStateOf(false) }
     val lastCheckedLabel = remember(appPrefs.lastUpdateCheckAtMillis) {
         if (appPrefs.lastUpdateCheckAtMillis <= 0L) "Belum pernah diperiksa"
         else "Terakhir cek: ${formatDateTime(appPrefs.lastUpdateCheckAtMillis)}"
@@ -885,6 +887,27 @@ fun AppUpdateSettingsCard(
                     Text("GitHub")
                 }
             }
+
+            // Riwayat perubahan dari versi-versi sebelumnya (offline)
+            TextButton(
+                onClick = { showChangelog = true },
+                modifier = Modifier.testTag("open_changelog_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.History,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Riwayat Pembaruan")
+            }
         }
+    }
+
+    if (showChangelog) {
+        AppChangelogDialog(
+            currentVersion = currentVersion,
+            onDismiss = { showChangelog = false }
+        )
     }
 }

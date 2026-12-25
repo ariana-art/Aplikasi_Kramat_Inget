@@ -1,0 +1,123 @@
+package com.example.data.model
+
+/**
+ * Riwayat pembaruan aplikasi.
+ *
+ * Ditampilkan di layar Pengaturan agar petugas/admin tahu apa yang berubah
+ * dibanding versi sebelumnya, tanpa perlu membuka GitHub Releases.
+ */
+data class ChangelogEntry(
+    val version: String,
+    val date: String,
+    val title: String,
+    val items: List<String>
+)
+
+object AppChangelog {
+
+    val entries: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "1.5.0",
+            date = "25 Des 2026",
+            title = "Cek pembaruan saat dibuka & Pesan Admin",
+            items = listOf(
+                "Aplikasi memeriksa versi terbaru setiap kali dibuka (bukan lagi tiap 6 jam).",
+                "Banner pembaruan tampil di Beranda dan tombol \"Riwayat Pembaruan\" menampilkan log perubahan tiap versi.",
+                "Setelan khusus Admin: kirim pesan notifikasi ke semua akun, manual atau berkala (tiap 1–12 jam)."
+            )
+        ),
+        ChangelogEntry(
+            version = "1.4.1",
+            date = "25 Des 2026",
+            title = "Pemisah ribuan pada Kalkulator",
+            items = listOf(
+                "Input Plafon, Simpanan Wajib, dan Simpan Lain otomatis memakai titik ribuan (mis. 5.000.000).",
+                "Angka nol di depan otomatis dibuang sehingga nominal lebih rapi."
+            )
+        ),
+        ChangelogEntry(
+            version = "1.4.0",
+            date = "25 Des 2026",
+            title = "Koreksi rumus Kalkulator Angsuran",
+            items = listOf(
+                "Total margin = margin per bulan × tenor (mis. 2% × 6 bulan = 12%).",
+                "Angsuran per minggu = (Plafon + Margin) ÷ Jumlah Periode (minggu) + Simpanan.",
+                "Rincian baru: total margin, margin per bulan, pokok + margin."
+            )
+        ),
+        ChangelogEntry(
+            version = "1.3.1",
+            date = "25 Des 2026",
+            title = "Periode kalkulator dalam minggu",
+            items = listOf(
+                "Periode angsuran dihitung dalam minggu (preset 25/50/75/100 atau manual).",
+                "Rincian pokok per minggu dan setoran lengkap per minggu."
+            )
+        ),
+        ChangelogEntry(
+            version = "1.3.0",
+            date = "25 Des 2026",
+            title = "Menu Kalkulator Angsuran",
+            items = listOf(
+                "Menu baru di Beranda untuk simulasi angsuran pinjaman.",
+                "Input plafon, margin, tenor, periode, simpanan wajib, dan simpan lain."
+            )
+        ),
+        ChangelogEntry(
+            version = "1.2.0",
+            date = "25 Des 2026",
+            title = "Widget transparan interaktif",
+            items = listOf(
+                "Tema widget transparan (glass) dengan teks dan ikon yang lebih jelas.",
+                "Ringkasan sisa tagihan (Rupiah) + jumlah hari ini & lewat tempo.",
+                "Ikon aksi cepat: Tambah Pengingat, Chat Tim, Rembug, Buka Aplikasi.",
+                "Mengetuk baris pengingat langsung membuka detail tagihannya."
+            )
+        ),
+        ChangelogEntry(
+            version = "1.1.5",
+            date = "21 Des 2026",
+            title = "Perbaikan tema & penyimpanan pengaturan",
+            items = listOf(
+                "Mode gelap otomatis mengikuti sistem sebagai bawaan.",
+                "Perbaikan pemulihan pengaturan aplikasi setelah pembaruan."
+            )
+        ),
+        ChangelogEntry(
+            version = "1.1.4",
+            date = "Des 2026",
+            title = "Perbaikan sinkronisasi jadwal",
+            items = listOf(
+                "Waktu jadwal dari database online dibaca dengan tepat.",
+                "Animasi konfirmasi data tersimpan untuk tagihan, anggota, dan rembug."
+            )
+        ),
+        ChangelogEntry(
+            version = "1.1.0",
+            date = "Des 2026",
+            title = "Rembug & filter multi",
+            items = listOf(
+                "Jam pertemuan rembug dan opsi jadwal setiap hari.",
+                "Filter lebih dari satu rembug untuk akun petugas.",
+                "Pemeriksaan pembaruan + update langsung dari aplikasi."
+            )
+        ),
+        ChangelogEntry(
+            version = "1.0.0",
+            date = "Des 2026",
+            title = "Rilis awal",
+            items = listOf(
+                "Data bawaan 17 desa, 152 rembug, dan 4.110 anggota.",
+                "Pengingat tagihan & kunjungan dengan notifikasi singkat, lengkap, dan layar penuh.",
+                "Widget ringkasan, sinkronisasi Google Sheets, backup JSON/CSV.",
+                "Chat Tim dan notifikasi FCM antar petugas."
+            )
+        )
+    )
+
+    /** Entri versi yang sedang terpasang, jika ada di daftar. */
+    fun entryFor(versionName: String): ChangelogEntry? {
+        val target = versionName.trim().removePrefix("v").removePrefix("V")
+        return entries.firstOrNull { it.version == target }
+    }
+}

@@ -400,6 +400,20 @@ fun MainAppScaffold(
         }
     }
 
+    // Keep Admin's recurring broadcast message scheduled across app restarts
+    LaunchedEffect(
+        appPrefs.adminBroadcastEnabled,
+        appPrefs.adminBroadcastIntervalHours,
+        appPrefs.adminBroadcastMessage
+    ) {
+        if (appPrefs.adminBroadcastEnabled && appPrefs.adminBroadcastMessage.isNotBlank()) {
+            com.example.notifications.AdminBroadcastWorker.schedule(
+                context,
+                appPrefs.adminBroadcastIntervalHours
+            )
+        }
+    }
+
     // Real-time auto-polling of DATA JADWAL every 10s while viewing Home/Pengingat/Histori
     val shouldPollJadwal = if (isAdmin) {
         !showAdminChat && (adminTab == AdminTab.HOME || adminTab == AdminTab.BILLS || adminTab == AdminTab.HISTORY)

@@ -88,7 +88,7 @@ sealed interface AppUpdateState {
  */
 object AppUpdateManager {
     const val DEFAULT_GITHUB_REPO = "ariana-art/Aplikasi_Kramat_Inget"
-    const val AUTO_CHECK_INTERVAL_MILLIS = 6L * 60L * 60L * 1000L // 6 hours
+    const val AUTO_CHECK_INTERVAL_MILLIS = 5L * 60L * 1000L // 5 menit: cek tiap kali aplikasi dibuka
     private const val UPDATE_CACHE_SUBDIR = "updates"
     private const val DOWNLOAD_BUFFER_SIZE = 16 * 1024
 

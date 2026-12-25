@@ -129,7 +129,11 @@ data class AppPrefs(
     val onboardingCompleted: Boolean = false,
     val autoCheckUpdate: Boolean = true,
     val lastUpdateCheckAtMillis: Long = 0L,
-    val skippedUpdateVersion: String = ""
+    val skippedUpdateVersion: String = "",
+    val adminBroadcastEnabled: Boolean = false,
+    val adminBroadcastMessage: String = "",
+    val adminBroadcastIntervalHours: Long = 3L,
+    val adminBroadcastLastSentAtMillis: Long = 0L
 )
 
 object AppPrefsStore {
@@ -154,6 +158,10 @@ object AppPrefsStore {
     private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update_enabled"
     private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_at_ms"
     private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
+    private const val KEY_ADMIN_BROADCAST_ENABLED = "admin_broadcast_enabled"
+    private const val KEY_ADMIN_BROADCAST_MESSAGE = "admin_broadcast_message"
+    private const val KEY_ADMIN_BROADCAST_INTERVAL_HOURS = "admin_broadcast_interval_hours"
+    private const val KEY_ADMIN_BROADCAST_LAST_SENT_MS = "admin_broadcast_last_sent_ms"
 
     private val _state = MutableStateFlow(AppPrefs())
     val state: StateFlow<AppPrefs> = _state.asStateFlow()
@@ -185,7 +193,11 @@ object AppPrefsStore {
                 onboardingCompleted = sp.getBoolean(KEY_ONBOARDING_COMPLETED, false),
                 autoCheckUpdate = sp.getBoolean(KEY_AUTO_CHECK_UPDATE, true),
                 lastUpdateCheckAtMillis = sp.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L),
-                skippedUpdateVersion = sp.getString(KEY_SKIPPED_UPDATE_VERSION, "").orEmpty()
+                skippedUpdateVersion = sp.getString(KEY_SKIPPED_UPDATE_VERSION, "").orEmpty(),
+                adminBroadcastEnabled = sp.getBoolean(KEY_ADMIN_BROADCAST_ENABLED, false),
+                adminBroadcastMessage = sp.getString(KEY_ADMIN_BROADCAST_MESSAGE, "").orEmpty(),
+                adminBroadcastIntervalHours = sp.getLong(KEY_ADMIN_BROADCAST_INTERVAL_HOURS, 3L).coerceIn(1L, 24L),
+                adminBroadcastLastSentAtMillis = sp.getLong(KEY_ADMIN_BROADCAST_LAST_SENT_MS, 0L)
             )
             _state.value = prefs
             loaded = true
@@ -200,7 +212,8 @@ object AppPrefsStore {
         val normalized = updated.copy(
             waCountryCode = cleanCountry,
             waTemplate = cleanTemplate,
-            bgSyncIntervalMinutes = updated.bgSyncIntervalMinutes.coerceIn(15L, 120L)
+            bgSyncIntervalMinutes = updated.bgSyncIntervalMinutes.coerceIn(15L, 120L),
+            adminBroadcastIntervalHours = updated.adminBroadcastIntervalHours.coerceIn(1L, 24L)
         )
         val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         sp.edit()
@@ -224,6 +237,10 @@ object AppPrefsStore {
             .putBoolean(KEY_AUTO_CHECK_UPDATE, normalized.autoCheckUpdate)
             .putLong(KEY_LAST_UPDATE_CHECK_MS, normalized.lastUpdateCheckAtMillis)
             .putString(KEY_SKIPPED_UPDATE_VERSION, normalized.skippedUpdateVersion)
+            .putBoolean(KEY_ADMIN_BROADCAST_ENABLED, normalized.adminBroadcastEnabled)
+            .putString(KEY_ADMIN_BROADCAST_MESSAGE, normalized.adminBroadcastMessage)
+            .putLong(KEY_ADMIN_BROADCAST_INTERVAL_HOURS, normalized.adminBroadcastIntervalHours)
+            .putLong(KEY_ADMIN_BROADCAST_LAST_SENT_MS, normalized.adminBroadcastLastSentAtMillis)
             .apply()
         _state.value = normalized
         return normalized

@@ -42,6 +42,8 @@ object ReminderScheduler {
     const val CHANNEL_ADMIN_INCOMING_ID = "kramat_inget_admin_incoming"
     const val CHANNEL_ADMIN_ADVANCE_ID = "kramat_inget_admin_advance"
     const val CHANNEL_CHAT_ID = "kramat_inget_team_chat"
+    const val CHANNEL_ADMIN_BROADCAST_ID = "kramat_inget_admin_broadcast"
+    private const val ADMIN_BROADCAST_NOTIFICATION_ID = 9_100_001
 
     const val ACTION_MARK_DONE = "com.example.kramatinget.ACTION_MARK_DONE"
     const val ACTION_SNOOZE = "com.example.kramatinget.ACTION_SNOOZE"
@@ -146,6 +148,57 @@ object ReminderScheduler {
         return "${baseChannelId}_${soundKey}_${vibKey}_$prioKey"
     }
 
+    /**
+     * Notifikasi "Pesan Admin" yang tampil untuk semua akun di perangkat ini.
+     * Dipakai oleh setelan Admin: pesan manual atau pengingat berkala.
+     */
+    fun showAdminBroadcastNotification(context: Context, message: String): Boolean {
+        val cleanMessage = message.trim()
+        if (cleanMessage.isBlank()) return false
+        if (!hasNotificationPermission(context)) return false
+
+        ensureNotificationChannels(context)
+        val prefs = NotificationPrefsStore.ensureLoaded(context)
+        val channelId = resolveDynamicChannelId(CHANNEL_ADMIN_BROADCAST_ID, prefs)
+
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            ADMIN_BROADCAST_NOTIFICATION_ID,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notif_bell)
+            .setContentTitle("Pesan Admin • Kramat Inget")
+            .setContentText(cleanMessage)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(cleanMessage))
+            .setTicker(cleanMessage)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(false)
+            .setVisibility(
+                if (prefs.showOnLockScreen) NotificationCompat.VISIBILITY_PUBLIC
+                else NotificationCompat.VISIBILITY_PRIVATE
+            )
+            .setContentIntent(contentIntent)
+
+        return try {
+            NotificationManagerCompat.from(context)
+                .notify(ADMIN_BROADCAST_NOTIFICATION_ID, builder.build())
+            true
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Notification permission missing for admin broadcast", e)
+            false
+        }
+    }
+
     fun ensureNotificationChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val prefs = NotificationPrefsStore.ensureLoaded(context)
@@ -203,6 +256,15 @@ object ReminderScheduler {
                 channelId = resolveDynamicChannelId(CHANNEL_CHAT_ID, prefs),
                 channelName = context.getString(R.string.notif_channel_chat_name),
                 channelDesc = context.getString(R.string.notif_channel_chat_desc),
+                prefs = prefs.copy(headsUpEnabled = true)
+            )
+            // Admin broadcast message to all accounts
+            createConfiguredChannel(
+                context = context,
+                manager = manager,
+                channelId = resolveDynamicChannelId(CHANNEL_ADMIN_BROADCAST_ID, prefs),
+                channelName = context.getString(R.string.notif_channel_admin_broadcast_name),
+                channelDesc = context.getString(R.string.notif_channel_admin_broadcast_desc),
                 prefs = prefs.copy(headsUpEnabled = true)
             )
         }
