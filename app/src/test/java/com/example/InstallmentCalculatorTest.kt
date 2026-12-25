@@ -9,55 +9,70 @@ import org.junit.Test
 
 class InstallmentCalculatorTest {
 
+    /**
+     * Contoh sesuai kebutuhan lapangan:
+     * (5.000.000 + 12%) / 25 minggu + simpanan, dengan 12% = 2% x 6 bulan.
+     */
     @Test
-    fun angsuranMengikutiRumusPlafonMarginPeriodeMingguPlusSimpanan() {
+    fun rumusPlafonPlusMarginDibagiPeriodeMingguPlusSimpanan() {
+        val result = computeInstallment(
+            InstallmentRequest(
+                plafon = 5_000_000L,
+                marginPercentPerMonth = 2.0,
+                tenorMonths = 6,
+                periode = 25, // 25 minggu
+                simpananWajib = 0L,
+                simpanLain = 0L
+            )
+        )
+        // total margin = 2% x 6 bulan = 12%
+        assertEquals(12.0, result.totalMarginPercent, 0.0001)
+        // margin per bulan = 5.000.000 x 2% = 100.000
+        assertEquals(100_000L, result.marginPerMonth)
+        // total margin = 5.000.000 x 12% = 600.000
+        assertEquals(600_000L, result.marginNominal)
+        // pokok + margin = 5.600.000
+        assertEquals(5_600_000L, result.pokokPlusMargin)
+        // angsuran/minggu = 5.600.000 / 25 = 224.000
+        assertEquals(224_000L, result.angsuranPerPeriode)
+        assertEquals(200_000L, result.pokokPerPeriode)
+        assertEquals(833_333L, result.pokokPerBulan)
+        assertEquals(5_600_000L, result.totalSetoranPeriode)
+        assertTrue(result.isComplete)
+    }
+
+    @Test
+    fun simpananWajibDanSimpanLainDitambahkanPerMinggu() {
+        val result = computeInstallment(
+            InstallmentRequest(
+                plafon = 5_000_000L,
+                marginPercentPerMonth = 2.0,
+                tenorMonths = 6,
+                periode = 25,
+                simpananWajib = 50_000L,
+                simpanLain = 10_000L
+            )
+        )
+        assertEquals(60_000L, result.totalSimpanan)
+        // 224.000 + 60.000 = 284.000
+        assertEquals(284_000L, result.angsuranPerPeriode)
+        assertEquals(7_100_000L, result.totalSetoranPeriode)
+    }
+
+    @Test
+    fun totalMarginMengikutiMarginPerBulanKaliTenor() {
         val result = computeInstallment(
             InstallmentRequest(
                 plafon = 1_000_000L,
                 marginPercentPerMonth = 1.0,
                 tenorMonths = 12,
-                periode = 50, // 50 minggu
-                simpananWajib = 25_000L,
-                simpanLain = 5_000L
+                periode = 50
             )
         )
-        // margin nominal = 1.000.000 x 1% = 10.000
-        assertEquals(10_000L, result.marginNominal)
-        // total simpanan = 25.000 + 5.000
-        assertEquals(30_000L, result.totalSimpanan)
-        // angsuran = 10.000 / 50 minggu + 30.000 = 30.200
-        assertEquals(30_200L, result.angsuranPerPeriode)
-        // pokok per minggu = 1.000.000 / 50
-        assertEquals(20_000L, result.pokokPerPeriode)
-        // setoran lengkap per minggu = (1.000.000 + 10.000) / 50 + 30.000
-        assertEquals(50_200L, result.setoranLengkapPerPeriode)
-        // pokok per bulan = 1.000.000 / 12
-        assertEquals(83_333L, result.pokokPerBulan)
-        // total margin selama tenor = 10.000 x 12
-        assertEquals(120_000L, result.totalMarginSelamaTenor)
-        // total setoran = 30.200 x 50
-        assertEquals(1_510_000L, result.totalSetoranPeriode)
-        assertTrue(result.isComplete)
-    }
-
-    @Test
-    fun periode25MingguMenghasilkanAngsuranPerMinggu() {
-        val result = computeInstallment(
-            InstallmentRequest(
-                plafon = 2_000_000L,
-                marginPercentPerMonth = 2.0,
-                tenorMonths = 6,
-                periode = 25, // 25 minggu
-                simpananWajib = 50_000L
-            )
-        )
-        // margin nominal = 40.000 ; 40.000 / 25 = 1.600 ; + 50.000 = 51.600
-        assertEquals(40_000L, result.marginNominal)
-        assertEquals(51_600L, result.angsuranPerPeriode)
-        // pokok per minggu = 2.000.000 / 25
-        assertEquals(80_000L, result.pokokPerPeriode)
-        // setoran lengkap per minggu = (2.000.000 + 40.000) / 25 + 50.000
-        assertEquals(131_600L, result.setoranLengkapPerPeriode)
+        assertEquals(12.0, result.totalMarginPercent, 0.0001)
+        assertEquals(120_000L, result.marginNominal)
+        // (1.000.000 + 120.000) / 50 = 22.400
+        assertEquals(22_400L, result.angsuranPerPeriode)
     }
 
     @Test
@@ -73,7 +88,7 @@ class InstallmentCalculatorTest {
         )
         assertEquals(0L, result.angsuranPerPeriode)
         assertEquals(0L, result.pokokPerPeriode)
-        assertEquals(0L, result.setoranLengkapPerPeriode)
+        assertEquals(0L, result.totalSetoranPeriode)
         assertEquals(25_000L, result.totalSimpanan)
         assertFalse(result.isComplete)
     }
@@ -84,21 +99,7 @@ class InstallmentCalculatorTest {
         assertEquals(0L, result.angsuranPerPeriode)
         assertEquals(0L, result.marginNominal)
         assertEquals(0L, result.totalSimpanan)
+        assertEquals(0.0, result.totalMarginPercent, 0.0001)
         assertFalse(result.isComplete)
-    }
-
-    @Test
-    fun marginDesimalDibulatkanKeRupiahTerdekat() {
-        val result = computeInstallment(
-            InstallmentRequest(
-                plafon = 1_000_000L,
-                marginPercentPerMonth = 1.5,
-                tenorMonths = 6,
-                periode = 25
-            )
-        )
-        // margin nominal = 15.000 ; 15.000 / 25 = 600
-        assertEquals(15_000L, result.marginNominal)
-        assertEquals(600L, result.angsuranPerPeriode)
     }
 }

@@ -5,12 +5,17 @@ package com.example.data.model
  *
  * [periode] dihitung dalam **minggu** (mis. 25 minggu, 50 minggu, 75 minggu).
  *
- * Rumus utama (sesuai kebutuhan lapangan):
- *   Angsuran per Periode = (Plafon x Margin% ) / Jumlah Periode (minggu) + Simpanan
- * dengan Simpanan = Simpanan Wajib + Simpan Lain.
+ * Rumus (revisi):
+ *   1. Total margin (%)  = Margin per bulan (%) x Tenor (bulan)
+ *   2. Margin (Rp)       = Plafon x Total margin (%)
+ *   3. Angsuran / minggu = (Plafon + Margin) / Jumlah Periode (minggu) + Simpanan
+ *      dengan Simpanan   = Simpanan Wajib + Simpan Lain
  *
- * [marginPercentPerMonth] diisi dalam persen per bulan, mis. 1.5 berarti 1,5%.
- * [tenorMonths] dipakai untuk rincian pokok per bulan dan total margin selama tenor.
+ * Contoh: Plafon 5.000.000, margin 2%/bulan, tenor 6 bulan, periode 25 minggu
+ *   -> total margin 12% = Rp 600.000
+ *   -> angsuran/minggu = (5.000.000 + 600.000) / 25 = Rp 224.000 + simpanan
+ *
+ * [marginPercentPerMonth] diisi dalam persen per bulan, mis. 2.0 berarti 2%.
  */
 data class InstallmentRequest(
     val plafon: Long = 0L,
@@ -23,21 +28,23 @@ data class InstallmentRequest(
 )
 
 data class InstallmentResult(
-    /** Plafon x Margin% (nilai margin dalam rupiah untuk satu bulan). */
+    /** Margin per bulan (%) x tenor (bulan) -> mis. 2% x 6 = 12%. */
+    val totalMarginPercent: Double = 0.0,
+    /** Plafon x margin per bulan -> nilai margin satu bulan (Rp). */
+    val marginPerMonth: Long = 0L,
+    /** Plafon x total margin (%) -> total margin selama tenor (Rp). */
     val marginNominal: Long = 0L,
     /** Simpanan Wajib + Simpan Lain. */
     val totalSimpanan: Long = 0L,
-    /** Hasil utama: (margin nominal / jumlah periode minggu) + total simpanan. */
+    /** Plafon + total margin. */
+    val pokokPlusMargin: Long = 0L,
+    /** Hasil utama: (Plafon + Margin) / periode (minggu) + total simpanan. */
     val angsuranPerPeriode: Long = 0L,
-    /** Pokok yang harus dibayar tiap periode minggu (plafon / periode). */
+    /** Pokok yang dibayar tiap minggu (plafon / periode). */
     val pokokPerPeriode: Long = 0L,
-    /** Perkiraan setoran lengkap tiap minggu: pokok + margin + simpanan. */
-    val setoranLengkapPerPeriode: Long = 0L,
     /** Informasi tambahan: plafon / tenor. */
     val pokokPerBulan: Long = 0L,
-    /** Informasi tambahan: margin nominal x tenor. */
-    val totalMarginSelamaTenor: Long = 0L,
-    /** Informasi tambahan: angsuran per periode x periode. */
+    /** Informasi tambahan: angsuran per minggu x periode. */
     val totalSetoranPeriode: Long = 0L
 ) {
     val isComplete: Boolean
@@ -52,35 +59,30 @@ fun computeInstallment(request: InstallmentRequest): InstallmentResult {
     val simpananWajib = request.simpananWajib.coerceAtLeast(0L)
     val simpanLain = request.simpanLain.coerceAtLeast(0L)
 
-    val marginNominal = Math.round(plafon.toDouble() * marginPercent / 100.0)
+    // Total margin = margin per bulan x tenor (mis. 2% x 6 bulan = 12%)
+    val totalMarginPercent = marginPercent * tenor
+    val marginPerMonth = Math.round(plafon.toDouble() * marginPercent / 100.0)
+    val marginNominal = Math.round(plafon.toDouble() * totalMarginPercent / 100.0)
+    val pokokPlusMargin = plafon + marginNominal
+
     val totalSimpanan = simpananWajib + simpanLain
 
-    // Angsuran per periode (minggu) = (plafon x margin%) / jumlah periode + simpanan
+    // Angsuran per minggu = (plafon + margin) / jumlah periode + simpanan
     val angsuranPerPeriode = if (periode > 0) {
-        Math.round(plafon.toDouble() * marginPercent / 100.0 / periode + totalSimpanan)
+        Math.round(pokokPlusMargin.toDouble() / periode + totalSimpanan)
     } else {
         0L
     }
-
-    val pokokPerPeriode = if (periode > 0) plafon / periode else 0L
-
-    // Setoran lengkap = pokok + margin + simpanan, per periode minggu
-    val setoranLengkapPerPeriode = if (periode > 0) {
-        Math.round((plafon.toDouble() + marginNominal.toDouble()) / periode + totalSimpanan)
-    } else {
-        0L
-    }
-
-    val pokokPerBulan = if (tenor > 0) plafon / tenor else 0L
 
     return InstallmentResult(
+        totalMarginPercent = totalMarginPercent,
+        marginPerMonth = marginPerMonth,
         marginNominal = marginNominal,
         totalSimpanan = totalSimpanan,
+        pokokPlusMargin = pokokPlusMargin,
         angsuranPerPeriode = angsuranPerPeriode,
-        pokokPerPeriode = pokokPerPeriode,
-        setoranLengkapPerPeriode = setoranLengkapPerPeriode,
-        pokokPerBulan = pokokPerBulan,
-        totalMarginSelamaTenor = marginNominal * tenor,
-        totalSetoranPeriode = angsuranPerPeriode * periode
+        pokokPerPeriode = if (periode > 0) plafon / periode else 0L,
+        pokokPerBulan = if (tenor > 0) plafon / tenor else 0L,
+        totalSetoranPeriode = if (periode > 0) angsuranPerPeriode * periode else 0L
     )
 }
