@@ -17,6 +17,17 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.3.0",
+            date = "25 Des 2026",
+            title = "PDF & cetak rekap bukti transfer",
+            items = listOf(
+                "Perbaikan: tombol kembali/beranda kini berfungsi dari Kalkulator dan Bukti Transfer.",
+                "Rekap bukti transfer bisa dibuat PDF atau langsung dicetak.",
+                "Format PDF dapat diatur: judul header, subjudul, catatan kaki, orientasi, serta kolom desa/rembug.",
+                "Tabel PDF memuat Desa, Rembug, Nama Anggota, Nominal, dan foto bukti; mengikuti filter tanggal."
+            )
+        ),
+        ChangelogEntry(
             version = "2.2.0",
             date = "25 Des 2026",
             title = "Rekap Bukti Transfer anggota",

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -74,6 +75,7 @@ import com.example.data.model.TransferProof
 import com.example.data.model.formatRupiah
 import com.example.data.model.formatShortDate
 import com.example.data.model.startOfDayMillis
+import com.example.ui.pdf.TransferProofPdfExporter
 import com.example.ui.viewmodel.TransferProofViewModel
 import java.io.File
 import java.util.Calendar
@@ -105,6 +107,10 @@ fun TransferProofScreen(
     var showForm by rememberSaveable { mutableStateOf(false) }
     var filterDate by rememberSaveable { mutableStateOf<Long?>(null) }
     var showFilterDialog by rememberSaveable { mutableStateOf(false) }
+    var showPdfDialog by rememberSaveable { mutableStateOf(false) }
+    var pdfOptions by remember {
+        mutableStateOf(TransferProofPdfExporter.Options())
+    }
 
     LaunchedEffect(message) {
         message?.let { viewModel.clearMessage() }
@@ -145,6 +151,29 @@ fun TransferProofScreen(
                     Spacer(modifier = Modifier.size(6.dp))
                     Text(if (filterDate == null) "Semua" else formatShortDate(filterDate!!))
                 }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { showPdfDialog = true },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f).testTag("transfer_proof_pdf_button")
+                ) {
+                    Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("PDF / Cetak")
+                }
+                Text(
+                    text = "${filteredProofs.size} data",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
@@ -237,6 +266,174 @@ fun TransferProofScreen(
         ) {
             DatePicker(state = dateState)
         }
+    }
+
+    if (showPdfDialog) {
+        val filterLabel = TransferProofPdfExporter.filterLabelFor(filterDate)
+        TransferProofPdfDialog(
+            options = pdfOptions,
+            dataCount = filteredProofs.size,
+            filterLabel = filterLabel,
+            onDismiss = { showPdfDialog = false },
+            onPrint = { opts ->
+                pdfOptions = opts
+                val file = TransferProofPdfExporter.buildPdf(context, filteredProofs, filterLabel, opts)
+                TransferProofPdfExporter.printPdf(context, file, "Rekap Bukti Transfer")
+            },
+            onOpenPdf = { opts ->
+                pdfOptions = opts
+                val file = TransferProofPdfExporter.buildPdf(context, filteredProofs, filterLabel, opts)
+                TransferProofPdfExporter.openPdf(context, file)
+            },
+            onSharePdf = { opts ->
+                pdfOptions = opts
+                val file = TransferProofPdfExporter.buildPdf(context, filteredProofs, filterLabel, opts)
+                TransferProofPdfExporter.sharePdf(context, file, "Rekap Bukti Transfer")
+            }
+        )
+    }
+}
+
+@Composable
+private fun TransferProofPdfDialog(
+    options: TransferProofPdfExporter.Options,
+    dataCount: Int,
+    filterLabel: String,
+    onDismiss: () -> Unit,
+    onPrint: (TransferProofPdfExporter.Options) -> Unit,
+    onOpenPdf: (TransferProofPdfExporter.Options) -> Unit,
+    onSharePdf: (TransferProofPdfExporter.Options) -> Unit
+) {
+    var title by rememberSaveable { mutableStateOf(options.headerTitle) }
+    var subtitle by rememberSaveable { mutableStateOf(options.headerSubtitle) }
+    var footer by rememberSaveable { mutableStateOf(options.footerNote) }
+    var includePhotos by rememberSaveable { mutableStateOf(options.includePhotos) }
+    var landscape by rememberSaveable { mutableStateOf(options.landscape) }
+    var showVillage by rememberSaveable { mutableStateOf(options.showVillage) }
+    var showRembug by rememberSaveable { mutableStateOf(options.showRembug) }
+
+    fun current(): TransferProofPdfExporter.Options = TransferProofPdfExporter.Options(
+        headerTitle = title.ifBlank { "REKAP BUKTI TRANSFER" },
+        headerSubtitle = subtitle,
+        footerNote = footer,
+        includePhotos = includePhotos,
+        landscape = landscape,
+        showVillage = showVillage,
+        showRembug = showRembug
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Format PDF & Cetak") },
+        confirmButton = {
+            TextButton(onClick = { onOpenPdf(current()) }) { Text("Buka PDF") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(430.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item {
+                        Text(
+                            text = "$dataCount data • $filterLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            label = { Text("Judul header") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = subtitle,
+                            onValueChange = { subtitle = it },
+                            label = { Text("Subjudul header") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = footer,
+                            onValueChange = { footer = it },
+                            label = { Text("Catatan kaki") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    item {
+                        ToggleRow("Sertakan foto bukti", includePhotos) { includePhotos = it }
+                    }
+                    item {
+                        ToggleRow("Orientasi landscape", landscape) { landscape = it }
+                    }
+                    item {
+                        ToggleRow("Tampilkan kolom Desa", showVillage) { showVillage = it }
+                    }
+                    item {
+                        ToggleRow("Tampilkan kolom Rembug", showRembug) { showRembug = it }
+                    }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onPrint(current()) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.size(4.dp))
+                                Text("Cetak")
+                            }
+                            OutlinedButton(
+                                onClick = { onSharePdf(current()) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Bagikan")
+                            }
+                        }
+                    }
+                    item {
+                        Text(
+                            text = "Kolom tabel: Desa, Rembug, Nama Anggota, Nominal, dan Foto.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun ToggleRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

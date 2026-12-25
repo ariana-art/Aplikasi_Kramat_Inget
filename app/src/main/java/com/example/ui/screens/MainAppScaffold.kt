@@ -964,6 +964,9 @@ fun MainAppScaffold(
                     title = subScreenHeader.first,
                     subtitle = subScreenHeader.second,
                     onBackClick = {
+                        // Tutup layar modal (kalkulator / bukti transfer) lebih dulu
+                        showCalculator = false
+                        showTransferProof = false
                         if (isAdmin) {
                             showAdminChat = false
                             viewModel.selectAdminTab(AdminTab.HOME)

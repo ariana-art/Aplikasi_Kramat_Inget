@@ -9,4 +9,7 @@
     <files-path
         name="transfer_proofs"
         path="transfer_proofs/" />
+    <cache-path
+        name="pdf_export"
+        path="pdf/" />
 </paths>
