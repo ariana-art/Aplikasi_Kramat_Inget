@@ -15,11 +15,11 @@ enum class AppThemePalette(
 ) {
     MINT_TEAL(
         displayName = "Mint Segar",
-        subtitle = "Toska cerah & kuning hangat",
-        seedHex = 0xFF0D9488,
-        gradientStartHex = 0xFF0F766E,
-        gradientMidHex = 0xFF0D9488,
-        gradientEndHex = 0xFF0EA5E9
+        subtitle = "Hijau emerald bersih & latar putih",
+        seedHex = 0xFF0E9F6E,
+        gradientStartHex = 0xFF0B7A5A,
+        gradientMidHex = 0xFF0E9F6E,
+        gradientEndHex = 0xFF34D399
     ),
     OCEAN_BLUE(
         displayName = "Biru Samudra",

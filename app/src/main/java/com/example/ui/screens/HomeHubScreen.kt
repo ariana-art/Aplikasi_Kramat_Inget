@@ -680,30 +680,24 @@ private fun HomeIconTile3D(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalAppAccents.current.isDark
-    val tileBg = MaterialTheme.colorScheme.surfaceContainerLowest
-    val orbColor = if (isDark) {
-        lerp(item.accentColor, Color.Black, 0.22f)
-    } else {
-        item.accentColor
-    }
-    val softBorder = item.accentColor.copy(alpha = if (isDark) 0.34f else 0.24f)
+    val tint = if (isDark) lerp(item.accentColor, Color.White, 0.35f) else item.accentColor
+    val softBackground = tint.copy(alpha = if (isDark) 0.22f else 0.12f)
 
     Card3D(
-        shape = RoundedCornerShape(24.dp),
-        containerColor = tileBg,
-        elevation = 10.dp,
-        lipDepth = 4.dp,
-        borderColor = softBorder,
-        shadowTint = item.accentColor.copy(alpha = if (isDark) 0.45f else 0.24f),
+        shape = RoundedCornerShape(22.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        elevation = 5.dp,
+        lipDepth = 1.5.dp,
+        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.55f),
         onClick = item.onClick,
         modifier = modifier.testTag(item.testTag)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 16.dp),
+                .padding(horizontal = 10.dp, vertical = 13.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             BadgedBox(
                 badge = {
@@ -712,7 +706,7 @@ private fun HomeIconTile3D(
                             ChatUnreadBadge3D(count = item.badgeCount)
                         } else {
                             Badge(
-                                containerColor = item.accentColor,
+                                containerColor = tint,
                                 contentColor = Color.White
                             ) {
                                 Text(
@@ -725,27 +719,28 @@ private fun HomeIconTile3D(
                     }
                 }
             ) {
-                IconOrb3D(
-                    baseColor = orbColor,
-                    size = 56.dp,
-                    shape = RoundedCornerShape(18.dp),
-                    elevation = 7.dp
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(softBackground)
                 ) {
                     Icon(
                         imageVector = item.icon,
                         contentDescription = item.label,
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp)
+                        tint = tint,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Text(
                     text = item.label,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

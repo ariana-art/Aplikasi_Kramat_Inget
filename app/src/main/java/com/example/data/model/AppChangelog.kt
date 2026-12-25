@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.0.0",
+            date = "25 Des 2026",
+            title = "Tampilan baru gaya fintech",
+            items = listOf(
+                "Warna utama jadi hijau emerald dengan latar putih bersih dan kartu ringan.",
+                "Bottom navigation di layar utama: Beranda, Pengingat, Histori, Rembug/Anggota, dan Akun/Data.",
+                "Menu Beranda memakai ikon bulat lembut dengan label tebal agar lebih mudah dipindai."
+            )
+        ),
+        ChangelogEntry(
             version = "1.5.0",
             date = "25 Des 2026",
             title = "Cek pembaruan saat dibuka & Pesan Admin",

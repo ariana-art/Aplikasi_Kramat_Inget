@@ -133,23 +133,23 @@ private fun buildDarkScheme(
 
 private fun lightSchemeFor(palette: AppThemePalette): ColorScheme = when (palette) {
     AppThemePalette.MINT_TEAL -> buildLightScheme(
-        primary = Color(0xFF0D9488),
-        primaryContainer = Color(0xFFCCFBF1),
-        onPrimaryContainer = Color(0xFF042F2E),
-        secondary = Color(0xFFD97706),
+        primary = Color(0xFF0E9F6E),
+        primaryContainer = Color(0xFFDCF5EA),
+        onPrimaryContainer = Color(0xFF053B2C),
+        secondary = Color(0xFFF59E0B),
         secondaryContainer = Color(0xFFFEF3C7),
         onSecondaryContainer = Color(0xFF451A03),
         tertiary = Color(0xFF0284C7),
         tertiaryContainer = Color(0xFFE0F2FE),
         onTertiaryContainer = Color(0xFF082F49),
-        background = Color(0xFFF3FAF9),
-        surfaceLow = Color(0xFFECF6F4),
-        surfaceMid = Color(0xFFE2F1EE),
-        surfaceHigh = Color(0xFFD6EAE6),
-        surfaceHighest = Color(0xFFCAE2DD),
-        outlineVariant = Color(0xFFC1DCD7),
-        onSurface = Color(0xFF0F2120),
-        onSurfaceVariant = Color(0xFF3E5855)
+        background = Color(0xFFF6F9F8),
+        surfaceLow = Color(0xFFF1F6F4),
+        surfaceMid = Color(0xFFEAF1EE),
+        surfaceHigh = Color(0xFFE1EBE7),
+        surfaceHighest = Color(0xFFD7E4DF),
+        outlineVariant = Color(0xFFCBDAD4),
+        onSurface = Color(0xFF0E1B17),
+        onSurfaceVariant = Color(0xFF4A5D57)
     )
     AppThemePalette.OCEAN_BLUE -> buildLightScheme(
         primary = Color(0xFF0284C7),
