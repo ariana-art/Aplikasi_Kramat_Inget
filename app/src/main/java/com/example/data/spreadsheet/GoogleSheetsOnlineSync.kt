@@ -23,7 +23,9 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 data class OnlineScheduleRow(
     val id: String,
@@ -1511,27 +1513,21 @@ function deleteAnggotaFlexible(sheet, d) {
 function readJadwalRows(sheet) {
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
-  const values = sheet.getRange(2, 1, lastRow - 1, JADWAL_HEADERS.length).getValues();
+  const range = sheet.getRange(2, 1, lastRow - 1, JADWAL_HEADERS.length);
+  const values = range.getValues();
+  const displayValues = range.getDisplayValues();
   const list = [];
   for (let i = 0; i < values.length; i++) {
     const r = values[i];
+    const d = displayValues[i];
     const id = String(r[0] || '').trim();
     const nama = String(r[4] || '').trim();
     const rembug = String(r[3] || '').trim();
     if (!nama && !rembug) continue;
     const stripQuote = function(v) { return String(v == null ? '' : v).replace(/^'/, '').trim(); };
-    let tgl = r[9];
-    if (tgl instanceof Date) {
-      tgl = Utilities.formatDate(tgl, Session.getScriptTimeZone() || 'Asia/Jakarta', 'yyyy-MM-dd');
-    } else {
-      tgl = stripQuote(tgl);
-    }
-    let jam = r[10];
-    if (jam instanceof Date) {
-      jam = Utilities.formatDate(jam, Session.getScriptTimeZone() || 'Asia/Jakarta', 'HH:mm');
-    } else {
-      jam = stripQuote(jam);
-    }
+    const tgl = stripQuote(d[9] || r[9]);
+    const jam = stripQuote(d[10] || r[10]);
+    const diperbarui = stripQuote(d[15] || r[15]);
     list.push({
       id: id,
       keperluan: String(r[1] || 'Tagihan').trim(),
@@ -1548,9 +1544,7 @@ function readJadwalRows(sheet) {
       catatan: String(r[12] || '').trim(),
       petugas: String(r[13] || '').trim(),
       pengingat_aktif: String(r[14] || 'YA').trim(),
-      diperbarui: r[15] instanceof Date
-        ? Utilities.formatDate(r[15], Session.getScriptTimeZone() || 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss')
-        : stripQuote(r[15])
+      diperbarui: diperbarui
     });
   }
   return list;

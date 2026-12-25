@@ -248,4 +248,18 @@ class NewFeaturesUnitTest {
         assertEquals(9, calMonday.get(Calendar.HOUR_OF_DAY))
         assertEquals(45, calMonday.get(Calendar.MINUTE))
     }
+
+    @Test
+    fun onlineTimeParsingHandlesSheetFormatsCorrectly() {
+        val sync = com.example.data.spreadsheet.GoogleSheetsOnlineSync
+        assertEquals(8 to 0, sync.parseOnlineTimeHM("08:00"))
+        assertEquals(14 to 30, sync.parseOnlineTimeHM("14.30"))
+        assertEquals(14 to 30, sync.parseOnlineTimeHM("02:30 PM"))
+        assertEquals(9 to 0, sync.parseOnlineTimeHM("0.375"))
+        // JS Date.toString() must not concatenate year 1899 into hour (which previously produced 23:07)
+        assertEquals(8 to 0, sync.parseOnlineTimeHM("Sat Dec 30 1899 08:00:00 GMT+0707"))
+        // ISO-8601 1899 time-only cell from Google Sheets (01:00Z == 08:00 GMT+07:00)
+        assertEquals(8 to 0, sync.parseOnlineTimeHM("1899-12-30T01:00:00.000Z"))
+        assertEquals(9 to 0, sync.parseOnlineTimeHM(""))
+    }
 }
