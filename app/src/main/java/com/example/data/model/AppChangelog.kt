@@ -17,6 +17,18 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.11.0",
+            date = "26 Des 2026",
+            title = "Report Anggota: foto ber-watermark otomatis",
+            items = listOf(
+                "Menu baru Report Anggota di Beranda untuk memotret anggota sebagai bukti kunjungan.",
+                "Watermark ditanam langsung ke foto: nama anggota, rembug & desa, jam, koordinat GPS, dan alamat.",
+                "Lokasi dan waktu terisi otomatis dari HP saat foto diambil (izin lokasi diperlukan).",
+                "Admin dapat mengatur watermark di tab Data: logo custom, format jam, koordinat, alamat, rembug, dan teks footer.",
+                "Report tersimpan di HP dan bisa dibagikan lewat tombol Bagikan."
+            )
+        ),
+        ChangelogEntry(
             version = "2.10.0",
             date = "26 Des 2026",
             title = "Form bukti transfer bertahap & navigasi glass",

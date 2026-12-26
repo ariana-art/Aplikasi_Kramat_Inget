@@ -9,6 +9,12 @@
     <files-path
         name="transfer_proofs"
         path="transfer_proofs/" />
+    <files-path
+        name="member_reports"
+        path="reports/" />
+    <cache-path
+        name="report_capture"
+        path="report_capture/" />
     <cache-path
         name="pdf_export"
         path="pdf/" />

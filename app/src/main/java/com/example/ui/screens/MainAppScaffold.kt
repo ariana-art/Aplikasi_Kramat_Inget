@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -278,6 +279,7 @@ fun MainAppScaffold(
     var showAdminChat by rememberSaveable { mutableStateOf(false) }
     var showCalculator by rememberSaveable { mutableStateOf(false) }
     var showTransferProof by rememberSaveable { mutableStateOf(false) }
+    var showMemberReport by rememberSaveable { mutableStateOf(false) }
     val transferProofViewModel: TransferProofViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
@@ -618,6 +620,8 @@ fun MainAppScaffold(
         BackHandler { showCalculator = false }
     } else if (showTransferProof) {
         BackHandler { showTransferProof = false }
+    } else if (showMemberReport) {
+        BackHandler { showMemberReport = false }
     } else if (isAdmin && showAdminChat) {
         BackHandler { showAdminChat = false }
     } else if (isAdmin && adminTab != AdminTab.HOME) {
@@ -754,6 +758,18 @@ fun MainAppScaffold(
                     accentColor = Color(0xFF0E9F6E),
                     testTag = "nav_transfer_proof",
                     onClick = { showAdminChat = false; showTransferProof = true }
+                ),
+                HomeMenuIcon(
+                    id = "admin_member_report",
+                    label = "Report Anggota",
+                    subtitle = "Foto + watermark",
+                    icon = Icons.Filled.PhotoCamera,
+                    accentColor = Color(0xFFDB2777),
+                    testTag = "nav_member_report",
+                    onClick = {
+                        showAdminChat = false
+                        showMemberReport = true
+                    }
                 )
             )
         } else {
@@ -832,15 +848,25 @@ fun MainAppScaffold(
                     accentColor = Color(0xFF0E9F6E),
                     testTag = "nav_transfer_proof",
                     onClick = { showTransferProof = true }
+                ),
+                HomeMenuIcon(
+                    id = "gen_member_report",
+                    label = "Report Anggota",
+                    subtitle = "Foto + watermark",
+                    icon = Icons.Filled.PhotoCamera,
+                    accentColor = Color(0xFFDB2777),
+                    testTag = "nav_member_report",
+                    onClick = { showMemberReport = true }
                 )
             )
         }
     }
 
-    val isOnHome = !showCalculator && !showTransferProof && if (isAdmin) (!showAdminChat && adminTab == AdminTab.HOME) else (generalTab == GeneralTab.HOME)
+    val isOnHome = !showCalculator && !showTransferProof && !showMemberReport && if (isAdmin) (!showAdminChat && adminTab == AdminTab.HOME) else (generalTab == GeneralTab.HOME)
     val subScreenHeader = when {
         showCalculator -> "Kalkulator Angsuran" to "Simulasi angsuran pinjaman"
         showTransferProof -> "Rekap Bukti Transfer" to "Bukti transfer anggota & rekap per tanggal"
+        showMemberReport -> "Report Anggota" to "Foto anggota + watermark lokasi & waktu"
         isAdmin && !showAdminChat && adminTab == AdminTab.BILLS -> "Pengingat" to "Daftar tagihan & kunjungan"
         isAdmin && !showAdminChat && adminTab == AdminTab.HISTORY -> "Histori Tagih" to "Riwayat selesai & lunas"
         isAdmin && !showAdminChat && adminTab == AdminTab.REMBUG -> "Data Rembug" to "${allRembug.size} kelompok rembug"
@@ -858,7 +884,7 @@ fun MainAppScaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            if (!showCalculator && !showAdminChat && !showTransferProof && !isOnHome) {
+            if (!showCalculator && !showAdminChat && !showTransferProof && !showMemberReport && !isOnHome) {
                 FloatingGlassNavBar(modifier = Modifier.testTag("main_bottom_nav")) {
                     if (isAdmin) {
                         BottomNavItem("Beranda", Icons.Filled.Home, adminTab == AdminTab.HOME) {
@@ -902,7 +928,7 @@ fun MainAppScaffold(
                 pressedElevation = 4.dp,
                 hoveredElevation = 12.dp
             )
-            if (isAdmin && !showAdminChat && !showCalculator && !showTransferProof) {
+            if (isAdmin && !showAdminChat && !showCalculator && !showTransferProof && !showMemberReport) {
                 when (adminTab) {
                     AdminTab.HOME, AdminTab.BILLS -> ExtendedFloatingActionButton(
                         onClick = { updateBillFormTarget(null, null); showBillForm = true },
@@ -940,7 +966,7 @@ fun MainAppScaffold(
                     )
                     else -> Unit
                 }
-            } else if (!isAdmin && !showCalculator && !showTransferProof && (generalTab == GeneralTab.HOME || generalTab == GeneralTab.REMINDER)) {
+            } else if (!isAdmin && !showCalculator && !showTransferProof && !showMemberReport && (generalTab == GeneralTab.HOME || generalTab == GeneralTab.REMINDER)) {
                 ExtendedFloatingActionButton(
                     onClick = { updateBillFormTarget(null, null); showBillForm = true },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -971,9 +997,10 @@ fun MainAppScaffold(
                     title = subScreenHeader.first,
                     subtitle = subScreenHeader.second,
                     onBackClick = {
-                        // Tutup layar modal (kalkulator / bukti transfer) lebih dulu
+                        // Tutup layar modal (kalkulator / bukti transfer / report) lebih dulu
                         showCalculator = false
                         showTransferProof = false
+                        showMemberReport = false
                         if (isAdmin) {
                             showAdminChat = false
                             viewModel.selectAdminTab(AdminTab.HOME)
@@ -994,6 +1021,12 @@ fun MainAppScaffold(
                         activeAccount = activeAccount,
                         appsScriptUrl = syncConfig.appsScriptUrl,
                         viewModel = transferProofViewModel
+                    )
+                } else if (showMemberReport) {
+                    MemberReportScreen(
+                        rembugList = allRembug,
+                        members = allMembers,
+                        activeAccount = activeAccount
                     )
                 } else if (isAdmin && showAdminChat) {
                     TeamChatScreen(

@@ -202,6 +202,11 @@ fun DatabaseScreen(
             com.example.ui.components.HomeCardStyleCard()
         }
 
+        // Admin-only: watermark foto Report Anggota
+        item {
+            com.example.ui.components.WatermarkSettingsCard()
+        }
+
         // Automatic Update Check & In-App Update via GitHub Releases
         item {
             com.example.ui.components.AppUpdateSettingsCard()

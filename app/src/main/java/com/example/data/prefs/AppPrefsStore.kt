@@ -223,7 +223,17 @@ data class AppPrefs(
     val adminBroadcastEnabled: Boolean = false,
     val adminBroadcastMessage: String = "",
     val adminBroadcastIntervalHours: Long = 3L,
-    val adminBroadcastLastSentAtMillis: Long = 0L
+    val adminBroadcastLastSentAtMillis: Long = 0L,
+    // --- Watermark Report Anggota (disetel Admin, berlaku semua akun di HP ini) ---
+    val wmShowLogo: Boolean = true,
+    val wmLogoPath: String = "",
+    val wmShowClock: Boolean = true,
+    val wmClockFormat: String = "dd MMM yyyy • HH:mm",
+    val wmShowCoordinates: Boolean = true,
+    val wmShowAddress: Boolean = true,
+    val wmShowRembug: Boolean = true,
+    val wmShowFooter: Boolean = true,
+    val wmFooterText: String = "Kramat Inget"
 )
 
 object AppPrefsStore {
@@ -254,6 +264,15 @@ object AppPrefsStore {
     private const val KEY_ADMIN_BROADCAST_MESSAGE = "admin_broadcast_message"
     private const val KEY_ADMIN_BROADCAST_INTERVAL_HOURS = "admin_broadcast_interval_hours"
     private const val KEY_ADMIN_BROADCAST_LAST_SENT_MS = "admin_broadcast_last_sent_ms"
+    private const val KEY_WM_SHOW_LOGO = "wm_show_logo"
+    private const val KEY_WM_LOGO_PATH = "wm_logo_path"
+    private const val KEY_WM_SHOW_CLOCK = "wm_show_clock"
+    private const val KEY_WM_CLOCK_FORMAT = "wm_clock_format"
+    private const val KEY_WM_SHOW_COORDINATES = "wm_show_coordinates"
+    private const val KEY_WM_SHOW_ADDRESS = "wm_show_address"
+    private const val KEY_WM_SHOW_REMBUG = "wm_show_rembug"
+    private const val KEY_WM_SHOW_FOOTER = "wm_show_footer"
+    private const val KEY_WM_FOOTER_TEXT = "wm_footer_text"
 
     private val _state = MutableStateFlow(AppPrefs())
     val state: StateFlow<AppPrefs> = _state.asStateFlow()
@@ -291,7 +310,16 @@ object AppPrefsStore {
                 adminBroadcastEnabled = sp.getBoolean(KEY_ADMIN_BROADCAST_ENABLED, false),
                 adminBroadcastMessage = sp.getString(KEY_ADMIN_BROADCAST_MESSAGE, "").orEmpty(),
                 adminBroadcastIntervalHours = sp.getLong(KEY_ADMIN_BROADCAST_INTERVAL_HOURS, 3L).coerceIn(1L, 24L),
-                adminBroadcastLastSentAtMillis = sp.getLong(KEY_ADMIN_BROADCAST_LAST_SENT_MS, 0L)
+                adminBroadcastLastSentAtMillis = sp.getLong(KEY_ADMIN_BROADCAST_LAST_SENT_MS, 0L),
+                wmShowLogo = sp.getBoolean(KEY_WM_SHOW_LOGO, true),
+                wmLogoPath = sp.getString(KEY_WM_LOGO_PATH, "").orEmpty(),
+                wmShowClock = sp.getBoolean(KEY_WM_SHOW_CLOCK, true),
+                wmClockFormat = sp.getString(KEY_WM_CLOCK_FORMAT, "dd MMM yyyy • HH:mm").orEmpty().ifBlank { "dd MMM yyyy • HH:mm" },
+                wmShowCoordinates = sp.getBoolean(KEY_WM_SHOW_COORDINATES, true),
+                wmShowAddress = sp.getBoolean(KEY_WM_SHOW_ADDRESS, true),
+                wmShowRembug = sp.getBoolean(KEY_WM_SHOW_REMBUG, true),
+                wmShowFooter = sp.getBoolean(KEY_WM_SHOW_FOOTER, true),
+                wmFooterText = sp.getString(KEY_WM_FOOTER_TEXT, "Kramat Inget").orEmpty()
             )
             _state.value = prefs
             loaded = true
@@ -337,6 +365,15 @@ object AppPrefsStore {
             .putString(KEY_ADMIN_BROADCAST_MESSAGE, normalized.adminBroadcastMessage)
             .putLong(KEY_ADMIN_BROADCAST_INTERVAL_HOURS, normalized.adminBroadcastIntervalHours)
             .putLong(KEY_ADMIN_BROADCAST_LAST_SENT_MS, normalized.adminBroadcastLastSentAtMillis)
+            .putBoolean(KEY_WM_SHOW_LOGO, normalized.wmShowLogo)
+            .putString(KEY_WM_LOGO_PATH, normalized.wmLogoPath)
+            .putBoolean(KEY_WM_SHOW_CLOCK, normalized.wmShowClock)
+            .putString(KEY_WM_CLOCK_FORMAT, normalized.wmClockFormat)
+            .putBoolean(KEY_WM_SHOW_COORDINATES, normalized.wmShowCoordinates)
+            .putBoolean(KEY_WM_SHOW_ADDRESS, normalized.wmShowAddress)
+            .putBoolean(KEY_WM_SHOW_REMBUG, normalized.wmShowRembug)
+            .putBoolean(KEY_WM_SHOW_FOOTER, normalized.wmShowFooter)
+            .putString(KEY_WM_FOOTER_TEXT, normalized.wmFooterText)
             .apply()
         _state.value = normalized
         return normalized
