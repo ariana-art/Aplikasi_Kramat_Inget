@@ -161,7 +161,13 @@ fun ThemePickerCard(
             ThemeSwatchesRow(
                 selectedPalette = appPrefs.themePalette,
                 onSelect = { palette ->
-                    AppPrefsStore.update(context) { it.copy(themePalette = palette) }
+                    AppPrefsStore.update(context) {
+                        it.copy(
+                            themePalette = palette,
+                            // Palet combo membawa mode bawaannya (terang/gelap)
+                            themeMode = palette.preferredMode ?: it.themeMode
+                        )
+                    }
                 }
             )
 
@@ -468,7 +474,14 @@ fun QuickThemePickerDialog(
                     AppThemePalette.entries.forEach { palette ->
                         val selected = appPrefs.themePalette == palette
                         Surface(
-                            onClick = { AppPrefsStore.update(context) { it.copy(themePalette = palette) } },
+                            onClick = {
+                                AppPrefsStore.update(context) {
+                                    it.copy(
+                                        themePalette = palette,
+                                        themeMode = palette.preferredMode ?: it.themeMode
+                                    )
+                                }
+                            },
                             shape = RoundedCornerShape(14.dp),
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer
                             else MaterialTheme.colorScheme.surfaceContainerLow,

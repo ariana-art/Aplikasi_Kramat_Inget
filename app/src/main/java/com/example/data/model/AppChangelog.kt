@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.8.0",
+            date = "26 Des 2026",
+            title = "5 tema combo warna baru",
+            items = listOf(
+                "Mocha Cream (terang), Digital Lavender (terang), Acid Lime (gelap), Molten Amber (gelap), dan Velvet Orchid (gelap).",
+                "Setiap tema memakai palet lengkap: latar, permukaan kartu, teks, dan warna aksen.",
+                "Memilih tema combo otomatis menyesuaikan mode terang/gelap sesuai desainnya."
+            )
+        ),
+        ChangelogEntry(
             version = "2.7.0",
             date = "26 Des 2026",
             title = "Animasi hamster di kartu sapaan",

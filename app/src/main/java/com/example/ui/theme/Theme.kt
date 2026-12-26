@@ -247,6 +247,101 @@ private fun lightSchemeFor(palette: AppThemePalette): ColorScheme = when (palett
         onSurface = Color(0xFF102418),
         onSurfaceVariant = Color(0xFF3D5B49)
     )
+    AppThemePalette.MOCHA_CREAM -> buildLightScheme(
+        primary = Color(0xFFC0502A),
+        primaryContainer = Color(0xFFF6DCD1),
+        onPrimaryContainer = Color(0xFF3A1609),
+        secondary = Color(0xFFA47864),
+        secondaryContainer = Color(0xFFEFE3DC),
+        onSecondaryContainer = Color(0xFF3B2A21),
+        tertiary = Color(0xFF7A5C43),
+        tertiaryContainer = Color(0xFFF1E7DC),
+        onTertiaryContainer = Color(0xFF2E241B),
+        background = Color(0xFFF3ECE4),
+        surfaceLow = Color(0xFFEFE7DE),
+        surfaceMid = Color(0xFFEAE1D6),
+        surfaceHigh = Color(0xFFE3D8CB),
+        surfaceHighest = Color(0xFFDCCFC0),
+        outlineVariant = Color(0xFFD8CABB),
+        onSurface = Color(0xFF2B211C),
+        onSurfaceVariant = Color(0xFF6B5A4F)
+    )
+    AppThemePalette.DIGITAL_LAVENDER -> buildLightScheme(
+        primary = Color(0xFF7B5CFF),
+        primaryContainer = Color(0xFFE4DEFF),
+        onPrimaryContainer = Color(0xFF1B1830),
+        secondary = Color(0xFFFF7EB3),
+        secondaryContainer = Color(0xFFFFE3EF),
+        onSecondaryContainer = Color(0xFF4A1027),
+        tertiary = Color(0xFF3FA9F5),
+        tertiaryContainer = Color(0xFFDCF1FF),
+        onTertiaryContainer = Color(0xFF06283D),
+        background = Color(0xFFF2F0FA),
+        surfaceLow = Color(0xFFEDEAF7),
+        surfaceMid = Color(0xFFE7E3F3),
+        surfaceHigh = Color(0xFFDFD9EE),
+        surfaceHighest = Color(0xFFD6CDE8),
+        outlineVariant = Color(0xFFD2C9EA),
+        onSurface = Color(0xFF1B1830),
+        onSurfaceVariant = Color(0xFF5B5470)
+    )
+    AppThemePalette.ACID_LIME -> buildLightScheme(
+        primary = Color(0xFF57731B),
+        primaryContainer = Color(0xFFE2F8C0),
+        onPrimaryContainer = Color(0xFF1A2405),
+        secondary = Color(0xFF0F766E),
+        secondaryContainer = Color(0xFFCCFBF1),
+        onSecondaryContainer = Color(0xFF042F2E),
+        tertiary = Color(0xFF7A5A12),
+        tertiaryContainer = Color(0xFFFFF0C7),
+        onTertiaryContainer = Color(0xFF2A1D00),
+        background = Color(0xFFF6FAF2),
+        surfaceLow = Color(0xFFF1F6EC),
+        surfaceMid = Color(0xFFEBF2E4),
+        surfaceHigh = Color(0xFFE3EDDA),
+        surfaceHighest = Color(0xFFDAE6CF),
+        outlineVariant = Color(0xFFCFDCC2),
+        onSurface = Color(0xFF14201A),
+        onSurfaceVariant = Color(0xFF4A5A50)
+    )
+    AppThemePalette.MOLTEN_AMBER -> buildLightScheme(
+        primary = Color(0xFFB26A00),
+        primaryContainer = Color(0xFFFFECCF),
+        onPrimaryContainer = Color(0xFF3A2000),
+        secondary = Color(0xFFC2410C),
+        secondaryContainer = Color(0xFFFFE2D8),
+        onSecondaryContainer = Color(0xFF431407),
+        tertiary = Color(0xFF0E7490),
+        tertiaryContainer = Color(0xFFCFFAFE),
+        onTertiaryContainer = Color(0xFF164E63),
+        background = Color(0xFFFDF8F2),
+        surfaceLow = Color(0xFFF8F1E8),
+        surfaceMid = Color(0xFFF2E9DD),
+        surfaceHigh = Color(0xFFEADDCC),
+        surfaceHighest = Color(0xFFE1D2BE),
+        outlineVariant = Color(0xFFD8C7B2),
+        onSurface = Color(0xFF2A1C10),
+        onSurfaceVariant = Color(0xFF6B5847)
+    )
+    AppThemePalette.VELVET_ORCHID -> buildLightScheme(
+        primary = Color(0xFF7A2FE0),
+        primaryContainer = Color(0xFFEADBFF),
+        onPrimaryContainer = Color(0xFF24103D),
+        secondary = Color(0xFFB23A87),
+        secondaryContainer = Color(0xFFFFDCEE),
+        onSecondaryContainer = Color(0xFF40102D),
+        tertiary = Color(0xFF0E7490),
+        tertiaryContainer = Color(0xFFCFFAFE),
+        onTertiaryContainer = Color(0xFF164E63),
+        background = Color(0xFFF8F5FD),
+        surfaceLow = Color(0xFFF2EDFA),
+        surfaceMid = Color(0xFFECE5F7),
+        surfaceHigh = Color(0xFFE3D9F0),
+        surfaceHighest = Color(0xFFDACDE9),
+        outlineVariant = Color(0xFFD2C4E4),
+        onSurface = Color(0xFF1D1230),
+        onSurfaceVariant = Color(0xFF5C4A72)
+    )
 }
 
 private fun darkSchemeFor(palette: AppThemePalette): ColorScheme = when (palette) {
@@ -303,6 +398,51 @@ private fun darkSchemeFor(palette: AppThemePalette): ColorScheme = when (palette
         background = Color(0xFF0C150F), surfaceLowest = Color(0xFF080E0A), surfaceLow = Color(0xFF121E16),
         surfaceMid = Color(0xFF18271D), surfaceHigh = Color(0xFF203226), surfaceHighest = Color(0xFF293F30),
         outlineVariant = Color(0xFF314D3A)
+    )
+    AppThemePalette.MOCHA_CREAM -> buildDarkScheme(
+        primary = Color(0xFFF2A98C), onPrimary = Color(0xFF3A1609),
+        primaryContainer = Color(0xFF7A3A22), primaryContainerText = Color(0xFFF6DCD1),
+        secondary = Color(0xFFE7C3B2), secondaryContainer = Color(0xFF5A4437), secondaryContainerText = Color(0xFFEFE3DC),
+        tertiary = Color(0xFFDCC3A6), tertiaryContainer = Color(0xFF4A3A2C), tertiaryContainerText = Color(0xFFF1E7DC),
+        background = Color(0xFF14100D), surfaceLowest = Color(0xFF0D0A08), surfaceLow = Color(0xFF1A1512),
+        surfaceMid = Color(0xFF221B17), surfaceHigh = Color(0xFF2B211C), surfaceHighest = Color(0xFF372A23),
+        outlineVariant = Color(0xFF44352C)
+    )
+    AppThemePalette.DIGITAL_LAVENDER -> buildDarkScheme(
+        primary = Color(0xFFC4B4FF), onPrimary = Color(0xFF1B1830),
+        primaryContainer = Color(0xFF4A32B8), primaryContainerText = Color(0xFFE4DEFF),
+        secondary = Color(0xFFFF9EC6), secondaryContainer = Color(0xFF5C2440), secondaryContainerText = Color(0xFFFFE3EF),
+        tertiary = Color(0xFF9BD8FF), tertiaryContainer = Color(0xFF0E3A56), tertiaryContainerText = Color(0xFFDCF1FF),
+        background = Color(0xFF0D0B16), surfaceLowest = Color(0xFF08060F), surfaceLow = Color(0xFF141120),
+        surfaceMid = Color(0xFF1B1830), surfaceHigh = Color(0xFF241F3D), surfaceHighest = Color(0xFF2E2749),
+        outlineVariant = Color(0xFF3A3260)
+    )
+    AppThemePalette.ACID_LIME -> buildDarkScheme(
+        primary = Color(0xFFC8FF4D), onPrimary = Color(0xFF16200A),
+        primaryContainer = Color(0xFF2F4413), primaryContainerText = Color(0xFFE2F8C0),
+        secondary = Color(0xFF2DE2C4), secondaryContainer = Color(0xFF0C3B36), secondaryContainerText = Color(0xFFCCFBF1),
+        tertiary = Color(0xFFFFD166), tertiaryContainer = Color(0xFF4A3A12), tertiaryContainerText = Color(0xFFFFF0C7),
+        background = Color(0xFF000C0A), surfaceLowest = Color(0xFF000807), surfaceLow = Color(0xFF0A1210),
+        surfaceMid = Color(0xFF101A17), surfaceHigh = Color(0xFF1C2420), surfaceHighest = Color(0xFF26332C),
+        outlineVariant = Color(0xFF2E3D35)
+    )
+    AppThemePalette.MOLTEN_AMBER -> buildDarkScheme(
+        primary = Color(0xFFFFB23F), onPrimary = Color(0xFF2A1600),
+        primaryContainer = Color(0xFF6B3F0A), primaryContainerText = Color(0xFFFFECCF),
+        secondary = Color(0xFFFF5A36), secondaryContainer = Color(0xFF4A1B12), secondaryContainerText = Color(0xFFFFE2D8),
+        tertiary = Color(0xFF7DD3FC), tertiaryContainer = Color(0xFF0C3B44), tertiaryContainerText = Color(0xFFCFFAFE),
+        background = Color(0xFF0C0906), surfaceLowest = Color(0xFF060403), surfaceLow = Color(0xFF120D09),
+        surfaceMid = Color(0xFF1A1310), surfaceHigh = Color(0xFF231A12), surfaceHighest = Color(0xFF2E231A),
+        outlineVariant = Color(0xFF3A2D22)
+    )
+    AppThemePalette.VELVET_ORCHID -> buildDarkScheme(
+        primary = Color(0xFF9D4EFF), onPrimary = Color(0xFF1B0A33),
+        primaryContainer = Color(0xFF3A1E63), primaryContainerText = Color(0xFFEADBFF),
+        secondary = Color(0xFFE07FC0), secondaryContainer = Color(0xFF4A1F3C), secondaryContainerText = Color(0xFFFFDCEE),
+        tertiary = Color(0xFF5BC8FF), tertiaryContainer = Color(0xFF0E3350), tertiaryContainerText = Color(0xFFCFFAFE),
+        background = Color(0xFF0B0614), surfaceLowest = Color(0xFF070410), surfaceLow = Color(0xFF120B1E),
+        surfaceMid = Color(0xFF191026), surfaceHigh = Color(0xFF1E1430), surfaceHighest = Color(0xFF281C3E),
+        outlineVariant = Color(0xFF32254A)
     )
 }
 

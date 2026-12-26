@@ -11,7 +11,9 @@ enum class AppThemePalette(
     val seedHex: Long,
     val gradientStartHex: Long,
     val gradientMidHex: Long,
-    val gradientEndHex: Long
+    val gradientEndHex: Long,
+    /** Mode yang disarankan saat palet dipilih (null = ikut setelan pengguna). */
+    val preferredMode: ThemeMode? = null
 ) {
     MINT_TEAL(
         displayName = "Mint Segar",
@@ -60,6 +62,51 @@ enum class AppThemePalette(
         gradientStartHex = 0xFF15803D,
         gradientMidHex = 0xFF16A34A,
         gradientEndHex = 0xFF0D9488
+    ),
+    MOCHA_CREAM(
+        displayName = "Mocha Cream",
+        subtitle = "Krem oat hangat & terracotta (terang)",
+        seedHex = 0xFFC0502A,
+        gradientStartHex = 0xFFC0502A,
+        gradientMidHex = 0xFFA47864,
+        gradientEndHex = 0xFFE0B9A0,
+        preferredMode = ThemeMode.LIGHT
+    ),
+    DIGITAL_LAVENDER(
+        displayName = "Digital Lavender",
+        subtitle = "Ungu elektrik & pink bubblegum (terang)",
+        seedHex = 0xFF7B5CFF,
+        gradientStartHex = 0xFF7B5CFF,
+        gradientMidHex = 0xFFFF7EB3,
+        gradientEndHex = 0xFFC9BDFF,
+        preferredMode = ThemeMode.LIGHT
+    ),
+    ACID_LIME(
+        displayName = "Acid Lime",
+        subtitle = "Lime neon & aqua di atas karbon (gelap)",
+        seedHex = 0xFFC8FF4D,
+        gradientStartHex = 0xFFC8FF4D,
+        gradientMidHex = 0xFF2DE2C4,
+        gradientEndHex = 0xFF1C2420,
+        preferredMode = ThemeMode.DARK
+    ),
+    MOLTEN_AMBER(
+        displayName = "Molten Amber",
+        subtitle = "Amber panas & ember red (gelap)",
+        seedHex = 0xFFFFB23F,
+        gradientStartHex = 0xFFFFB23F,
+        gradientMidHex = 0xFFFF5A36,
+        gradientEndHex = 0xFF7A3A12,
+        preferredMode = ThemeMode.DARK
+    ),
+    VELVET_ORCHID(
+        displayName = "Velvet Orchid",
+        subtitle = "Ultra violet & orchid pink (gelap)",
+        seedHex = 0xFF9D4EFF,
+        gradientStartHex = 0xFF9D4EFF,
+        gradientMidHex = 0xFFE07FC0,
+        gradientEndHex = 0xFF3A1E63,
+        preferredMode = ThemeMode.DARK
     );
 
     companion object {
