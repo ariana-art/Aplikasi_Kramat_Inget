@@ -31,11 +31,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -93,6 +95,7 @@ import com.example.data.model.formatShortDate
 import com.example.data.model.startOfDayMillis
 import com.example.data.prefs.AppPrefsStore
 import com.example.data.spreadsheet.GoogleSheetsOnlineSync
+import com.example.data.spreadsheet.RemoteMemberReport
 import com.example.ui.components.Card3D
 import com.example.ui.util.WatermarkRenderer
 import kotlinx.coroutines.Dispatchers
@@ -170,6 +173,32 @@ fun MemberReportScreen(
     var isLoadingLocation by remember { mutableStateOf(false) }
     var locationRequestTick by remember { mutableStateOf(0) }
 
+    // ---- Report dari spreadsheet (semua petugas) ----
+    var remoteReports by remember { mutableStateOf<List<RemoteMemberReport>>(emptyList()) }
+    var remoteLoading by remember { mutableStateOf(false) }
+    var remoteError by remember { mutableStateOf<String?>(null) }
+    var remoteLoadedOnce by remember { mutableStateOf(false) }
+
+    val loadRemoteReports: () -> Unit = {
+        if (!remoteLoading) {
+            remoteLoading = true
+            remoteError = null
+            scope.launch {
+                GoogleSheetsOnlineSync.pullMemberReports(appsScriptUrl)
+                    .onSuccess { remoteReports = it }
+                    .onFailure { remoteError = it.message ?: "Gagal memuat report petugas lain." }
+                remoteLoading = false
+                remoteLoadedOnce = true
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { loadRemoteReports() }
+
+    val otherPetugasReports = remember(remoteReports, reports) {
+        remoteReports.filterNot { remote -> reports.any { it.id == remote.id } }
+    }
+
     suspend fun refreshLocation() {
         if (!LocationHelper.hasPermission(context)) return
         isLoadingLocation = true
@@ -244,7 +273,7 @@ fun MemberReportScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (reports.isEmpty()) {
+        if (reports.isEmpty() && otherPetugasReports.isEmpty() && remoteError == null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -290,6 +319,62 @@ fun MemberReportScreen(
                 }
                 items(reports, key = { it.id }) { report ->
                     ReportRow(report = report, onClick = { previewReport = report })
+                }
+
+                // ---- Report dari spreadsheet (semua petugas) ----
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CloudSync,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Report petugas lain",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = when {
+                                    remoteLoading -> "Memuat dari spreadsheet..."
+                                    remoteError != null -> remoteError!!
+                                    remoteLoadedOnce && otherPetugasReports.isEmpty() ->
+                                        "Belum ada report dari petugas lain."
+                                    else -> "${otherPetugasReports.size} data dari spreadsheet"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (remoteError != null) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (remoteLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            TextButton(onClick = loadRemoteReports) { Text("Muat ulang") }
+                        }
+                    }
+                }
+
+                items(otherPetugasReports, key = { "remote_" + it.id }) { remote ->
+                    RemoteReportRow(
+                        remote = remote,
+                        onOpenPhoto = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, android.net.Uri.parse(remote.fotoUrl))
+                                )
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -1005,6 +1090,79 @@ fun MemberReportScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun RemoteReportRow(
+    remote: RemoteMemberReport,
+    onOpenPhoto: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpenPhoto() }
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AsyncImage(
+                model = remote.fotoUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = remote.anggota.ifBlank { "Tanpa nama" },
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = listOfNotNull(
+                        remote.rembug.takeIf { it.isNotBlank() },
+                        remote.desa.takeIf { it.isNotBlank() }?.let { "Desa $it" }
+                    ).joinToString(" • ").ifBlank { "-" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = listOfNotNull(
+                        remote.waktu.takeIf { it.isNotBlank() },
+                        "Petugas: " + remote.petugas.ifBlank { "-" }
+                    ).joinToString(" • "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (remote.keterangan.isNotBlank()) {
+                    Text(
+                        text = remote.keterangan,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.Filled.OpenInNew,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(16.dp)
+            )
+        }
     }
 }
 

@@ -17,6 +17,17 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.13.0",
+            date = "26 Des 2026",
+            title = "Rekap bukti transfer &amp; report antar petugas",
+            items = listOf(
+                "Rekap Bukti Transfer kini menampilkan unggahan petugas lain langsung dari spreadsheet.",
+                "Report Anggota juga menampilkan report petugas lain beserta fotonya.",
+                "Data dari petugas lain ditandai terpisah dan bisa dibuka fotonya di Google Drive.",
+                "Tombol Muat ulang untuk menyegarkan data tanpa keluar layar."
+            )
+        ),
+        ChangelogEntry(
             version = "2.12.0",
             date = "26 Des 2026",
             title = "Report Anggota masuk Drive + janji jadi jadwal",

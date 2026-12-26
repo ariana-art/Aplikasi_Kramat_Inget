@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FilterList
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -66,6 +68,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,8 +92,11 @@ import com.example.data.model.TransferProof
 import com.example.data.model.formatRupiah
 import com.example.data.model.formatShortDate
 import com.example.data.model.startOfDayMillis
+import com.example.data.spreadsheet.GoogleSheetsOnlineSync
+import com.example.data.spreadsheet.RemoteBuktiTransfer
 import com.example.ui.pdf.TransferProofPdfExporter
 import com.example.ui.viewmodel.TransferProofViewModel
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Calendar
 import java.util.Locale
@@ -144,6 +150,33 @@ fun TransferProofScreen(
     }
     val selectedProof = remember(proofs, selectedProofId) {
         selectedProofId?.let { id -> proofs.firstOrNull { it.id == id } }
+    }
+
+    // ---- Rekap dari spreadsheet (semua petugas) ----
+    val scope = rememberCoroutineScope()
+    var remoteProofs by remember { mutableStateOf<List<RemoteBuktiTransfer>>(emptyList()) }
+    var remoteLoading by remember { mutableStateOf(false) }
+    var remoteError by remember { mutableStateOf<String?>(null) }
+    var remoteLoadedOnce by remember { mutableStateOf(false) }
+
+    val loadRemote: () -> Unit = {
+        if (!remoteLoading) {
+            remoteLoading = true
+            remoteError = null
+            scope.launch {
+                GoogleSheetsOnlineSync.pullBuktiTransfers(appsScriptUrl)
+                    .onSuccess { remoteProofs = it }
+                    .onFailure { remoteError = it.message ?: "Gagal memuat rekap petugas lain." }
+                remoteLoading = false
+                remoteLoadedOnce = true
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { loadRemote() }
+
+    val otherPetugasProofs = remember(remoteProofs, proofs) {
+        remoteProofs.filterNot { remote -> proofs.any { it.id == remote.id } }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -256,6 +289,62 @@ fun TransferProofScreen(
                     Text("Muat lebih banyak (${filteredProofs.size - visibleCount} lagi)")
                 }
             }
+        }
+
+        // ---- Rekap semua petugas (dari spreadsheet) ----
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CloudSync,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Upload petugas lain",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    )
+                    Text(
+                        text = when {
+                            remoteLoading -> "Memuat dari spreadsheet..."
+                            remoteError != null -> remoteError!!
+                            remoteLoadedOnce && otherPetugasProofs.isEmpty() ->
+                                "Belum ada upload dari petugas lain."
+                            else -> "${otherPetugasProofs.size} data dari spreadsheet"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (remoteError != null) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (remoteLoading) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    TextButton(onClick = loadRemote) { Text("Muat ulang") }
+                }
+            }
+        }
+
+        items(otherPetugasProofs, key = { "remote_" + it.id }) { remote ->
+            RemoteProofRow(
+                remote = remote,
+                onOpenPhoto = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(remote.fotoUrl))
+                        )
+                    }
+                }
+            )
         }
 
         item { Spacer(modifier = Modifier.height(8.dp)) }
@@ -1164,6 +1253,77 @@ private fun TransferProofFormDialog(
 }
 
 private enum class ProofPicker { VILLAGE, REMBUG, MEMBER }
+
+@Composable
+private fun RemoteProofRow(
+    remote: RemoteBuktiTransfer,
+    onOpenPhoto: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpenPhoto() }
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AsyncImage(
+                model = remote.fotoUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = remote.anggota.ifBlank { "Tanpa nama" },
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = listOfNotNull(
+                        remote.rembug.takeIf { it.isNotBlank() },
+                        remote.desa.takeIf { it.isNotBlank() }?.let { "Desa $it" }
+                    ).joinToString(" • ").ifBlank { "-" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = listOfNotNull(
+                        remote.tanggalTransaksi.takeIf { it.isNotBlank() },
+                        "Petugas: " + remote.petugas.ifBlank { "-" }
+                    ).joinToString(" • "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = formatRupiah(remote.nominal),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Icon(
+                    imageVector = Icons.Filled.OpenInNew,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun ProofStepLabel(

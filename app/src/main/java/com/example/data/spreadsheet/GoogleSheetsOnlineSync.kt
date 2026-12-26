@@ -52,6 +52,36 @@ data class OnlinePullResult(
     val jadwalError: String?
 )
 
+/** Satu baris rekap bukti transfer yang diunggah petugas mana pun. */
+data class RemoteBuktiTransfer(
+    val id: String,
+    val tanggalInput: String,
+    val tanggalTransaksi: String,
+    val tanggalTransfer: String,
+    val desa: String,
+    val rembug: String,
+    val kodeAnggota: String,
+    val anggota: String,
+    val nominal: Long,
+    val catatan: String,
+    val petugas: String,
+    val fotoUrl: String
+)
+
+/** Satu baris report anggota yang diunggah petugas mana pun. */
+data class RemoteMemberReport(
+    val id: String,
+    val waktu: String,
+    val desa: String,
+    val rembug: String,
+    val anggota: String,
+    val keterangan: String,
+    val koordinat: String,
+    val alamat: String,
+    val petugas: String,
+    val fotoUrl: String
+)
+
 object GoogleSheetsOnlineSync {
     const val DEFAULT_SPREADSHEET_ID = "149QCvkQRquGtCKLQwqu-OvNrlY7uWXDavrMq_VY9r1U"
     const val DEFAULT_APPS_SCRIPT_URL =
@@ -194,6 +224,95 @@ object GoogleSheetsOnlineSync {
                         "Apps Script belum mengembalikan link foto. Perbarui & deploy ulang skrip."
                     )
                 }
+            }
+        }
+    }
+
+    /** Ambil rekap bukti transfer milik SEMUA petugas dari spreadsheet. */
+    suspend fun pullBuktiTransfers(
+        appsScriptUrl: String = DEFAULT_APPS_SCRIPT_URL
+    ): Result<List<RemoteBuktiTransfer>> = getActionJson(appsScriptUrl, "get_bukti").mapCatching { json ->
+        val array = json.optJSONArray("items") ?: JSONArray()
+        buildList {
+            for (i in 0 until array.length()) {
+                val o = array.optJSONObject(i) ?: continue
+                add(
+                    RemoteBuktiTransfer(
+                        id = o.optString("id"),
+                        tanggalInput = o.optString("tanggalInput"),
+                        tanggalTransaksi = o.optString("tanggalTransaksi"),
+                        tanggalTransfer = o.optString("tanggalTransfer"),
+                        desa = o.optString("desa"),
+                        rembug = o.optString("rembug"),
+                        kodeAnggota = o.optString("kodeAnggota"),
+                        anggota = o.optString("anggota"),
+                        nominal = o.optLong("nominal"),
+                        catatan = o.optString("catatan"),
+                        petugas = o.optString("petugas"),
+                        fotoUrl = o.optString("fotoUrl")
+                    )
+                )
+            }
+        }
+    }
+
+    /** Ambil report anggota milik SEMUA petugas dari spreadsheet. */
+    suspend fun pullMemberReports(
+        appsScriptUrl: String = DEFAULT_APPS_SCRIPT_URL
+    ): Result<List<RemoteMemberReport>> = getActionJson(appsScriptUrl, "get_report").mapCatching { json ->
+        val array = json.optJSONArray("items") ?: JSONArray()
+        buildList {
+            for (i in 0 until array.length()) {
+                val o = array.optJSONObject(i) ?: continue
+                add(
+                    RemoteMemberReport(
+                        id = o.optString("id"),
+                        waktu = o.optString("waktu"),
+                        desa = o.optString("desa"),
+                        rembug = o.optString("rembug"),
+                        anggota = o.optString("anggota"),
+                        keterangan = o.optString("keterangan"),
+                        koordinat = o.optString("koordinat"),
+                        alamat = o.optString("alamat"),
+                        petugas = o.optString("petugas"),
+                        fotoUrl = o.optString("fotoUrl")
+                    )
+                )
+            }
+        }
+    }
+
+    /** GET ke Apps Script dengan parameter action, lalu parse JSON. */
+    private suspend fun getActionJson(
+        appsScriptUrl: String,
+        action: String
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val cleanUrl = appsScriptUrl.trim().ifBlank { DEFAULT_APPS_SCRIPT_URL }
+        runCatching {
+            val separator = if (cleanUrl.contains("?")) "&" else "?"
+            val url = cleanUrl + separator + "action=" + URLEncoder.encode(action, "UTF-8")
+            val request = Request.Builder()
+                .url(url)
+                .get()
+                .header("Accept", "application/json,text/plain,*/*")
+                .build()
+            uploadClient.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Gagal memuat data (HTTP ${response.code}).")
+                }
+                if (body.trimStart().startsWith("<!DOCTYPE html", ignoreCase = true) ||
+                    body.trimStart().startsWith("<html", ignoreCase = true)
+                ) {
+                    throw IllegalStateException("URL Apps Script perlu akses 'Anyone' (Siapa saja).")
+                }
+                val json = JSONObject(body)
+                if (!json.optBoolean("ok", false)) {
+                    throw IllegalStateException(
+                        json.optString("error", "Apps Script menolak permintaan data.")
+                    )
+                }
+                json
             }
         }
     }
