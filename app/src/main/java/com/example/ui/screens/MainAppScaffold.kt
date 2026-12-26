@@ -1033,7 +1033,8 @@ fun MainAppScaffold(
                                 viewModel.setMemberSearchQuery(mbr.fullName)
                                 viewModel.selectAdminTab(AdminTab.MEMBERS)
                             },
-                            onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) }
+                            onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
+                            homeCardStyle = appPrefs.homeCardStyle
                         )
                         AdminTab.BILLS -> BillsScreen(
                             bills = allBills,

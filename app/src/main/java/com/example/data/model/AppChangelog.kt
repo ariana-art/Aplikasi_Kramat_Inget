@@ -17,6 +17,18 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.9.0",
+            date = "26 Des 2026",
+            title = "Beranda lebih rapi + background kotak dari Admin",
+            items = listOf(
+                "Animasi hamster dihapus dari kartu sapaan.",
+                "Info Rembug terdekat dipindah ke dalam kotak sapaan agar hemat ruang, teks tetap berjalan.",
+                "Keterangan petugas rembug dihapus supaya tidak dobel informasinya.",
+                "Sapaan kini bergaya \"Selamat Malam dunia tipu-tipu\".",
+                "Admin dapat memilih background kotak Beranda (12 pilihan) dan semua akun di HP ini ikut berubah."
+            )
+        ),
+        ChangelogEntry(
             version = "2.8.0",
             date = "26 Des 2026",
             title = "5 tema combo warna baru",

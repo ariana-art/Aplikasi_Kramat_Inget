@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -128,6 +130,7 @@ fun HomeHubScreen(
     onRembugClick: (Rembug) -> Unit = {},
     onMemberClick: (Member) -> Unit = {},
     onDialMember: (String) -> Unit = {},
+    homeCardStyle: com.example.data.prefs.HomeCardStyle = com.example.data.prefs.HomeCardStyle.AUTO,
     modifier: Modifier = Modifier
 ) {
     val greeting = remember { resolveIndonesianGreeting() }
@@ -174,6 +177,9 @@ fun HomeHubScreen(
                 overdueCount = summary.overdueCount,
                 todayCount = summary.todayCount,
                 activeCount = summary.totalCount - summary.paidCount,
+                rembugList = rembugList,
+                onRembugClick = onRembugClick,
+                cardStyle = homeCardStyle,
                 onOpenThemePicker = onOpenThemePicker,
                 onSwitchAccountClick = onSwitchAccountClick,
                 hasUpdate = hasUpdateBanner,
@@ -187,13 +193,7 @@ fun HomeHubScreen(
             )
         }
 
-        // 1a. Info Rembug berjalan (marquee) agar teks panjang tetap terbaca
-        item {
-            RembugMarqueeCard(
-                rembugList = rembugList,
-                onClick = { rembug -> onRembugClick(rembug) }
-            )
-        }
+        // 1a. Info Rembug sekarang menempel di dalam kartu sapaan (hemat ruang)
 
         if (hasUpdateBanner) {
             item {
@@ -476,21 +476,45 @@ private fun GreetingHeroCard3D(
     overdueCount: Int,
     todayCount: Int,
     activeCount: Int,
+    rembugList: List<Rembug> = emptyList(),
+    onRembugClick: (Rembug) -> Unit = {},
+    cardStyle: com.example.data.prefs.HomeCardStyle = com.example.data.prefs.HomeCardStyle.AUTO,
     onOpenThemePicker: () -> Unit,
     onSwitchAccountClick: () -> Unit,
     hasUpdate: Boolean = false,
     onCheckUpdateClick: () -> Unit = {}
 ) {
     val accents = LocalAppAccents.current
-    val gradient = Brush.linearGradient(colors = accents.heroGradient)
+    val gradientColors = if (cardStyle == com.example.data.prefs.HomeCardStyle.AUTO) {
+        accents.heroGradient
+    } else {
+        listOf(
+            Color(cardStyle.startHex),
+            Color(cardStyle.midHex),
+            Color(cardStyle.endHex)
+        )
+    }
+    val gradient = Brush.linearGradient(colors = gradientColors)
+
+    val nearestRembug = remember(rembugList) {
+        if (rembugList.isEmpty()) null
+        else rembugList
+            .map { rembug ->
+                rembug to com.example.data.model.computeNextRembugMeetingMillis(
+                    rembug.meetingDay,
+                    rembug.meetingTime
+                )
+            }
+            .minByOrNull { it.second }
+    }
 
     Card3D(
         shape = RoundedCornerShape(28.dp),
-        containerColor = accents.heroGradient.first(),
+        containerColor = gradientColors.first(),
         elevation = 14.dp,
         lipDepth = 4.5.dp,
         borderColor = Color.White.copy(alpha = 0.34f),
-        shadowTint = accents.heroGradient.first().copy(alpha = if (accents.isDark) 0.65f else 0.42f),
+        shadowTint = gradientColors.first().copy(alpha = if (accents.isDark) 0.65f else 0.42f),
         modifier = Modifier.fillMaxWidth()
     ) {
         Box(
@@ -543,35 +567,32 @@ private fun GreetingHeroCard3D(
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Pill3D(
-                                backgroundColor = Color.White.copy(alpha = 0.22f),
-                                borderColor = Color.White.copy(alpha = 0.36f),
-                                elevation = 0.dp
+                        Pill3D(
+                            backgroundColor = Color.White.copy(alpha = 0.22f),
+                            borderColor = Color.White.copy(alpha = 0.36f),
+                            elevation = 0.dp
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .widthIn(max = 220.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isAdmin) Icons.Filled.AdminPanelSettings else Icons.Filled.Person,
-                                        contentDescription = roleLabel,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = roleSubtitle,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Icon(
+                                    imageVector = if (isAdmin) Icons.Filled.AdminPanelSettings else Icons.Filled.Person,
+                                    contentDescription = roleLabel,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = roleSubtitle,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            // Animasi loader Uiverse: hamster berlari di roda
-                            com.example.ui.components.HamsterWheelLoader(size = 56.dp)
                         }
                     }
 
@@ -638,6 +659,57 @@ private fun GreetingHeroCard3D(
                                 )
                             }
                         }
+                    }
+                }
+
+                // Info rembug terdekat di dalam kartu (hemat ruang, teks berjalan)
+                nearestRembug?.let { (rembug, nextMillis) ->
+                    val scheduleText = listOfNotNull(
+                        rembug.meetingDay.takeIf { it.isNotBlank() },
+                        rembug.meetingTime.takeIf { it.isNotBlank() }?.let { "pukul $it" }
+                    ).joinToString(" ")
+                    val rembugLine = listOfNotNull(
+                        rembug.name.takeIf { it.isNotBlank() },
+                        rembug.village.takeIf { it.isNotBlank() }?.let { "Desa $it" },
+                        scheduleText.takeIf { it.isNotBlank() },
+                        com.example.data.model.formatShortDate(nextMillis)
+                            .takeIf { it != "-" }
+                            ?.let { "Berikutnya $it" }
+                    ).joinToString("  •  ")
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .clickable { onRembugClick(rembug) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("home_rembug_inside_card"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Groups,
+                            contentDescription = "Rembug terdekat",
+                            tint = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "REMBUG: $rembugLine",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Clip,
+                            modifier = Modifier
+                                .weight(1f)
+                                .basicMarquee(iterations = Int.MAX_VALUE)
+                        )
+                        Icon(
+                            imageVector = Icons.Filled.ChevronRight,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
 
@@ -899,104 +971,11 @@ fun SubScreenTopBar3D(
 
 private fun resolveIndonesianGreeting(): String {
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    return when (hour) {
+    val base = when (hour) {
         in 4..10 -> "Selamat Pagi"
         in 11..14 -> "Selamat Siang"
         in 15..17 -> "Selamat Sore"
         else -> "Selamat Malam"
     }
-}
-
-/**
- * Ringkasan rembug terdekat dengan teks berjalan (marquee) supaya nama rembug,
- * desa, jadwal, dan petugas yang panjang tetap terbaca seluruhnya.
- */
-@Composable
-private fun RembugMarqueeCard(
-    rembugList: List<Rembug>,
-    onClick: (Rembug) -> Unit
-) {
-    if (rembugList.isEmpty()) return
-
-    val nearest = remember(rembugList) {
-        rembugList
-            .map { rembug ->
-                rembug to com.example.data.model.computeNextRembugMeetingMillis(
-                    rembug.meetingDay,
-                    rembug.meetingTime
-                )
-            }
-            .minByOrNull { it.second }
-    } ?: return
-
-    val (rembug, nextMillis) = nearest
-    val scheduleText = listOfNotNull(
-        rembug.meetingDay.takeIf { it.isNotBlank() },
-        rembug.meetingTime.takeIf { it.isNotBlank() }?.let { "pukul $it" }
-    ).joinToString(" ")
-
-    val marqueeText = listOfNotNull(
-        rembug.name.takeIf { it.isNotBlank() },
-        rembug.village.takeIf { it.isNotBlank() }?.let { "Desa $it" },
-        scheduleText.takeIf { it.isNotBlank() },
-        com.example.data.model.formatShortDate(nextMillis).takeIf { it != "-" }?.let { "Berikutnya $it" },
-        rembug.leaderName.takeIf { it.isNotBlank() }?.let { "Petugas: $it" }
-    ).joinToString("   �   ")
-
-    Card3D(
-        shape = RoundedCornerShape(18.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        elevation = 4.dp,
-        lipDepth = 1.5.dp,
-        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-        onClick = { onClick(rembug) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_rembug_marquee")
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Groups,
-                    contentDescription = "Rembug terdekat",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "REMBUG TERDEKAT",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = marqueeText,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier
-                    .size(16.dp)
-                    .rotate(180f)
-            )
-        }
-    }
+    return "$base dunia tipu-tipu"
 }

@@ -142,8 +142,33 @@ enum class AppFontOption(
     }
 }
 
-enum class WhatsAppAppOption(val label: String, val packageName: String?) {
-    AUTO("Otomatis", null),
+/** Gaya latar kartu sapaan Beranda, disetel Admin agar semua akun seragam. */
+enum class HomeCardStyle(
+    val label: String,
+    val startHex: Long,
+    val midHex: Long,
+    val endHex: Long
+) {
+    AUTO("Ikut Tema", 0L, 0L, 0L),
+    EMERALD("Emerald", 0xFF0B7A5A, 0xFF0E9F6E, 0xFF34D399),
+    OCEAN("Ocean", 0xFF075985, 0xFF0284C7, 0xFF22D3EE),
+    SUNSET("Sunset", 0xFF9A3412, 0xFFEA580C, 0xFFF59E0B),
+    MIDNIGHT("Midnight", 0xFF111827, 0xFF1F2937, 0xFF374151),
+    MOCHA("Mocha", 0xFF4A2A1B, 0xFF8A5A3C, 0xFFC0502A),
+    LAVENDER("Lavender", 0xFF4A32B8, 0xFF7B5CFF, 0xFFFF7EB3),
+    LIME("Acid Lime", 0xFF131A16, 0xFF3F5F17, 0xFF8FD42C),
+    AMBER("Molten", 0xFF4A1B12, 0xFFB45309, 0xFFFFB23F),
+    ORCHID("Orchid", 0xFF2E1065, 0xFF7E22CE, 0xFFE07FC0),
+    ROSE("Rose", 0xFF7F1D3A, 0xFFE11D48, 0xFFFB7185),
+    SLATE("Slate", 0xFF0F172A, 0xFF334155, 0xFF64748B);
+
+    companion object {
+        fun fromRaw(raw: String?): HomeCardStyle =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: AUTO
+    }
+}
+
+enum class WhatsAppAppOption(val label: String, val packageName: String?) {    AUTO("Otomatis", null),
     WHATSAPP("WhatsApp", "com.whatsapp"),
     WHATSAPP_BUSINESS("WA Business", "com.whatsapp.w4b");
 
@@ -176,6 +201,7 @@ data class AppPrefs(
     val themePalette: AppThemePalette = AppThemePalette.MINT_TEAL,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val fontOption: AppFontOption = AppFontOption.PLUS_JAKARTA,
+    val homeCardStyle: HomeCardStyle = HomeCardStyle.AUTO,
     val waTemplate: String = WhatsAppTemplateDefaults.DEFAULT_TEMPLATE,
     val waCountryCode: String = "62",
     val waAppOption: WhatsAppAppOption = WhatsAppAppOption.AUTO,
@@ -205,6 +231,7 @@ object AppPrefsStore {
     private const val KEY_THEME_PALETTE = "theme_palette"
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_FONT_OPTION = "app_font_option"
+    private const val KEY_HOME_CARD_STYLE = "home_card_style"
     private const val KEY_WA_TEMPLATE = "wa_template"
     private const val KEY_WA_COUNTRY_CODE = "wa_country_code"
     private const val KEY_WA_APP_OPTION = "wa_app_option"
@@ -242,6 +269,7 @@ object AppPrefsStore {
                 themePalette = AppThemePalette.fromRaw(sp.getString(KEY_THEME_PALETTE, null)),
                 themeMode = ThemeMode.fromRaw(sp.getString(KEY_THEME_MODE, null)),
                 fontOption = AppFontOption.fromRaw(sp.getString(KEY_FONT_OPTION, null)),
+                homeCardStyle = HomeCardStyle.fromRaw(sp.getString(KEY_HOME_CARD_STYLE, null)),
                 waTemplate = if (savedTemplate.isNullOrBlank()) WhatsAppTemplateDefaults.DEFAULT_TEMPLATE else savedTemplate,
                 waCountryCode = sp.getString(KEY_WA_COUNTRY_CODE, "62").orEmpty().filter(Char::isDigit).ifBlank { "62" },
                 waAppOption = WhatsAppAppOption.fromRaw(sp.getString(KEY_WA_APP_OPTION, null)),
@@ -286,6 +314,7 @@ object AppPrefsStore {
             .putString(KEY_THEME_PALETTE, normalized.themePalette.name)
             .putString(KEY_THEME_MODE, normalized.themeMode.name)
             .putString(KEY_FONT_OPTION, normalized.fontOption.name)
+            .putString(KEY_HOME_CARD_STYLE, normalized.homeCardStyle.name)
             .putString(KEY_WA_TEMPLATE, normalized.waTemplate)
             .putString(KEY_WA_COUNTRY_CODE, normalized.waCountryCode)
             .putString(KEY_WA_APP_OPTION, normalized.waAppOption.name)

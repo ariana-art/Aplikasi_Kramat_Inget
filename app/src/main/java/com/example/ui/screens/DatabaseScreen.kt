@@ -197,6 +197,11 @@ fun DatabaseScreen(
             ThemePickerCard()
         }
 
+        // Admin-only: background kartu sapaan Beranda
+        item {
+            com.example.ui.components.HomeCardStyleCard()
+        }
+
         // Automatic Update Check & In-App Update via GitHub Releases
         item {
             com.example.ui.components.AppUpdateSettingsCard()
