@@ -190,6 +190,7 @@ private val Pink85 = Color(0xFFFBB6B6)
 private val Pink75 = Color(0xFFF98686)
 
 /** Gerakan bergoyang 0 -> X -> 0 -> X -> 0 (meniru keyframes 12.5% pada CSS). */
+@Composable
 private fun androidx.compose.animation.core.InfiniteTransition.animateWobble(
     amount: Float,
     label: String
@@ -215,6 +216,7 @@ private fun androidx.compose.animation.core.InfiniteTransition.animateWobble(
 )
 
 /** Ayunan kaki/ekor bolak-balik: nilai `from` di 0% dan `to` di 12.5% (selang-seling). */
+@Composable
 private fun androidx.compose.animation.core.InfiniteTransition.animateLimbs(
     from: Float,
     to: Float,
