@@ -763,7 +763,6 @@ private fun DetailFieldRow(label: String, value: String) {
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun TransferProofFormDialog(
     rembugList: List<Rembug>,
