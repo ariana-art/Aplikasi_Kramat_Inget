@@ -1,6 +1,10 @@
 package com.example.ui.components
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,17 +39,23 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.prefs.AppFontOption
 import com.example.data.prefs.AppPrefsStore
 import com.example.data.prefs.AppThemePalette
@@ -228,6 +238,136 @@ fun ThemePickerCard(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+            AppIconPickerSection(context = context)
+        }
+    }
+}
+
+private const val ALIAS_DEFAULT_ICON = "com.example.MainActivityAliasDefault"
+private const val ALIAS_CLASSIC_ICON = "com.example.MainActivityAliasClassic"
+
+private fun isClassicIconEnabled(context: Context): Boolean {
+    return runCatching {
+        val state = context.packageManager.getComponentEnabledSetting(
+            ComponentName(context, ALIAS_CLASSIC_ICON)
+        )
+        state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+    }.getOrDefault(false)
+}
+
+private fun switchAppIcon(context: Context, useClassic: Boolean) {
+    runCatching {
+        val pm = context.packageManager
+        val defaultComp = ComponentName(context, ALIAS_DEFAULT_ICON)
+        val classicComp = ComponentName(context, ALIAS_CLASSIC_ICON)
+        pm.setComponentEnabledSetting(
+            defaultComp,
+            if (useClassic) PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            else PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            PackageManager.DONT_KILL_APP
+        )
+        pm.setComponentEnabledSetting(
+            classicComp,
+            if (useClassic) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP
+        )
+    }
+}
+
+@Composable
+private fun AppIconPickerSection(context: Context) {
+    var useClassic by remember { mutableStateOf(isClassicIconEnabled(context)) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "Ikon Aplikasi",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+        )
+        Text(
+            text = "Pilih logo yang tampil di layar utama HP. Perubahan mungkin butuh beberapa detik.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AppIconOptionCard(
+                label = "BMI KI (Baru)",
+                drawableRes = R.drawable.ic_tagihku_fg,
+                selected = !useClassic,
+                onClick = {
+                    useClassic = false
+                    switchAppIcon(context, useClassic = false)
+                },
+                modifier = Modifier.weight(1f).testTag("app_icon_new")
+            )
+            AppIconOptionCard(
+                label = "Klasik",
+                drawableRes = R.drawable.ic_tagihku_fg_classic,
+                selected = useClassic,
+                onClick = {
+                    useClassic = true
+                    switchAppIcon(context, useClassic = true)
+                },
+                modifier = Modifier.weight(1f).testTag("app_icon_classic")
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppIconOptionCard(
+    label: String,
+    drawableRes: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            if (selected) 2.dp else 1.dp,
+            if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        ),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Image(
+                painter = painterResource(id = drawableRes),
+                contentDescription = label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (selected) {
+                    Text(
+                        text = "Aktif",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
