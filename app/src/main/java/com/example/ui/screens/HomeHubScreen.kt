@@ -543,30 +543,35 @@ private fun GreetingHeroCard3D(
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        Pill3D(
-                            backgroundColor = Color.White.copy(alpha = 0.22f),
-                            borderColor = Color.White.copy(alpha = 0.36f),
-                            elevation = 0.dp
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Pill3D(
+                                backgroundColor = Color.White.copy(alpha = 0.22f),
+                                borderColor = Color.White.copy(alpha = 0.36f),
+                                elevation = 0.dp
                             ) {
-                                Icon(
-                                    imageVector = if (isAdmin) Icons.Filled.AdminPanelSettings else Icons.Filled.Person,
-                                    contentDescription = roleLabel,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = roleSubtitle,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isAdmin) Icons.Filled.AdminPanelSettings else Icons.Filled.Person,
+                                        contentDescription = roleLabel,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = roleSubtitle,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            // Animasi loader Uiverse: hamster berlari di roda
+                            com.example.ui.components.HamsterWheelLoader(size = 56.dp)
                         }
                     }
 

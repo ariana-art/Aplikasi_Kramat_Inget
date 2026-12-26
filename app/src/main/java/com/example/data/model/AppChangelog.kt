@@ -17,6 +17,42 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.7.0",
+            date = "26 Des 2026",
+            title = "Animasi hamster di kartu sapaan",
+            items = listOf(
+                "Kartu sapaan Beranda kini menampilkan animasi hamster berlari di roda (port Compose dari loader Uiverse).",
+                "Roda berputar, badan naik-turun, telinga bergoyang, mata berkedip, dan ekor bergerak halus.",
+                "Digambar langsung dengan Canvas sehingga ringan, tanpa WebView."
+            )
+        ),
+        ChangelogEntry(
+            version = "2.6.0",
+            date = "26 Des 2026",
+            title = "Logo baru & pilihan ikon",
+            items = listOf(
+                "Logo baru BMI KI.",
+                "Pilihan ikon aplikasi di setelan (termasuk gaya klasik)."
+            )
+        ),
+        ChangelogEntry(
+            version = "2.5.0",
+            date = "26 Des 2026",
+            title = "Detail rekap bukti transfer",
+            items = listOf(
+                "Detail rekap per anggota lengkap dengan foto (memakai Coil).",
+                "Pagination pada daftar rekap."
+            )
+        ),
+        ChangelogEntry(
+            version = "2.4.1",
+            date = "26 Des 2026",
+            title = "Perbaikan navigasi",
+            items = listOf(
+                "Bottom navigation disembunyikan di Beranda dan layar khusus agar tidak menutupi konten."
+            )
+        ),
+        ChangelogEntry(
             version = "2.3.0",
             date = "25 Des 2026",
             title = "PDF & cetak rekap bukti transfer",
