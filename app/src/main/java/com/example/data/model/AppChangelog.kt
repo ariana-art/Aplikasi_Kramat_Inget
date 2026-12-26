@@ -17,6 +17,17 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.10.0",
+            date = "26 Des 2026",
+            title = "Form bukti transfer bertahap & navigasi glass",
+            items = listOf(
+                "Nominal transfer dan foto bukti sekarang wajib diisi; ada tanda * dan pesan kesalahan bila kosong.",
+                "Form Bukti Transfer Baru kembali memakai gaya bertahap (1-8) yang bisa digeser seperti form pengingat.",
+                "Navigasi bawah kini mengambang bergaya kaca (glass) dengan sudut membulat dan bayangan halus.",
+                "Keterangan rembug petugas di kotak info Beranda dihapus; hanya rembug terdekat & jadwal berikutnya yang tampil."
+            )
+        ),
+        ChangelogEntry(
             version = "2.9.0",
             date = "26 Des 2026",
             title = "Beranda lebih rapi + background kotak dari Admin",

@@ -9,10 +9,17 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.safeDrawing
@@ -52,7 +59,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -848,11 +859,7 @@ fun MainAppScaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             if (!showCalculator && !showAdminChat && !showTransferProof && !isOnHome) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    tonalElevation = 3.dp,
-                    modifier = Modifier.testTag("main_bottom_nav")
-                ) {
+                FloatingGlassNavBar(modifier = Modifier.testTag("main_bottom_nav")) {
                     if (isAdmin) {
                         BottomNavItem("Beranda", Icons.Filled.Home, adminTab == AdminTab.HOME) {
                             viewModel.selectAdminTab(AdminTab.HOME)
@@ -1273,11 +1280,7 @@ fun MainAppScaffold(
                         GeneralTab.HOME -> HomeHubScreen(
                             displayName = activeAccount.displayName,
                             isAdmin = false,
-                            roleSubtitle = if (activeAccount.rembugFilter.isNotBlank()) {
-                                "Petugas • ${com.example.data.model.formatRembugFilterLabel(activeAccount.rembugFilter)}"
-                            } else {
-                                "Petugas • Kramat Inget"
-                            },
+                            roleSubtitle = "Petugas • Kramat Inget",
                             bills = allBills,
                             rembugList = scopedRembug,
                             members = scopedMembers,
@@ -1639,6 +1642,46 @@ fun MainAppScaffold(
     )
 }
 
+/**
+ * Bar navigasi mengambang bergaya kaca (glass): membulat, semi transparan,
+ * bergaris tepi halus, dan memberi ruang di bawah agar terlihat melayang.
+ */
+@Composable
+private fun FloatingGlassNavBar(
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(28.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(
+                    elevation = 20.dp,
+                    shape = shape,
+                    ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                )
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.78f))
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    shape = shape
+                )
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            content = content
+        )
+    }
+}
+
 /** Item bottom navigation bergaya referensi: ikon + label ringkas. */
 @Composable
 private fun RowScope.BottomNavItem(
@@ -1647,29 +1690,40 @@ private fun RowScope.BottomNavItem(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    NavigationBarItem(
-        selected = selected,
-        onClick = onClick,
-        icon = {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                modifier = Modifier.size(22.dp)
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val itemShape = RoundedCornerShape(20.dp)
+
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clip(itemShape)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary
+                else Color.Transparent
             )
-        },
-        label = {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1
-            )
-        },
-        colors = NavigationBarItemDefaults.colors(
-            selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-            selectedTextColor = MaterialTheme.colorScheme.primary,
-            indicatorColor = MaterialTheme.colorScheme.primary,
-            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = contentColor,
+            modifier = Modifier.size(22.dp)
         )
-    )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold
+                else androidx.compose.ui.text.font.FontWeight.Medium
+            ),
+            color = contentColor,
+            maxLines = 1
+        )
+    }
 }
