@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -59,6 +60,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +70,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.data.model.LocalAccount
 import com.example.data.model.Member
 import com.example.data.model.Rembug
@@ -108,6 +112,7 @@ fun TransferProofScreen(
     var filterDate by rememberSaveable { mutableStateOf<Long?>(null) }
     var showFilterDialog by rememberSaveable { mutableStateOf(false) }
     var showPdfDialog by rememberSaveable { mutableStateOf(false) }
+    var selectedProofId by rememberSaveable { mutableStateOf<String?>(null) }
     var pdfOptions by remember {
         mutableStateOf(TransferProofPdfExporter.Options())
     }
@@ -120,6 +125,15 @@ fun TransferProofScreen(
         val day = filterDate
         if (day == null) proofs
         else proofs.filter { startOfDayMillis(it.transactionDateMillis) == startOfDayMillis(day) }
+    }
+
+    val pageSize = 20
+    var visibleCount by rememberSaveable(filterDate) { mutableStateOf(pageSize) }
+    val pagedProofs = remember(filteredProofs, visibleCount) {
+        filteredProofs.take(visibleCount)
+    }
+    val selectedProof = remember(proofs, selectedProofId) {
+        selectedProofId?.let { id -> proofs.firstOrNull { it.id == id } }
     }
 
     LazyColumn(
@@ -220,16 +234,38 @@ fun TransferProofScreen(
             }
         }
 
-        items(filteredProofs, key = { it.id }) { proof ->
+        items(pagedProofs, key = { it.id }) { proof ->
             TransferProofRow(
                 proof = proof,
+                onOpenDetail = { selectedProofId = proof.id },
                 onOpenPhoto = { openProofPhoto(context, proof) },
                 onUpload = { viewModel.uploadToSheet(proof, appsScriptUrl) },
                 onDelete = { viewModel.deleteProof(proof) }
             )
         }
 
+        if (filteredProofs.size > visibleCount) {
+            item {
+                OutlinedButton(
+                    onClick = { visibleCount += pageSize },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("transfer_proof_load_more")
+                ) {
+                    Text("Muat lebih banyak (${filteredProofs.size - visibleCount} lagi)")
+                }
+            }
+        }
+
         item { Spacer(modifier = Modifier.height(8.dp)) }
+    }
+
+    selectedProof?.let { proof ->
+        TransferProofDetailDialog(
+            proof = proof,
+            onDismiss = { selectedProofId = null },
+            onOpenExternalPhoto = { openProofPhoto(context, proof) },
+            onUpload = { viewModel.uploadToSheet(proof, appsScriptUrl) }
+        )
     }
 
     if (showForm) {
@@ -440,22 +476,43 @@ private fun ToggleRow(
 @Composable
 private fun TransferProofRow(
     proof: TransferProof,
+    onOpenDetail: () -> Unit,
     onOpenPhoto: () -> Unit,
     onUpload: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val context = LocalContext.current
+    val imageModel = remember(proof.photoPath, proof.photoUrl) { proofImageModel(proof) }
+
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenDetail)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (imageModel != null) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(imageModel)
+                            .crossfade(true)
+                            .size(160)
+                            .build(),
+                        contentDescription = "Thumbnail bukti transfer ${proof.memberName}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    )
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = proof.memberName.ifBlank { "Tanpa nama" },
@@ -506,7 +563,7 @@ private fun TransferProofRow(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -528,12 +585,10 @@ private fun TransferProofRow(
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                if (proof.hasPhoto) {
-                    TextButton(onClick = onOpenPhoto) {
-                        Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.size(4.dp))
-                        Text("Foto")
-                    }
+                TextButton(onClick = onOpenDetail) {
+                    Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.size(4.dp))
+                    Text("Detail")
                 }
                 if (!proof.isUploaded) {
                     TextButton(onClick = onUpload) {
@@ -547,6 +602,155 @@ private fun TransferProofRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TransferProofDetailDialog(
+    proof: TransferProof,
+    onDismiss: () -> Unit,
+    onOpenExternalPhoto: () -> Unit,
+    onUpload: () -> Unit
+) {
+    val context = LocalContext.current
+    val imageModel = remember(proof.photoPath, proof.photoUrl) { proofImageModel(proof) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text(
+                    text = proof.memberName.ifBlank { "Detail Bukti Transfer" },
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (proof.memberCode.isNotBlank()) {
+                    Text(
+                        text = "Kode: ${proof.memberCode}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Tutup") }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (proof.hasPhoto) {
+                    TextButton(onClick = onOpenExternalPhoto) {
+                        Icon(Icons.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text("Buka Foto")
+                    }
+                }
+                if (!proof.isUploaded) {
+                    TextButton(onClick = onUpload) {
+                        Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(4.dp))
+                        Text("Kirim")
+                    }
+                }
+            }
+        },
+        text = {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(430.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    if (imageModel != null) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(imageModel)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = "Foto bukti transfer ${proof.memberName}",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable(onClick = onOpenExternalPhoto)
+                        )
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(100.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(
+                                        Icons.Filled.Image,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                    Text(
+                                        text = "Tidak ada foto bukti",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item { HorizontalDivider() }
+
+                item { DetailFieldRow("Nama Anggota", proof.memberName.ifBlank { "-" }) }
+                if (proof.memberCode.isNotBlank()) {
+                    item { DetailFieldRow("Kode Anggota", proof.memberCode) }
+                }
+                item { DetailFieldRow("Desa", proof.village.ifBlank { "-" }) }
+                item { DetailFieldRow("Rembug", proof.rembugName.ifBlank { "-" }) }
+                item { DetailFieldRow("Tanggal Transaksi", formatShortDate(proof.transactionDateMillis)) }
+                item { DetailFieldRow("Tanggal Transfer", formatShortDate(proof.transferDateMillis)) }
+                item {
+                    DetailFieldRow(
+                        "Nominal Transfer",
+                        if (proof.amount > 0L) formatRupiah(proof.amount) else "-"
+                    )
+                }
+                if (proof.notes.isNotBlank()) {
+                    item { DetailFieldRow("Catatan", proof.notes) }
+                }
+                if (proof.createdBy.isNotBlank()) {
+                    item { DetailFieldRow("Diinput oleh", proof.createdBy) }
+                }
+                item {
+                    DetailFieldRow(
+                        "Status Kirim",
+                        if (proof.isUploaded) "Terkirim ke spreadsheet" else "Belum terkirim"
+                    )
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun DetailFieldRow(label: String, value: String) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
@@ -922,6 +1126,27 @@ private fun copyUriToProofFile(context: Context, uri: Uri): File? = runCatching 
     } ?: return null
     target
 }.getOrNull()
+
+private fun proofImageModel(proof: TransferProof): Any? {
+    if (proof.photoPath.isNotBlank()) {
+        val file = File(proof.photoPath)
+        if (file.exists()) return file
+    }
+    val url = proof.photoUrl.trim()
+    if (url.isBlank()) return null
+    // Convert Google Drive share links to direct image URL for Coil preview
+    val driveIdRegex = Regex("""/file/d/([a-zA-Z0-9_-]+)""")
+    val match = driveIdRegex.find(url)
+    if (match != null) {
+        return "https://drive.google.com/uc?export=view&id=${match.groupValues[1]}"
+    }
+    val idParamRegex = Regex("""[?&]id=([a-zA-Z0-9_-]+)""")
+    val idMatch = idParamRegex.find(url)
+    if (idMatch != null && url.contains("drive.google.com")) {
+        return "https://drive.google.com/uc?export=view&id=${idMatch.groupValues[1]}"
+    }
+    return url
+}
 
 private fun openProofPhoto(context: Context, proof: TransferProof) {
     runCatching {
