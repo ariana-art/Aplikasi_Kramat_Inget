@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,6 +47,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -144,9 +146,10 @@ fun TransferProofScreen(
         selectedProofId?.let { id -> proofs.firstOrNull { it.id == id } }
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -155,19 +158,10 @@ fun TransferProofScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
-                    onClick = { showForm = true },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).testTag("transfer_proof_add_button")
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text("Tambah Bukti")
-                }
                 OutlinedButton(
                     onClick = { showFilterDialog = true },
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.testTag("transfer_proof_filter_button")
+                    modifier = Modifier.weight(1f).testTag("transfer_proof_filter_button")
                 ) {
                     Icon(Icons.Filled.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(6.dp))
@@ -265,6 +259,22 @@ fun TransferProofScreen(
         }
 
         item { Spacer(modifier = Modifier.height(8.dp)) }
+    }
+
+        // Tombol bubble: tambah bukti transfer
+        ExtendedFloatingActionButton(
+            onClick = { showForm = true },
+            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+            text = { Text("Tambah Bukti") },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 18.dp, bottom = 18.dp)
+                .testTag("transfer_proof_add_button")
+        )
     }
 
     selectedProof?.let { proof ->

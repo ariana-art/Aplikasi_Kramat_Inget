@@ -131,6 +131,79 @@ object GoogleSheetsOnlineSync {
         }
     }
 
+    /**
+     * Kirim foto report anggota ke Apps Script. Foto disimpan pada folder Drive
+     * yang sama dengan bukti transfer (lihat docs/apps-script-bukti-transfer.js).
+     */
+    suspend fun uploadMemberReport(
+        appsScriptUrl: String,
+        report: com.example.data.model.MemberReport,
+        photoBase64: String,
+        photoMime: String = "image/jpeg"
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val cleanUrl = appsScriptUrl.trim().ifBlank { DEFAULT_APPS_SCRIPT_URL }
+        if (photoBase64.isBlank()) {
+            return@withContext Result.failure(IllegalStateException("Foto report belum ada."))
+        }
+
+        val payload = JSONObject().apply {
+            put("action", "upload_report_anggota")
+            put("id", report.id)
+            put("desa", report.village)
+            put("rembug", report.rembugName)
+            put("anggota", report.memberName)
+            put(
+                "keterangan",
+                listOfNotNull(
+                    report.note.takeIf { it.isNotBlank() },
+                    report.memberCode.takeIf { it.isNotBlank() }?.let { "Kode $it" }
+                ).joinToString(" • ")
+            )
+            put("waktu", formatSheetDateTime(report.capturedAtMillis))
+            put("koordinat", report.coordinateText())
+            put("alamat", report.address)
+            put("petugas", report.createdBy)
+            put("fotoBase64", photoBase64)
+            put("fotoMime", photoMime)
+        }
+
+        runCatching {
+            val request = Request.Builder()
+                .url(cleanUrl)
+                .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+                .header("Accept", "application/json,text/plain,*/*")
+                .build()
+            uploadClient.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Gagal kirim report anggota (HTTP ${response.code}).")
+                }
+                if (body.trimStart().startsWith("<!DOCTYPE html", ignoreCase = true) ||
+                    body.trimStart().startsWith("<html", ignoreCase = true)
+                ) {
+                    throw IllegalStateException("URL Apps Script perlu akses 'Anyone' (Siapa saja).")
+                }
+                val json = JSONObject(body)
+                if (!json.optBoolean("ok", false)) {
+                    throw IllegalStateException(
+                        json.optString("error", "Apps Script menolak unggahan report anggota.")
+                    )
+                }
+                json.optString("fotoUrl", "").ifBlank {
+                    throw IllegalStateException(
+                        "Apps Script belum mengembalikan link foto. Perbarui & deploy ulang skrip."
+                    )
+                }
+            }
+        }
+    }
+
+    private fun formatSheetDateTime(millis: Long): String {
+        if (millis <= 0L) return ""
+        return java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+            .format(java.util.Date(millis))
+    }
+
     private fun formatSheetDate(millis: Long): String {
         if (millis <= 0L) return ""
         return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)

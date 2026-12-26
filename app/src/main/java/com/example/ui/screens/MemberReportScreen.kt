@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -11,11 +12,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,16 +28,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,8 +55,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,26 +80,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.example.data.local.MemberReportStore
 import com.example.data.location.LocationHelper
+import com.example.data.model.BillPurpose
 import com.example.data.model.LocalAccount
 import com.example.data.model.Member
 import com.example.data.model.MemberReport
 import com.example.data.model.Rembug
 import com.example.data.model.formatDateTime
+import com.example.data.model.formatShortDate
+import com.example.data.model.startOfDayMillis
 import com.example.data.prefs.AppPrefsStore
+import com.example.data.spreadsheet.GoogleSheetsOnlineSync
 import com.example.ui.components.Card3D
 import com.example.ui.util.WatermarkRenderer
-import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Calendar
 import java.util.UUID
 
+/** Target dialog pemilihan data pada form report. */
+private enum class ReportPicker { DESA, REMBUG, ANGGOTA }
+
 /**
- * Report Anggota: ambil foto, lalu aplikasi otomatis menyisipkan watermark
- * (logo, jam, koordinat, alamat, rembug, nama) dan menyimpan hasilnya.
+ * Report Anggota: foto + watermark otomatis, data desa/rembug/anggota,
+ * keterangan, dan opsional janji yang langsung menjadi jadwal tagihan.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -93,6 +115,19 @@ fun MemberReportScreen(
     rembugList: List<Rembug>,
     members: List<Member>,
     activeAccount: LocalAccount,
+    appsScriptUrl: String,
+    onSaveBill: (
+        memberId: String,
+        memberCode: String,
+        memberName: String,
+        memberPhone: String,
+        village: String,
+        rembugName: String,
+        dueDateMillis: Long,
+        notes: String,
+        purpose: BillPurpose
+    ) -> Unit = { _, _, _, _, _, _, _, _, _ -> },
+    onMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -107,19 +142,32 @@ fun MemberReportScreen(
     var previewReport by remember { mutableStateOf<MemberReport?>(null) }
     var isSaving by remember { mutableStateOf(false) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var pickerTarget by remember { mutableStateOf<ReportPicker?>(null) }
 
     // Data form
-    var rembugName by rememberSaveable { mutableStateOf("") }
     var village by rememberSaveable { mutableStateOf("") }
+    var rembugName by rememberSaveable { mutableStateOf("") }
+    var rembugId by rememberSaveable { mutableStateOf("") }
     var memberName by rememberSaveable { mutableStateOf("") }
+    var memberCode by rememberSaveable { mutableStateOf("") }
+    var memberPhone by rememberSaveable { mutableStateOf("") }
+    var memberId by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
+    var uploadNow by rememberSaveable { mutableStateOf(true) }
+
+    // Janji → jadwal tagihan
+    var promiseEnabled by rememberSaveable { mutableStateOf(false) }
+    var promisePurposeName by rememberSaveable { mutableStateOf(BillPurpose.TAGIHAN.name) }
+    var promiseDateMillis by rememberSaveable {
+        mutableStateOf(startOfDayMillis(System.currentTimeMillis()) + 24 * 60 * 60 * 1000L)
+    }
+    var showPromiseDatePicker by remember { mutableStateOf(false) }
 
     // Lokasi otomatis
     var latitude by remember { mutableStateOf<Double?>(null) }
     var longitude by remember { mutableStateOf<Double?>(null) }
     var address by remember { mutableStateOf("") }
     var isLoadingLocation by remember { mutableStateOf(false) }
-    var showRembugPicker by remember { mutableStateOf(false) }
     var locationRequestTick by remember { mutableStateOf(0) }
 
     suspend fun refreshLocation() {
@@ -137,9 +185,7 @@ fun MemberReportScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
-        if (result.values.any { it }) {
-            locationRequestTick += 1
-        }
+        if (result.values.any { it }) locationRequestTick += 1
     }
 
     LaunchedEffect(locationRequestTick) {
@@ -149,143 +195,125 @@ fun MemberReportScreen(
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         if (ok) {
             pendingPhotoPath = pendingCameraFile?.absolutePath.orEmpty()
-            if (pendingPhotoPath.isNotBlank()) {
+            if (pendingPhotoPath.isNotBlank()) showForm = true
+        }
+    }
+
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val copied = copyIntoCapture(context, uri)
+            if (copied != null) {
+                pendingPhotoPath = copied.absolutePath
                 showForm = true
             }
         }
     }
 
-    Surface(
-        color = Color.Transparent,
-        modifier = modifier.fillMaxSize()
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Tombol ambil foto
-            Card3D(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(22.dp),
-                elevation = 8.dp,
-                lipDepth = 3.dp,
+    fun launchCamera() {
+        if (!LocationHelper.hasPermission(context)) {
+            permissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+        val file = createReportCaptureFile(context)
+        pendingCameraFile = file
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
+        takePicture.launch(uri)
+    }
+
+    val villages = remember(rembugList) {
+        rembugList.map { it.village.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+    }
+    val rembugOptions = remember(rembugList, village) {
+        if (village.isBlank()) rembugList
+        else rembugList.filter { it.village.trim().equals(village, true) }
+    }
+    val memberOptions = remember(members, rembugId, rembugName) {
+        members.filter { member ->
+            (rembugId.isNotBlank() && member.rembugId == rembugId) ||
+                (rembugId.isBlank() && rembugName.isNotBlank() &&
+                    member.rembugName.equals(rembugName, ignoreCase = true))
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (reports.isEmpty()) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 12.dp)
+                    .fillMaxSize()
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            if (!LocationHelper.hasPermission(context)) {
-                                permissionLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
-                                    )
-                                )
-                            }
-                            val file = createReportCaptureFile(context)
-                            pendingCameraFile = file
-                            val uri = FileProvider.getUriForFile(
-                                context,
-                                "${context.packageName}.fileprovider",
-                                file
-                            )
-                            takePicture.launch(uri)
-                        }
-                        .padding(horizontal = 16.dp, vertical = 16.dp)
-                        .testTag("report_take_photo"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PhotoCamera,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Ambil Foto Report",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = "Watermark otomatis: jam, koordinat, alamat, rembug & nama",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Filled.PhotoCamera,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier.size(56.dp)
+                    )
+                    Text(
+                        text = "Belum ada report",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                    )
+                    Text(
+                        text = "Tap tombol kamera di kanan bawah untuk memotret anggota. " +
+                            "Watermark lokasi & waktu terisi otomatis.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
-
-            if (reports.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PhotoCamera,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.size(56.dp)
-                        )
-                        Text(
-                            text = "Belum ada report",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                        )
-                        Text(
-                            text = "Tap tombol di atas untuk mengambil foto anggota lengkap dengan watermark.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp, end = 16.dp, top = 14.dp, bottom = 110.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    Text(
+                        text = "${reports.size} report tersimpan",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item {
-                        Text(
-                            text = "${reports.size} report tersimpan",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    items(reports, key = { it.id }) { report ->
-                        ReportRow(
-                            report = report,
-                            onClick = { previewReport = report }
-                        )
-                    }
+                items(reports, key = { it.id }) { report ->
+                    ReportRow(report = report, onClick = { previewReport = report })
                 }
             }
         }
+
+        // Tombol bubble: ambil foto
+        ExtendedFloatingActionButton(
+            onClick = { launchCamera() },
+            icon = { Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null) },
+            text = { Text("Ambil Foto") },
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 18.dp, bottom = 18.dp)
+                .testTag("report_take_photo")
+        )
     }
 
     // --- Sheet form report ---
     if (showForm) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val filteredMembers = remember(members, rembugName) {
-            if (rembugName.isBlank()) members
-            else members.filter { it.rembugName.equals(rembugName, ignoreCase = true) }
-        }
+        val filteredMembers = remember(memberOptions, rembugName) { memberOptions }
 
         LaunchedEffect(showForm) {
             if (!LocationHelper.hasPermission(context)) {
@@ -316,17 +344,19 @@ fun MemberReportScreen(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(
-                    text = "Report Anggota",
-                    style = MaterialTheme.typography.headlineSmall
-                )
-                Text(
-                    text = "Lokasi dan waktu terisi otomatis dari HP. Lengkapi rembug dan nama anggota.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "Report Anggota",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text(
+                        text = "Lokasi & waktu terisi otomatis dari HP. Kolom bertanda * wajib diisi.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
-                // Preview foto
+                // Foto
                 if (pendingPhotoPath.isNotBlank()) {
                     AsyncImage(
                         model = File(pendingPhotoPath),
@@ -334,66 +364,184 @@ fun MemberReportScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(200.dp)
+                            .height(190.dp)
                             .clip(RoundedCornerShape(18.dp))
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { launchCamera() },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Ambil Ulang")
+                        }
+                        OutlinedButton(
+                            onClick = { pickImage.launch("image/*") },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Galeri")
+                        }
+                    }
+                }
+
+                // 1. Desa
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ReportStepLabel("1", "Desa", required = true)
+                    ReportField(
+                        icon = Icons.Filled.Place,
+                        value = village,
+                        placeholder = "Pilih desa",
+                        onClick = { pickerTarget = ReportPicker.DESA },
+                        modifier = Modifier.testTag("report_field_desa")
                     )
                 }
 
-                // Rembug
+                // 2. Rembug
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ReportStepLabel("1", "Rembug")
+                    ReportStepLabel("2", "Rembug", required = true)
                     ReportField(
                         icon = Icons.Filled.Groups,
                         value = rembugName,
-                        placeholder = "Pilih rembug",
-                        onClick = { showRembugPicker = true },
+                        placeholder = if (village.isBlank()) {
+                            "Pilih desa dulu (atau pilih langsung)"
+                        } else {
+                            "Pilih rembug (${rembugOptions.size} di Desa $village)"
+                        },
+                        onClick = { pickerTarget = ReportPicker.REMBUG },
                         modifier = Modifier.testTag("report_field_rembug")
                     )
                 }
 
-                // Nama anggota
+                // 3. Anggota
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ReportStepLabel("2", "Nama Anggota")
-                    OutlinedTextField(
-                        value = memberName,
-                        onValueChange = { memberName = it },
-                        label = { Text("Nama anggota") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("report_field_member")
+                    ReportStepLabel("3", "Anggota", required = true)
+                    ReportField(
+                        icon = Icons.Filled.Person,
+                        value = if (memberName.isBlank()) "" else {
+                            if (memberCode.isBlank()) memberName else "$memberName • $memberCode"
+                        },
+                        placeholder = if (rembugName.isBlank()) {
+                            "Pilih rembug terlebih dahulu"
+                        } else {
+                            "Pilih anggota (${filteredMembers.size} tersedia)"
+                        },
+                        onClick = {
+                            if (rembugName.isNotBlank()) pickerTarget = ReportPicker.ANGGOTA
+                        },
+                        modifier = Modifier.testTag("report_field_anggota")
                     )
-                    if (filteredMembers.isNotEmpty()) {
-                        Text(
-                            text = "Pilih cepat:",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            filteredMembers.take(6).forEach { member ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                }
+
+                // 4. Keterangan
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ReportStepLabel("4", "Keterangan")
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text("Keterangan kunjungan (opsional)") },
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                // 5. Janji → jadwal tagihan
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReportStepLabel("5", "Janji (opsional)")
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Ada janji dengan anggota",
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    )
+                                    Text(
+                                        text = "Janji otomatis dibuat sebagai jadwal tagihan",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = promiseEnabled,
+                                    onCheckedChange = { promiseEnabled = it },
+                                    modifier = Modifier.testTag("report_promise_switch")
+                                )
+                            }
+
+                            if (promiseEnabled) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(BillPurpose.TAGIHAN, BillPurpose.KUNJUNGAN).forEach { purpose ->
+                                        val selected = promisePurposeName == purpose.name
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                            else MaterialTheme.colorScheme.surfaceContainerLowest,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (selected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.outlineVariant
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable { promisePurposeName = purpose.name }
+                                        ) {
+                                            Text(
+                                                text = if (purpose == BillPurpose.TAGIHAN) "Tagihan" else "Kunjungan",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                                ),
+                                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(vertical = 10.dp),
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = { showPromiseDatePicker = true },
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { memberName = member.fullName }
+                                        .testTag("report_promise_date")
                                 ) {
-                                    Text(
-                                        text = "${member.fullName}  •  ${member.memberCode}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                    Icon(
+                                        Icons.Filled.CalendarMonth,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
                                     )
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Text("Tanggal janji: ${formatShortDate(promiseDateMillis)}")
                                 }
                             }
                         }
                     }
                 }
 
-                // Lokasi otomatis
+                // 6. Lokasi otomatis
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ReportStepLabel("3", "Lokasi & Waktu (otomatis)")
+                    ReportStepLabel("6", "Lokasi & Waktu (otomatis)")
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -445,9 +593,7 @@ fun MemberReportScreen(
                                 }
                             }
                             Text(
-                                text = address.ifBlank {
-                                    "Alamat muncul otomatis bila GPS & internet aktif."
-                                },
+                                text = address.ifBlank { "Alamat muncul otomatis bila GPS & internet aktif." },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -460,15 +606,27 @@ fun MemberReportScreen(
                     }
                 }
 
-                // Catatan
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ReportStepLabel("4", "Catatan (opsional)")
-                    OutlinedTextField(
-                        value = note,
-                        onValueChange = { note = it },
-                        label = { Text("Catatan kunjungan") },
-                        maxLines = 3,
-                        modifier = Modifier.fillMaxWidth()
+                // Kirim ke Drive
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Kirim foto ke Google Drive",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            text = "Masuk folder yang sama dengan Bukti Transfer",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = uploadNow,
+                        onCheckedChange = { uploadNow = it },
+                        modifier = Modifier.testTag("report_upload_switch")
                     )
                 }
 
@@ -490,6 +648,10 @@ fun MemberReportScreen(
                             if (isSaving) return@Button
                             isSaving = true
                             val photoPath = pendingPhotoPath
+                            val promiseDate = if (promiseEnabled) promiseDateMillis else 0L
+                            val promisePurpose = runCatching {
+                                BillPurpose.valueOf(promisePurposeName)
+                            }.getOrDefault(BillPurpose.TAGIHAN)
                             scope.launch {
                                 val saved = withContext(Dispatchers.IO) {
                                     val source = WatermarkRenderer.loadBitmap(photoPath)
@@ -522,6 +684,7 @@ fun MemberReportScreen(
                                         MemberReport(
                                             id = id,
                                             memberName = memberName.trim(),
+                                            memberCode = memberCode.trim(),
                                             rembugName = rembugName.trim(),
                                             village = village.trim(),
                                             photoPath = file.absolutePath,
@@ -534,22 +697,80 @@ fun MemberReportScreen(
                                         )
                                     }
                                 }
-                                isSaving = false
-                                if (saved != null) {
-                                    MemberReportStore.add(context, saved)
-                                    showForm = false
-                                    pendingPhotoPath = ""
-                                    rembugName = ""
-                                    village = ""
-                                    memberName = ""
-                                    note = ""
-                                    latitude = null
-                                    longitude = null
-                                    address = ""
+
+                                if (saved == null) {
+                                    isSaving = false
+                                    onMessage("Gagal memproses foto. Coba ambil ulang.")
+                                    return@launch
                                 }
+
+                                MemberReportStore.add(context, saved)
+
+                                if (promiseDate > 0L) {
+                                    onSaveBill(
+                                        memberId,
+                                        memberCode.trim(),
+                                        memberName.trim(),
+                                        memberPhone,
+                                        village.trim(),
+                                        rembugName.trim(),
+                                        promiseDate,
+                                        note.trim(),
+                                        promisePurpose
+                                    )
+                                }
+
+                                if (uploadNow) {
+                                    val base64 = withContext(Dispatchers.IO) {
+                                        encodeFileBase64(File(saved.photoPath))
+                                    }
+                                    if (base64.isNullOrBlank()) {
+                                        onMessage("Report tersimpan di HP. Foto gagal dibaca untuk upload.")
+                                    } else {
+                                        GoogleSheetsOnlineSync
+                                            .uploadMemberReport(appsScriptUrl, saved, base64)
+                                            .onSuccess { url ->
+                                                MemberReportStore.markUploaded(
+                                                    context,
+                                                    saved.id,
+                                                    url,
+                                                    System.currentTimeMillis()
+                                                )
+                                                onMessage("Report tersimpan & foto terkirim ke Google Drive.")
+                                            }
+                                            .onFailure { error ->
+                                                onMessage(
+                                                    "Report tersimpan di HP, upload gagal: " +
+                                                        (error.message ?: "tidak diketahui")
+                                                )
+                                            }
+                                    }
+                                } else {
+                                    onMessage("Report tersimpan di HP.")
+                                }
+
+                                isSaving = false
+                                showForm = false
+                                pendingPhotoPath = ""
+                                village = ""
+                                rembugName = ""
+                                rembugId = ""
+                                memberName = ""
+                                memberCode = ""
+                                memberPhone = ""
+                                memberId = ""
+                                note = ""
+                                promiseEnabled = false
+                                latitude = null
+                                longitude = null
+                                address = ""
                             }
                         },
-                        enabled = memberName.isNotBlank() && !isSaving,
+                        enabled = village.isNotBlank() &&
+                            rembugName.isNotBlank() &&
+                            memberName.isNotBlank() &&
+                            pendingPhotoPath.isNotBlank() &&
+                            !isSaving,
                         modifier = Modifier
                             .weight(1.4f)
                             .testTag("report_save_button")
@@ -568,37 +789,96 @@ fun MemberReportScreen(
             }
         }
 
-        if (showRembugPicker) {
+        // Picker desa / rembug / anggota
+        pickerTarget?.let { target ->
+            val (title, options) = when (target) {
+                ReportPicker.DESA -> "Pilih Desa" to villages
+                ReportPicker.REMBUG -> "Pilih Rembug" to rembugOptions.map { it.name }
+                ReportPicker.ANGGOTA -> "Pilih Anggota" to filteredMembers.map { it.fullName }
+            }
             AlertDialog(
-                onDismissRequest = { showRembugPicker = false },
-                title = { Text("Pilih Rembug") },
+                onDismissRequest = { pickerTarget = null },
+                title = { Text(title) },
                 confirmButton = {
-                    TextButton(onClick = { showRembugPicker = false }) { Text("Tutup") }
+                    TextButton(onClick = { pickerTarget = null }) { Text("Tutup") }
                 },
                 text = {
-                    LazyColumn(modifier = Modifier.height(320.dp)) {
-                        items(rembugList, key = { it.id }) { rembug ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        rembugName = rembug.name
-                                        village = rembug.village
-                                        showRembugPicker = false
+                    if (options.isEmpty()) {
+                        Text(
+                            text = "Belum ada pilihan. Pilih desa/rembug lain atau tambahkan data dulu.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        LazyColumn(modifier = Modifier.height(320.dp)) {
+                            items(options) { option ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            when (target) {
+                                                ReportPicker.DESA -> {
+                                                    village = option
+                                                    rembugName = ""
+                                                    rembugId = ""
+                                                    memberName = ""
+                                                    memberCode = ""
+                                                    memberPhone = ""
+                                                    memberId = ""
+                                                }
+                                                ReportPicker.REMBUG -> {
+                                                    val rembug = rembugOptions.firstOrNull { it.name == option }
+                                                    rembugName = option
+                                                    rembugId = rembug?.id.orEmpty()
+                                                    if (village.isBlank()) village = rembug?.village.orEmpty()
+                                                    memberName = ""
+                                                    memberCode = ""
+                                                    memberPhone = ""
+                                                    memberId = ""
+                                                }
+                                                ReportPicker.ANGGOTA -> {
+                                                    val member = filteredMembers.firstOrNull { it.fullName == option }
+                                                    memberName = option
+                                                    memberId = member?.id.orEmpty()
+                                                    memberCode = member?.memberCode.orEmpty()
+                                                    memberPhone = member?.phone.orEmpty()
+                                                    if (rembugName.isBlank()) rembugName = member?.rembugName.orEmpty()
+                                                    if (village.isBlank()) village = member?.village.orEmpty()
+                                                }
+                                            }
+                                            pickerTarget = null
+                                        }
+                                        .padding(vertical = 10.dp)
+                                ) {
+                                    Text(option.ifBlank { "-" }, style = MaterialTheme.typography.bodyMedium)
+                                    if (target == ReportPicker.REMBUG) {
+                                        val rembug = rembugOptions.firstOrNull { it.name == option }
+                                        if (rembug != null) {
+                                            Text(
+                                                text = "Desa ${rembug.village}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
-                                    .padding(vertical = 10.dp)
-                            ) {
-                                Text(rembug.name, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    text = "Desa ${rembug.village}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                }
                             }
                         }
                     }
                 }
             )
+        }
+
+        if (showPromiseDatePicker) {
+            val state = rememberDatePickerState(initialSelectedDateMillis = promiseDateMillis)
+            DatePickerDialog(
+                onDismissRequest = { showPromiseDatePicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        state.selectedDateMillis?.let { promiseDateMillis = utcPickerToLocalDay(it) }
+                        showPromiseDatePicker = false
+                    }) { Text("Pilih") }
+                }
+            ) { DatePicker(state = state) }
         }
     }
 
@@ -612,9 +892,7 @@ fun MemberReportScreen(
             },
             dismissButton = {
                 Row {
-                    IconButton(onClick = {
-                        shareReport(context, report)
-                    }) {
+                    IconButton(onClick = { shareReport(context, report) }) {
                         Icon(Icons.Filled.Share, contentDescription = "Bagikan")
                     }
                     IconButton(onClick = {
@@ -638,20 +916,92 @@ fun MemberReportScreen(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(320.dp)
+                            .height(300.dp)
                             .clip(RoundedCornerShape(14.dp))
                     )
                     ReportDetailLine("Rembug", report.rembugName.ifBlank { "-" })
                     ReportDetailLine("Desa", report.village.ifBlank { "-" })
+                    ReportDetailLine("Kode", report.memberCode.ifBlank { "-" })
                     ReportDetailLine("Waktu", formatDateTime(report.capturedAtMillis))
                     ReportDetailLine("Koordinat", report.coordinateText())
-                    if (report.address.isNotBlank()) {
-                        ReportDetailLine("Alamat", report.address)
-                    }
-                    if (report.note.isNotBlank()) {
-                        ReportDetailLine("Catatan", report.note)
-                    }
+                    if (report.address.isNotBlank()) ReportDetailLine("Alamat", report.address)
+                    if (report.note.isNotBlank()) ReportDetailLine("Keterangan", report.note)
                     ReportDetailLine("Petugas", report.createdBy.ifBlank { "-" })
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (report.photoUrl.isNotBlank()) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (report.photoUrl.isNotBlank()) Icons.Filled.CloudDone
+                                else Icons.Filled.CloudUpload,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = if (report.photoUrl.isNotBlank()) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                            Text(
+                                text = if (report.photoUrl.isNotBlank()) {
+                                    "Tersimpan di Google Drive"
+                                } else {
+                                    "Belum terkirim ke Google Drive"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (report.photoUrl.isNotBlank()) {
+                                TextButton(onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(report.photoUrl))
+                                        )
+                                    }
+                                }) { Text("Buka") }
+                            } else {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val base64 = withContext(Dispatchers.IO) {
+                                            encodeFileBase64(File(report.photoPath))
+                                        }
+                                        if (base64.isNullOrBlank()) {
+                                            onMessage("Foto tidak bisa dibaca.")
+                                            return@launch
+                                        }
+                                        GoogleSheetsOnlineSync
+                                            .uploadMemberReport(appsScriptUrl, report, base64)
+                                            .onSuccess { url ->
+                                                MemberReportStore.markUploaded(
+                                                    context,
+                                                    report.id,
+                                                    url,
+                                                    System.currentTimeMillis()
+                                                )
+                                                previewReport = report.copy(
+                                                    photoUrl = url,
+                                                    uploadedAtMillis = System.currentTimeMillis()
+                                                )
+                                                onMessage("Foto terkirim ke Google Drive.")
+                                            }
+                                            .onFailure {
+                                                onMessage("Upload gagal: ${it.message ?: "tidak diketahui"}")
+                                            }
+                                    }
+                                }) { Text("Unggah") }
+                            }
+                        }
+                    }
                 }
             }
         )
@@ -708,9 +1058,14 @@ private fun ReportRow(report: MemberReport, onClick: () -> Unit) {
                 )
             }
             Icon(
-                imageVector = Icons.Filled.LocationOn,
+                imageVector = if (report.photoUrl.isNotBlank()) Icons.Filled.CloudDone
+                else Icons.Filled.LocationOn,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                tint = if (report.photoUrl.isNotBlank()) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                },
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -718,7 +1073,7 @@ private fun ReportRow(report: MemberReport, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ReportStepLabel(number: String, title: String) {
+private fun ReportStepLabel(number: String, title: String, required: Boolean = false) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -743,6 +1098,13 @@ private fun ReportStepLabel(number: String, title: String) {
             text = title,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
         )
+        if (required) {
+            Text(
+                text = "*",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.error
+            )
+        }
     }
 }
 
@@ -816,6 +1178,27 @@ private fun ReportDetailLine(label: String, value: String) {
 private fun createReportCaptureFile(context: Context): File {
     val dir = File(context.cacheDir, "report_capture").apply { mkdirs() }
     return File(dir, "capture_${System.currentTimeMillis()}.jpg")
+}
+
+private fun copyIntoCapture(context: Context, uri: android.net.Uri): File? = runCatching {
+    val target = createReportCaptureFile(context)
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        target.outputStream().use { output -> input.copyTo(output) }
+    }
+    target
+}.getOrNull()
+
+private fun encodeFileBase64(file: File): String? = runCatching {
+    if (!file.exists()) return null
+    Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+}.getOrNull()
+
+private fun utcPickerToLocalDay(utcMillis: Long): Long {
+    val calendar = Calendar.getInstance()
+    calendar.timeInMillis = utcMillis
+    // DatePicker mengembalikan tengah malam UTC; geser ke zona waktu lokal.
+    val offset = calendar.get(Calendar.ZONE_OFFSET) + calendar.get(Calendar.DST_OFFSET)
+    return startOfDayMillis(utcMillis + offset)
 }
 
 private fun shareReport(context: Context, report: MemberReport) {

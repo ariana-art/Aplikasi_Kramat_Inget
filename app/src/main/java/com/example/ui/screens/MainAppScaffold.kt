@@ -79,6 +79,7 @@ import com.example.data.model.AccountRole
 import com.example.data.local.OfflineTagihKuRepository
 import com.example.data.local.TagihKuDatabase
 import com.example.data.model.Bill
+import com.example.data.model.BillPurpose
 import com.example.data.model.BillStatus
 import com.example.data.model.LocalAccount
 import com.example.data.model.Member
@@ -1026,7 +1027,40 @@ fun MainAppScaffold(
                     MemberReportScreen(
                         rembugList = allRembug,
                         members = allMembers,
-                        activeAccount = activeAccount
+                        activeAccount = activeAccount,
+                        appsScriptUrl = syncConfig.appsScriptUrl,
+                        onSaveBill = { memberId, memberCode, memberName, memberPhone,
+                                       village, rembugName, dueDateMillis, notes, purpose ->
+                            viewModel.saveBill(
+                                memberId = memberId,
+                                memberCode = memberCode,
+                                memberName = memberName,
+                                memberPhone = memberPhone,
+                                village = village,
+                                rembugName = rembugName,
+                                purpose = purpose,
+                                title = if (purpose == BillPurpose.KUNJUNGAN) {
+                                    "Kunjungan • $memberName"
+                                } else {
+                                    "Tagihan • $memberName"
+                                },
+                                amount = 0L,
+                                dueDateMillis = dueDateMillis,
+                                reminderTimeMillis = dueDateMillis,
+                                reminderEnabled = true,
+                                notes = notes.ifBlank { "Janji dari report anggota" },
+                                onSaved = { bill ->
+                                    if (bill.reminderEnabled) {
+                                        ReminderScheduler.scheduleBillReminder(context, bill)
+                                    }
+                                    viewModel.emitMessage(
+                                        "Janji ${bill.memberName} menjadi jadwal " +
+                                            bill.purpose.lowercase() + "."
+                                    )
+                                }
+                            )
+                        },
+                        onMessage = { message -> viewModel.emitMessage(message) }
                     )
                 } else if (isAdmin && showAdminChat) {
                     TeamChatScreen(

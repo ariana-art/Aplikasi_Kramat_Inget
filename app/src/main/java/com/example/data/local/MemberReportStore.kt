@@ -42,6 +42,21 @@ object MemberReportStore {
         persist(context, current.filterNot { it.id == reportId })
     }
 
+    /** Tandai report sudah terunggah ke Google Drive. */
+    fun markUploaded(context: Context, reportId: String, photoUrl: String, uploadedAtMillis: Long) {
+        val current = ensureLoaded(context)
+        persist(
+            context,
+            current.map { item ->
+                if (item.id == reportId) {
+                    item.copy(photoUrl = photoUrl, uploadedAtMillis = uploadedAtMillis)
+                } else {
+                    item
+                }
+            }
+        )
+    }
+
     private fun persist(context: Context, updated: List<MemberReport>) {
         context.applicationContext
             .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)

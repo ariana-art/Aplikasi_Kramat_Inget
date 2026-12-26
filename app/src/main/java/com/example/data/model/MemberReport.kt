@@ -10,6 +10,7 @@ import org.json.JSONObject
 data class MemberReport(
     val id: String,
     val memberName: String,
+    val memberCode: String = "",
     val rembugName: String,
     val village: String,
     val photoPath: String,
@@ -18,11 +19,15 @@ data class MemberReport(
     val address: String,
     val capturedAtMillis: Long,
     val note: String,
-    val createdBy: String
+    val createdBy: String,
+    /** Link foto di Google Drive setelah diunggah (kosong bila masih lokal). */
+    val photoUrl: String = "",
+    val uploadedAtMillis: Long = 0L
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("memberName", memberName)
+        put("memberCode", memberCode)
         put("rembugName", rembugName)
         put("village", village)
         put("photoPath", photoPath)
@@ -32,6 +37,8 @@ data class MemberReport(
         put("capturedAtMillis", capturedAtMillis)
         put("note", note)
         put("createdBy", createdBy)
+        put("photoUrl", photoUrl)
+        put("uploadedAtMillis", uploadedAtMillis)
     }
 
     /** Baris singkat untuk ditampilkan di daftar. */
@@ -45,6 +52,7 @@ data class MemberReport(
         fun fromJson(json: JSONObject): MemberReport = MemberReport(
             id = json.optString("id"),
             memberName = json.optString("memberName"),
+            memberCode = json.optString("memberCode"),
             rembugName = json.optString("rembugName"),
             village = json.optString("village"),
             photoPath = json.optString("photoPath"),
@@ -53,7 +61,9 @@ data class MemberReport(
             address = json.optString("address"),
             capturedAtMillis = json.optLong("capturedAtMillis"),
             note = json.optString("note"),
-            createdBy = json.optString("createdBy")
+            createdBy = json.optString("createdBy"),
+            photoUrl = json.optString("photoUrl"),
+            uploadedAtMillis = json.optLong("uploadedAtMillis")
         )
 
         fun listFromJson(raw: String?): List<MemberReport> {

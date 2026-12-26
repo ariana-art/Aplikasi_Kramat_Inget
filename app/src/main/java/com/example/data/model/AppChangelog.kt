@@ -17,6 +17,18 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.12.0",
+            date = "26 Des 2026",
+            title = "Report Anggota masuk Drive + janji jadi jadwal",
+            items = listOf(
+                "Foto report diunggah ke Google Drive pada folder yang sama dengan Bukti Transfer (sheet DATA REPORT ANGGOTA).",
+                "Form report kini memilih Desa, Rembug, dan Anggota, plus kolom Keterangan.",
+                "Ada pilihan Janji: tanggal janji otomatis dibuatkan jadwal Tagihan atau Kunjungan.",
+                "Tombol Tambah Bukti dan Ambil Foto dipindah menjadi tombol bubble di kanan bawah.",
+                "Status unggahan terlihat di daftar (ikon awan) dan bisa diunggah ulang dari detail report."
+            )
+        ),
+        ChangelogEntry(
             version = "2.11.0",
             date = "26 Des 2026",
             title = "Report Anggota: foto ber-watermark otomatis",
