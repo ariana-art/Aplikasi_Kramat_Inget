@@ -847,7 +847,7 @@ fun MainAppScaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            if (!showCalculator && !showAdminChat) {
+            if (!showCalculator && !showAdminChat && !showTransferProof && !isOnHome) {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                     tonalElevation = 3.dp,
