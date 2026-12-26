@@ -169,12 +169,12 @@ object WatermarkRenderer {
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ACCENT_COLOR
             textSize = titleSize
-            typeface = Typeface.create(Typeface.DEFAULT_BOLD)
+            typeface = Typeface.DEFAULT_BOLD
         }
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = nameSize
-            typeface = Typeface.create(Typeface.DEFAULT_BOLD)
+            typeface = Typeface.DEFAULT_BOLD
         }
         val rembugPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFE5E7EB.toInt()
