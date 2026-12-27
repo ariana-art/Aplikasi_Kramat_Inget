@@ -29,11 +29,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.BrandingWatermark
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
@@ -42,6 +44,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -49,6 +52,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -100,6 +104,8 @@ import com.example.data.prefs.AppPrefsStore
 import com.example.data.spreadsheet.GoogleSheetsOnlineSync
 import com.example.data.spreadsheet.RemoteMemberReport
 import com.example.ui.components.Card3D
+import com.example.ui.components.WatermarkSettingsContent
+import com.example.ui.pdf.MemberReportPdfExporter
 import com.example.ui.util.WatermarkRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -110,6 +116,9 @@ import java.util.UUID
 
 /** Target dialog pemilihan data pada form report. */
 private enum class ReportPicker { DESA, REMBUG, ANGGOTA }
+
+/** Status filter tanggal pada layar Report Anggota: Semua atau Dari tanggal. */
+private enum class ReportDateMode { SEMUA, DARI_TANGGAL }
 
 /**
  * Report Anggota: foto + watermark otomatis, data desa/rembug/anggota,
@@ -182,6 +191,15 @@ fun MemberReportScreen(
     var remoteError by remember { mutableStateOf<String?>(null) }
     var remoteLoadedOnce by remember { mutableStateOf(false) }
 
+    // ---- Filter tanggal & cetak PDF ----
+    var filterFromDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showFilterDialog by remember { mutableStateOf(false) }
+    var showWatermarkSettings by remember { mutableStateOf(false) }
+    var showPrintDialog by remember { mutableStateOf(false) }
+    var printDateModeName by rememberSaveable { mutableStateOf(ReportDateMode.SEMUA.name) }
+    var printFromDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pdfOptions by remember { mutableStateOf(MemberReportPdfExporter.Options()) }
+
     val loadRemoteReports: () -> Unit = {
         if (!remoteLoading) {
             remoteLoading = true
@@ -200,6 +218,10 @@ fun MemberReportScreen(
 
     val otherPetugasReports = remember(remoteReports, reports) {
         remoteReports.filterNot { remote -> reports.any { it.id == remote.id } }
+    }
+
+    val filteredReports = remember(reports, filterFromDate) {
+        MemberReportPdfExporter.filterReports(reports, filterFromDate)
     }
 
     suspend fun refreshLocation() {
@@ -313,14 +335,117 @@ fun MemberReportScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // ---- Toolbar: setelan watermark, filter tanggal, cetak PDF ----
                 item {
-                    Text(
-                        text = "${reports.size} report tersimpan",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { showWatermarkSettings = true },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1.2f)
+                                    .testTag("report_watermark_settings")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.BrandingWatermark,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text("Watermark")
+                            }
+                            OutlinedButton(
+                                onClick = { showPrintDialog = true },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("report_print_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Print,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text("Cetak")
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { showFilterDialog = true },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("report_filter_date")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.FilterList,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text(
+                                    if (filterFromDate == null) "Semua tanggal"
+                                    else "Dari ${formatShortDate(filterFromDate!!)}",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = if (filterFromDate == null) {
+                                    "${filteredReports.size} report"
+                                } else {
+                                    "${filteredReports.size} / ${reports.size} report"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
-                items(reports, key = { it.id }) { report ->
+
+                if (filteredReports.isEmpty()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                                Text(
+                                    text = "Tidak ada report pada rentang tanggal ini",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                                )
+                                Text(
+                                    text = "Ubah filter tanggal atau tap \"Semua tanggal\" untuk melihat semua report.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                items(filteredReports, key = { it.id }) { report ->
                     ReportRow(report = report, onClick = { previewReport = report })
                 }
 
@@ -382,20 +507,34 @@ fun MemberReportScreen(
             }
         }
 
-        // Tombol bubble: ambil foto
-        ExtendedFloatingActionButton(
-            onClick = { launchCamera() },
-            icon = { Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null) },
-            text = { Text("Ambil Foto") },
-            shape = RoundedCornerShape(22.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+        // Tombol bubble: cetak laporan & ambil foto
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(end = 18.dp, bottom = 18.dp)
-                .testTag("report_take_photo")
-        )
+                .padding(end = 18.dp, bottom = 18.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            FloatingActionButton(
+                onClick = { showPrintDialog = true },
+                shape = RoundedCornerShape(22.dp),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.testTag("report_print_fab")
+            ) {
+                Icon(Icons.Filled.Print, contentDescription = "Cetak laporan")
+            }
+            ExtendedFloatingActionButton(
+                onClick = { launchCamera() },
+                icon = { Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null) },
+                text = { Text("Ambil Foto") },
+                shape = RoundedCornerShape(22.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.testTag("report_take_photo")
+            )
+        }
     }
 
     // --- Sheet form report ---
@@ -756,7 +895,8 @@ fun MemberReportScreen(
                                             showAddress = prefs.wmShowAddress,
                                             showRembug = prefs.wmShowRembug,
                                             showFooter = prefs.wmShowFooter,
-                                            footerText = prefs.wmFooterText
+                                            footerText = prefs.wmFooterText,
+                                            position = WatermarkRenderer.Position.fromRaw(prefs.wmPosition)
                                         )
                                         val info = WatermarkRenderer.Info(
                                             memberName = memberName,
@@ -1122,6 +1262,489 @@ fun MemberReportScreen(
                 }
             }
         )
+    }
+
+    // --- Sheet setelan watermark ---
+    if (showWatermarkSettings) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showWatermarkSettings = false },
+            sheetState = sheetState,
+            containerColor = glassSheetContainerColor(),
+            scrimColor = glassSheetScrimColor()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.BrandingWatermark,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Setelan Watermark",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                        Text(
+                            text = "Berlaku untuk foto report berikutnya",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                WatermarkSettingsContent(
+                    noteText = "Atur posisi, logo, dan keterangan yang tampil pada foto report. Foto lama tetap memakai watermark saat diambil."
+                )
+                Button(
+                    onClick = { showWatermarkSettings = false },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("report_watermark_done")
+                ) { Text("Selesai") }
+            }
+        }
+    }
+
+    // --- Dialog filter tanggal (Semua / Dari tanggal) ---
+    if (showFilterDialog) {
+        ReportDateFilterDialog(
+            initialFromDate = filterFromDate,
+            onDismiss = { showFilterDialog = false },
+            onSelectSemua = {
+                filterFromDate = null
+                showFilterDialog = false
+            },
+            onSelectDari = { day ->
+                filterFromDate = day
+                showFilterDialog = false
+            }
+        )
+    }
+
+    // --- Dialog cetak laporan ---
+    if (showPrintDialog) {
+        val printMode = runCatching { ReportDateMode.valueOf(printDateModeName) }
+            .getOrDefault(ReportDateMode.SEMUA)
+        val activeFromDate = if (printMode == ReportDateMode.DARI_TANGGAL) printFromDate else null
+        val printList = remember(reports, activeFromDate) {
+            MemberReportPdfExporter.filterReports(reports, activeFromDate)
+        }
+        val filterLabel = MemberReportPdfExporter.filterLabelFor(activeFromDate)
+        ReportPrintDialog(
+            options = pdfOptions,
+            dataCount = printList.size,
+            filterLabel = filterLabel,
+            dateMode = printMode,
+            fromDate = printFromDate,
+            onSelectDateMode = { mode ->
+                printDateModeName = mode.name
+                if (mode == ReportDateMode.DARI_TANGGAL && printFromDate == null) {
+                    printFromDate = filterFromDate
+                        ?: startOfDayMillis(System.currentTimeMillis())
+                }
+            },
+            onPickPrintDate = { picked ->
+                printDateModeName = ReportDateMode.DARI_TANGGAL.name
+                printFromDate = picked
+            },
+            onDismiss = { showPrintDialog = false },
+            onPrint = { opts ->
+                pdfOptions = opts
+                scope.launch {
+                    val file = withContext(Dispatchers.IO) {
+                        runCatching {
+                            MemberReportPdfExporter.buildPdf(context, printList, filterLabel, opts)
+                        }.getOrNull()
+                    }
+                    if (file == null) {
+                        onMessage("Gagal membuat PDF laporan.")
+                    } else {
+                        MemberReportPdfExporter.printPdf(context, file, "Report Anggota")
+                    }
+                }
+            },
+            onOpenPdf = { opts ->
+                pdfOptions = opts
+                scope.launch {
+                    val file = withContext(Dispatchers.IO) {
+                        runCatching {
+                            MemberReportPdfExporter.buildPdf(context, printList, filterLabel, opts)
+                        }.getOrNull()
+                    }
+                    if (file == null) {
+                        onMessage("Gagal membuat PDF laporan.")
+                    } else {
+                        MemberReportPdfExporter.openPdf(context, file)
+                    }
+                }
+            },
+            onSharePdf = { opts ->
+                pdfOptions = opts
+                scope.launch {
+                    val file = withContext(Dispatchers.IO) {
+                        runCatching {
+                            MemberReportPdfExporter.buildPdf(context, printList, filterLabel, opts)
+                        }.getOrNull()
+                    }
+                    if (file == null) {
+                        onMessage("Gagal membuat PDF laporan.")
+                    } else {
+                        MemberReportPdfExporter.sharePdf(context, file, "Report Anggota")
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ReportDateFilterDialog(
+    initialFromDate: Long?,
+    onDismiss: () -> Unit,
+    onSelectSemua: () -> Unit,
+    onSelectDari: (Long) -> Unit
+) {
+    val today = remember { startOfDayMillis(System.currentTimeMillis()) }
+    val initialMode = remember(initialFromDate) {
+        if (initialFromDate == null) ReportDateMode.SEMUA else ReportDateMode.DARI_TANGGAL
+    }
+    var mode by remember(initialFromDate) { mutableStateOf(initialMode) }
+    var pickedDate by remember(initialFromDate) {
+        mutableStateOf(initialFromDate ?: today)
+    }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Filter Tanggal Report") },
+        confirmButton = {
+            TextButton(onClick = {
+                if (mode == ReportDateMode.SEMUA) onSelectSemua() else onSelectDari(pickedDate)
+            }) { Text("Terapkan") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Pilih rentang report yang ditampilkan dan dicetak.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                ReportOptionChip(
+                    label = "Semua tanggal",
+                    selected = mode == ReportDateMode.SEMUA,
+                    onClick = { mode = ReportDateMode.SEMUA },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("report_filter_mode_semua")
+                )
+                ReportOptionChip(
+                    label = "Dari tanggal: ${formatShortDate(pickedDate)}",
+                    selected = mode == ReportDateMode.DARI_TANGGAL,
+                    onClick = {
+                        mode = ReportDateMode.DARI_TANGGAL
+                        showDatePicker = true
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("report_filter_mode_dari")
+                )
+                if (mode == ReportDateMode.DARI_TANGGAL) {
+                    OutlinedButton(
+                        onClick = { showDatePicker = true },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CalendarMonth,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Ubah tanggal: ${formatShortDate(pickedDate)}")
+                    }
+                }
+            }
+        }
+    )
+
+    if (showDatePicker) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = pickedDate)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { picked ->
+                        pickedDate = utcPickerToLocalDay(picked)
+                        mode = ReportDateMode.DARI_TANGGAL
+                    }
+                    showDatePicker = false
+                }) { Text("Pilih") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Batal") }
+            }
+        ) {
+            DatePicker(state = state)
+        }
+    }
+}
+
+@Composable
+private fun ReportPrintDialog(
+    options: MemberReportPdfExporter.Options,
+    dataCount: Int,
+    filterLabel: String,
+    dateMode: ReportDateMode,
+    fromDate: Long?,
+    onSelectDateMode: (ReportDateMode) -> Unit,
+    onPickPrintDate: (Long) -> Unit,
+    onDismiss: () -> Unit,
+    onPrint: (MemberReportPdfExporter.Options) -> Unit,
+    onOpenPdf: (MemberReportPdfExporter.Options) -> Unit,
+    onSharePdf: (MemberReportPdfExporter.Options) -> Unit
+) {
+    var title by rememberSaveable { mutableStateOf(options.headerTitle) }
+    var subtitle by rememberSaveable { mutableStateOf(options.headerSubtitle) }
+    var footer by rememberSaveable { mutableStateOf(options.footerNote) }
+    var includePhotos by rememberSaveable { mutableStateOf(options.includePhotos) }
+    var landscape by rememberSaveable { mutableStateOf(options.landscape) }
+    var showAddress by rememberSaveable { mutableStateOf(options.showAddress) }
+    var showMapsLink by rememberSaveable { mutableStateOf(options.showMapsLink) }
+    var showNote by rememberSaveable { mutableStateOf(options.showNote) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    fun current(): MemberReportPdfExporter.Options = MemberReportPdfExporter.Options(
+        headerTitle = title.ifBlank { "REKAP REPORT ANGGOTA" },
+        headerSubtitle = subtitle,
+        footerNote = footer,
+        includePhotos = includePhotos,
+        landscape = landscape,
+        showAddress = showAddress,
+        showMapsLink = showMapsLink,
+        showNote = showNote
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Cetak Laporan") },
+        confirmButton = {
+            TextButton(onClick = { onOpenPdf(current()) }) { Text("Buka PDF") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Batal") }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(440.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item {
+                        Text(
+                            text = "$dataCount report • $filterLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    item {
+                        Text(
+                            text = "Tanggal yang dicetak",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            ReportOptionChip(
+                                label = "Semua tanggal",
+                                selected = dateMode == ReportDateMode.SEMUA,
+                                onClick = { onSelectDateMode(ReportDateMode.SEMUA) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("report_print_mode_semua")
+                            )
+                            ReportOptionChip(
+                                label = if (fromDate != null && dateMode == ReportDateMode.DARI_TANGGAL) {
+                                    "Dari ${formatShortDate(fromDate)}"
+                                } else {
+                                    "Dari tanggal"
+                                },
+                                selected = dateMode == ReportDateMode.DARI_TANGGAL,
+                                onClick = {
+                                    onSelectDateMode(ReportDateMode.DARI_TANGGAL)
+                                    showDatePicker = true
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("report_print_mode_dari")
+                            )
+                        }
+                    }
+                    if (dateMode == ReportDateMode.DARI_TANGGAL) {
+                        item {
+                            OutlinedButton(
+                                onClick = { showDatePicker = true },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("report_print_pick_date")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CalendarMonth,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text(
+                                    fromDate?.let { "Mulai dari: ${formatShortDate(it)}" }
+                                        ?: "Pilih tanggal mulai..."
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            label = { Text("Judul header") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = footer,
+                            onValueChange = { footer = it },
+                            label = { Text("Catatan kaki") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    item {
+                        ReportToggleRow("Sertakan foto ber-watermark", includePhotos) { includePhotos = it }
+                    }
+                    item {
+                        ReportToggleRow("Orientasi landscape", landscape) { landscape = it }
+                    }
+                    item {
+                        ReportToggleRow("Tampilkan alamat", showAddress) { showAddress = it }
+                    }
+                    item {
+                        ReportToggleRow("Tampilkan link Google Maps", showMapsLink) { showMapsLink = it }
+                    }
+                    item {
+                        ReportToggleRow("Tampilkan keterangan", showNote) { showNote = it }
+                    }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onPrint(current()) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.size(4.dp))
+                                Text("Cetak")
+                            }
+                            OutlinedButton(
+                                onClick = { onSharePdf(current()) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Bagikan") }
+                        }
+                    }
+                }
+            }
+        }
+    )
+
+    if (showDatePicker) {
+        val state = rememberDatePickerState(initialSelectedDateMillis = fromDate)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    state.selectedDateMillis?.let { picked ->
+                        onPickPrintDate(utcPickerToLocalDay(picked))
+                    }
+                    showDatePicker = false
+                }) { Text("Pilih") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Batal") }
+            }
+        ) {
+            DatePicker(state = state)
+        }
+    }
+}
+
+@Composable
+private fun ReportOptionChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            1.dp,
+            if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        ),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+            ),
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun ReportToggleRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

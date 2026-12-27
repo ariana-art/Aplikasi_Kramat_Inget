@@ -248,7 +248,8 @@ data class AppPrefs(
     val wmShowAddress: Boolean = true,
     val wmShowRembug: Boolean = true,
     val wmShowFooter: Boolean = true,
-    val wmFooterText: String = "Kramat Inget"
+    val wmFooterText: String = "Kramat Inget",
+    val wmPosition: String = "BAWAH"
 )
 
 object AppPrefsStore {
@@ -289,6 +290,7 @@ object AppPrefsStore {
     private const val KEY_WM_SHOW_REMBUG = "wm_show_rembug"
     private const val KEY_WM_SHOW_FOOTER = "wm_show_footer"
     private const val KEY_WM_FOOTER_TEXT = "wm_footer_text"
+    private const val KEY_WM_POSITION = "wm_position"
 
     private val _state = MutableStateFlow(AppPrefs())
     val state: StateFlow<AppPrefs> = _state.asStateFlow()
@@ -336,7 +338,8 @@ object AppPrefsStore {
                 wmShowAddress = sp.getBoolean(KEY_WM_SHOW_ADDRESS, true),
                 wmShowRembug = sp.getBoolean(KEY_WM_SHOW_REMBUG, true),
                 wmShowFooter = sp.getBoolean(KEY_WM_SHOW_FOOTER, true),
-                wmFooterText = sp.getString(KEY_WM_FOOTER_TEXT, "Kramat Inget").orEmpty()
+                wmFooterText = sp.getString(KEY_WM_FOOTER_TEXT, "Kramat Inget").orEmpty(),
+                wmPosition = sp.getString(KEY_WM_POSITION, "BAWAH").orEmpty().ifBlank { "BAWAH" }
             )
             _state.value = prefs
             loaded = true
@@ -392,6 +395,7 @@ object AppPrefsStore {
             .putBoolean(KEY_WM_SHOW_REMBUG, normalized.wmShowRembug)
             .putBoolean(KEY_WM_SHOW_FOOTER, normalized.wmShowFooter)
             .putString(KEY_WM_FOOTER_TEXT, normalized.wmFooterText)
+            .putString(KEY_WM_POSITION, normalized.wmPosition)
             .apply()
         _state.value = normalized
         return normalized

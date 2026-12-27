@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,32 +43,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.prefs.AppPrefsStore
+import com.example.ui.util.WatermarkRenderer
 import java.io.File
 
 /**
- * Setelan khusus Admin untuk isi watermark foto Report Anggota.
+ * Setelan isi watermark foto Report Anggota.
  * Tersimpan di setelan aplikasi sehingga semua akun pada perangkat ini ikut.
  */
 @Composable
 fun WatermarkSettingsCard(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    LaunchedEffect(Unit) { AppPrefsStore.ensureLoaded(context) }
-    val prefs by AppPrefsStore.state.collectAsStateWithLifecycle()
-    var footerDraft by rememberSaveable(prefs.wmFooterText) { mutableStateOf(prefs.wmFooterText) }
-
-    val logoPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            val saved = copyLogoToInternal(context, uri)
-            if (saved != null) {
-                AppPrefsStore.update(context) {
-                    it.copy(wmLogoPath = saved.absolutePath, wmShowLogo = true)
-                }
-            }
-        }
-    }
-
     Card3D(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = RoundedCornerShape(24.dp),
@@ -105,158 +87,243 @@ fun WatermarkSettingsCard(modifier: Modifier = Modifier) {
                 }
             }
 
-            // Logo
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (prefs.wmLogoPath.isNotBlank()) {
-                    AsyncImage(
-                        model = File(prefs.wmLogoPath),
-                        contentDescription = "Logo watermark",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { logoPicker.launch("image/*") }
-                            .testTag("wm_pick_logo_empty"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Filled.BrandingWatermark,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-                    }
+            WatermarkSettingsContent()
+        }
+    }
+}
+
+/**
+ * Isi pengaturan watermark yang bisa dipakai ulang di kartu Setelan maupun
+ * di bottom sheet Report Anggota: posisi, logo, dan keterangan yang tampil.
+ */
+@Composable
+fun WatermarkSettingsContent(
+    modifier: Modifier = Modifier,
+    noteText: String? = null
+) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { AppPrefsStore.ensureLoaded(context) }
+    val prefs by AppPrefsStore.state.collectAsStateWithLifecycle()
+    var footerDraft by rememberSaveable(prefs.wmFooterText) { mutableStateOf(prefs.wmFooterText) }
+
+    val logoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val saved = copyLogoToInternal(context, uri)
+            if (saved != null) {
+                AppPrefsStore.update(context) {
+                    it.copy(wmLogoPath = saved.absolutePath, wmShowLogo = true)
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (prefs.wmLogoPath.isBlank()) "Belum ada logo" else "Logo terpasang",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
-                    )
-                    Text(
-                        text = "PNG transparan paling bagus",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (prefs.wmLogoPath.isNotBlank()) {
-                    IconButton(onClick = {
-                        AppPrefsStore.update(context) { it.copy(wmLogoPath = "") }
-                    }) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = "Hapus logo",
-                            tint = MaterialTheme.colorScheme.error
+            }
+        }
+    }
+
+    val currentPosition = remember(prefs.wmPosition) {
+        WatermarkRenderer.Position.fromRaw(prefs.wmPosition)
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (noteText != null) {
+            Text(
+                text = noteText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // --- Posisi watermark ---
+        Text(
+            text = "Posisi watermark",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            WatermarkRenderer.Position.entries.chunked(2).forEach { rowPositions ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rowPositions.forEach { position ->
+                        WmChip(
+                            label = position.label,
+                            selected = currentPosition == position,
+                            onClick = {
+                                AppPrefsStore.update(context) { it.copy(wmPosition = position.name) }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("wm_pos_${position.name}")
                         )
                     }
+                    if (rowPositions.size == 1) {
+                        Box(modifier = Modifier.weight(1f))
+                    }
                 }
-                OutlinedButton(
-                    onClick = { logoPicker.launch("image/*") },
-                    modifier = Modifier.testTag("wm_pick_logo")
-                ) { Text(if (prefs.wmLogoPath.isBlank()) "Pilih" else "Ganti") }
             }
+        }
 
-            SwitchRow(
-                title = "Tampilkan logo",
-                checked = prefs.wmShowLogo,
-                onCheckedChange = { value ->
-                    AppPrefsStore.update(context) { it.copy(wmShowLogo = value) }
-                }
-            )
-            SwitchRow(
-                title = "Tampilkan jam & tanggal",
-                checked = prefs.wmShowClock,
-                onCheckedChange = { value ->
-                    AppPrefsStore.update(context) { it.copy(wmShowClock = value) }
-                }
-            )
-            if (prefs.wmShowClock) {
-                Text(
-                    text = "Format jam",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+        // --- Logo ---
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (prefs.wmLogoPath.isNotBlank()) {
+                AsyncImage(
+                    model = File(prefs.wmLogoPath),
+                    contentDescription = "Logo watermark",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CLOCK_FORMATS.chunked(2).forEach { rowFormats ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            rowFormats.forEach { format ->
-                                ClocksChip(
-                                    label = clockFormatLabel(format),
-                                    selected = prefs.wmClockFormat == format,
-                                    onClick = {
-                                        AppPrefsStore.update(context) { it.copy(wmClockFormat = format) }
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (rowFormats.size == 1) {
-                                Box(modifier = Modifier.weight(1f))
-                            }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { logoPicker.launch("image/*") }
+                        .testTag("wm_pick_logo_empty"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.BrandingWatermark,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
                 }
             }
-            SwitchRow(
-                title = "Tampilkan koordinat GPS",
-                checked = prefs.wmShowCoordinates,
-                onCheckedChange = { value ->
-                    AppPrefsStore.update(context) { it.copy(wmShowCoordinates = value) }
-                }
-            )
-            SwitchRow(
-                title = "Tampilkan alamat",
-                checked = prefs.wmShowAddress,
-                onCheckedChange = { value ->
-                    AppPrefsStore.update(context) { it.copy(wmShowAddress = value) }
-                }
-            )
-            SwitchRow(
-                title = "Tampilkan rembug & desa",
-                checked = prefs.wmShowRembug,
-                onCheckedChange = { value ->
-                    AppPrefsStore.update(context) { it.copy(wmShowRembug = value) }
-                }
-            )
-            SwitchRow(
-                title = "Tampilkan teks footer",
-                checked = prefs.wmShowFooter,
-                onCheckedChange = { value ->
-                    AppPrefsStore.update(context) { it.copy(wmShowFooter = value) }
-                }
-            )
-            if (prefs.wmShowFooter) {
-                OutlinedTextField(
-                    value = footerDraft,
-                    onValueChange = { text ->
-                        footerDraft = text
-                        AppPrefsStore.update(context) { it.copy(wmFooterText = text) }
-                    },
-                    label = { Text("Teks footer watermark") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (prefs.wmLogoPath.isBlank()) "Belum ada logo" else "Logo terpasang",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+                Text(
+                    text = "PNG transparan paling bagus",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (prefs.wmLogoPath.isNotBlank()) {
+                IconButton(onClick = {
+                    AppPrefsStore.update(context) { it.copy(wmLogoPath = "") }
+                }) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = "Hapus logo",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+            OutlinedButton(
+                onClick = { logoPicker.launch("image/*") },
+                modifier = Modifier.testTag("wm_pick_logo")
+            ) { Text(if (prefs.wmLogoPath.isBlank()) "Pilih" else "Ganti") }
+        }
+
+        // --- Keterangan yang ditampilkan ---
+        Text(
+            text = "Keterangan yang ditampilkan",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        SwitchRow(
+            title = "Tampilkan logo",
+            checked = prefs.wmShowLogo,
+            onCheckedChange = { value ->
+                AppPrefsStore.update(context) { it.copy(wmShowLogo = value) }
+            }
+        )
+        SwitchRow(
+            title = "Tampilkan jam & tanggal",
+            checked = prefs.wmShowClock,
+            onCheckedChange = { value ->
+                AppPrefsStore.update(context) { it.copy(wmShowClock = value) }
+            }
+        )
+        if (prefs.wmShowClock) {
+            Text(
+                text = "Format jam",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                CLOCK_FORMATS.chunked(2).forEach { rowFormats ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        rowFormats.forEach { format ->
+                            WmChip(
+                                label = clockFormatLabel(format),
+                                selected = prefs.wmClockFormat == format,
+                                onClick = {
+                                    AppPrefsStore.update(context) { it.copy(wmClockFormat = format) }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (rowFormats.size == 1) {
+                            Box(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+        SwitchRow(
+            title = "Tampilkan koordinat GPS",
+            checked = prefs.wmShowCoordinates,
+            onCheckedChange = { value ->
+                AppPrefsStore.update(context) { it.copy(wmShowCoordinates = value) }
+            }
+        )
+        SwitchRow(
+            title = "Tampilkan alamat",
+            checked = prefs.wmShowAddress,
+            onCheckedChange = { value ->
+                AppPrefsStore.update(context) { it.copy(wmShowAddress = value) }
+            }
+        )
+        SwitchRow(
+            title = "Tampilkan rembug & desa",
+            checked = prefs.wmShowRembug,
+            onCheckedChange = { value ->
+                AppPrefsStore.update(context) { it.copy(wmShowRembug = value) }
+            }
+        )
+        SwitchRow(
+            title = "Tampilkan teks footer",
+            checked = prefs.wmShowFooter,
+            onCheckedChange = { value ->
+                AppPrefsStore.update(context) { it.copy(wmShowFooter = value) }
+            }
+        )
+        if (prefs.wmShowFooter) {
+            OutlinedTextField(
+                value = footerDraft,
+                onValueChange = { text ->
+                    footerDraft = text
+                    AppPrefsStore.update(context) { it.copy(wmFooterText = text) }
+                },
+                label = { Text("Teks footer watermark") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -282,7 +349,7 @@ private fun SwitchRow(
 }
 
 @Composable
-private fun ClocksChip(
+private fun WmChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,

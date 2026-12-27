@@ -12,6 +12,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.media.ExifInterface
+import android.text.TextPaint
+import android.text.TextUtils
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -22,11 +24,35 @@ import kotlin.math.min
 /**
  * Menempelkan watermark pada foto report anggota.
  *
- * Isi watermark bisa diatur Admin: logo, jam, koordinat, alamat, nama rembug,
- * dan teks footer. Semuanya digambar langsung ke bitmap sehingga ikut tersimpan
- * di file foto (bukan overlay tampilan).
+ * Isi watermark bisa diatur: posisi (bawah/atas/sudut), logo, jam, koordinat,
+ * alamat, nama rembug, dan teks footer. Semuanya digambar langsung ke bitmap
+ * sehingga ikut tersimpan di file foto (bukan overlay tampilan).
  */
 object WatermarkRenderer {
+
+    /** Posisi watermark pada foto. */
+    enum class Position(val label: String) {
+        BAWAH("Bawah"),
+        ATAS("Atas"),
+        KIRI_BAWAH("Kiri Bawah"),
+        KANAN_BAWAH("Kanan Bawah"),
+        KIRI_ATAS("Kiri Atas"),
+        KANAN_ATAS("Kanan Atas");
+
+        val isCorner: Boolean
+            get() = this != BAWAH && this != ATAS
+
+        val isTop: Boolean
+            get() = this == ATAS || this == KIRI_ATAS || this == KANAN_ATAS
+
+        val isLeft: Boolean
+            get() = this == KIRI_BAWAH || this == KIRI_ATAS
+
+        companion object {
+            fun fromRaw(raw: String?): Position =
+                entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: BAWAH
+        }
+    }
 
     data class Config(
         val showLogo: Boolean = true,
@@ -37,7 +63,8 @@ object WatermarkRenderer {
         val showAddress: Boolean = true,
         val showRembug: Boolean = true,
         val showFooter: Boolean = true,
-        val footerText: String = "Kramat Inget"
+        val footerText: String = "Kramat Inget",
+        val position: Position = Position.BAWAH
     )
 
     data class Info(
@@ -107,54 +134,44 @@ object WatermarkRenderer {
         return Bitmap.createScaledBitmap(bitmap, width, height, true)
     }
 
-    /**
-     * Gambar watermark di atas foto. Bitmap sumber tidak diubah; hasilnya bitmap baru.
-     */
-    fun render(source: Bitmap, config: Config, info: Info): Bitmap {
-        val width = source.width
-        val height = source.height
-        val output = source.copy(Bitmap.Config.ARGB_8888, true)
-        val canvas = Canvas(output)
+    private data class Layout(
+        val base: Float,
+        val side: Float,
+        val padding: Float,
+        val labelWidth: Float,
+        val titleHeight: Float,
+        val nameHeight: Float,
+        val rembugHeight: Float,
+        val lineHeight: Float,
+        val footerHeight: Float,
+        val rembugText: String,
+        val wrappedLines: List<Pair<String, String>>,
+        val contentHeight: Float,
+        val titlePaint: Paint,
+        val namePaint: Paint,
+        val rembugPaint: Paint,
+        val bodyPaint: Paint,
+        val labelPaint: Paint,
+        val footerPaint: Paint
+    )
 
-        val base = width / 32f
+    private fun buildLayout(
+        width: Int,
+        cardWidth: Float,
+        compact: Boolean,
+        scale: Float,
+        config: Config,
+        info: Info
+    ): Layout {
+        val base = (width / 32f) * scale
         val titleSize = base * 0.85f
         val nameSize = base * 1.45f
         val lineSize = base * 0.95f
-        val gap = base * 0.42f
         val side = base * 1.1f
-
-        // --- Kumpulkan baris info ---
-        val infoLines = buildList {
-            if (config.showClock) {
-                val pattern = config.clockFormat.ifBlank { "dd MMM yyyy • HH:mm" }
-                val formatted = runCatching {
-                    SimpleDateFormat(pattern, Locale("id", "ID")).format(Date(info.capturedAtMillis))
-                }.getOrDefault("-")
-                add("Waktu" to formatted)
-            }
-            if (config.showCoordinates) {
-                val coords = if (info.latitude != null && info.longitude != null) {
-                    String.format(Locale.US, "%.6f, %.6f", info.latitude, info.longitude)
-                } else {
-                    "Tidak tersedia"
-                }
-                add("Koordinat" to coords)
-            }
-            if (config.showAddress) {
-                add("Alamat" to info.address.ifBlank { "-" })
-            }
-        }
-
-        val rembugText = buildString {
-            if (info.rembugName.isNotBlank()) append("Rembug ").append(info.rembugName)
-            if (info.village.isNotBlank()) {
-                if (isNotEmpty()) append("  •  ")
-                append("Desa ").append(info.village)
-            }
-        }
-
+        val padding = if (compact) base * 1.1f else side
         val labelWidth = base * 3.6f
-        val bodyWidth = width - side * 2f - labelWidth
+        val availableWidth = if (compact) cardWidth - padding * 2f else width - side * 2f
+        val bodyWidth = (availableWidth - labelWidth).coerceAtLeast(base * 4f)
 
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -187,7 +204,35 @@ object WatermarkRenderer {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         }
 
-        // Hitung baris info (dengan pembungkusan alamat)
+        val infoLines = buildList {
+            if (config.showClock) {
+                val pattern = config.clockFormat.ifBlank { "dd MMM yyyy • HH:mm" }
+                val formatted = runCatching {
+                    SimpleDateFormat(pattern, Locale("id", "ID")).format(Date(info.capturedAtMillis))
+                }.getOrDefault("-")
+                add("Waktu" to formatted)
+            }
+            if (config.showCoordinates) {
+                val coords = if (info.latitude != null && info.longitude != null) {
+                    String.format(Locale.US, "%.6f, %.6f", info.latitude, info.longitude)
+                } else {
+                    "Tidak tersedia"
+                }
+                add("Koordinat" to coords)
+            }
+            if (config.showAddress) {
+                add("Alamat" to info.address.ifBlank { "-" })
+            }
+        }
+
+        val rembugText = buildString {
+            if (info.rembugName.isNotBlank()) append("Rembug ").append(info.rembugName)
+            if (info.village.isNotBlank()) {
+                if (isNotEmpty()) append("  •  ")
+                append("Desa ").append(info.village)
+            }
+        }
+
         val wrappedLines = mutableListOf<Pair<String, String>>()
         infoLines.forEach { (label, value) ->
             wrapText(value, bodyPaint, bodyWidth).forEachIndexed { index, text ->
@@ -201,117 +246,266 @@ object WatermarkRenderer {
         val lineHeight = lineSize * 1.62f
         val bodyHeight = wrappedLines.size * lineHeight
         val footerHeight = if (config.showFooter && config.footerText.isNotBlank()) footerPaint.textSize * 1.9f else 0f
+        val contentHeight = titleHeight + nameHeight + rembugHeight + bodyHeight + footerHeight
 
-        val bandHeight = min(
-            height * 0.68f,
-            side * 1.4f + titleHeight + nameHeight + rembugHeight + bodyHeight + footerHeight
+        return Layout(
+            base = base,
+            side = side,
+            padding = padding,
+            labelWidth = labelWidth,
+            titleHeight = titleHeight,
+            nameHeight = nameHeight,
+            rembugHeight = rembugHeight,
+            lineHeight = lineHeight,
+            footerHeight = footerHeight,
+            rembugText = rembugText,
+            wrappedLines = wrappedLines,
+            contentHeight = contentHeight,
+            titlePaint = titlePaint,
+            namePaint = namePaint,
+            rembugPaint = rembugPaint,
+            bodyPaint = bodyPaint,
+            labelPaint = labelPaint,
+            footerPaint = footerPaint
         )
-        val bandTop = height - bandHeight
+    }
 
-        // Gradasi gelap agar teks tetap terbaca
-        val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, bandTop, 0f, height.toFloat(),
-                intArrayOf(
-                    Color.TRANSPARENT,
-                    0x66000000,
-                    0xD9000000.toInt()
-                ),
-                floatArrayOf(0f, 0.32f, 1f),
-                Shader.TileMode.CLAMP
-            )
+    /**
+     * Gambar watermark di atas foto. Bitmap sumber tidak diubah; hasilnya bitmap baru.
+     */
+    fun render(source: Bitmap, config: Config, info: Info): Bitmap {
+        val width = source.width
+        val height = source.height
+        val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = Canvas(output)
+
+        val position = config.position
+        val compact = position.isCorner
+        val cardWidth = width * 0.66f
+        val maxContentHeight = height * if (compact) 0.58f else 0.56f
+
+        var scale = 1f
+        var layout = buildLayout(width, cardWidth, compact, scale, config, info)
+        var attempts = 0
+        while (layout.contentHeight > maxContentHeight && attempts < 3) {
+            scale *= (maxContentHeight / layout.contentHeight).coerceIn(0.5f, 0.95f)
+            layout = buildLayout(width, cardWidth, compact, scale, config, info)
+            attempts++
         }
-        canvas.drawRect(0f, bandTop, width.toFloat(), height.toFloat(), bandPaint)
 
-        var cursor = bandTop + side
+        val showLogo = config.showLogo && config.logoPath.isNotBlank()
+        val base = layout.base
+        val padding = layout.padding
+
+        if (!compact) {
+            // Watermark pita penuh di atas (ATAS) atau bawah (BAWAH)
+            val bandHeight = (layout.contentHeight + padding * 2f).coerceAtMost(height * 0.74f)
+            val bandTop = if (position.isTop) 0f else height - bandHeight
+            val bandBottom = bandTop + bandHeight
+            val colors = if (position.isTop) {
+                intArrayOf(0xD9000000.toInt(), 0x66000000, Color.TRANSPARENT)
+            } else {
+                intArrayOf(Color.TRANSPARENT, 0x66000000, 0xD9000000.toInt())
+            }
+            val stops = if (position.isTop) {
+                floatArrayOf(0f, 0.68f, 1f)
+            } else {
+                floatArrayOf(0f, 0.32f, 1f)
+            }
+            val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, bandTop, 0f, bandBottom,
+                    colors, stops, Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, bandTop, width.toFloat(), bandBottom, bandPaint)
+
+            val contentLeft = layout.side
+            drawContent(
+                canvas = canvas,
+                left = contentLeft,
+                startY = bandTop + padding,
+                layout = layout,
+                config = config,
+                info = info,
+                nameMaxWidth = width - layout.side * 2f
+            )
+
+            // Logo di sudut berlawanan dengan pita
+            if (showLogo) {
+                val logoPad = base * 1.0f
+                val box = min(base * 4.2f, width * 0.22f)
+                val logoLeft = width - box - logoPad
+                val logoTop = if (position.isTop) height - box - logoPad else logoPad
+                drawLogo(canvas, config.logoPath, logoLeft, logoTop, box, base)
+            }
+        } else {
+            // Watermark kartu ringkas di sudut foto
+            val cardHeight = layout.contentHeight + padding * 2f
+            val margin = layout.side
+            val left = if (position.isLeft) margin else width - cardWidth - margin
+            val top = if (position.isTop) margin else height - cardHeight - margin
+            val radius = base * 0.9f
+            val cardRect = RectF(left, top, left + cardWidth, top + cardHeight)
+            canvas.drawRoundRect(
+                cardRect, radius, radius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xB8000000.toInt() }
+            )
+            canvas.drawRoundRect(
+                cardRect, radius, radius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0x33FFFFFF
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(1f, base * 0.06f)
+                }
+            )
+
+            val contentWidth = cardWidth - padding * 2f
+            val logoBox = min(base * 2.5f, cardWidth * 0.22f)
+            val nameMaxWidth = if (showLogo) {
+                (contentWidth - logoBox - padding * 0.4f).coerceAtLeast(base * 4f)
+            } else {
+                contentWidth
+            }
+            drawContent(
+                canvas = canvas,
+                left = left + padding,
+                startY = top + padding,
+                layout = layout,
+                config = config,
+                info = info,
+                nameMaxWidth = nameMaxWidth
+            )
+            if (showLogo) {
+                drawLogo(
+                    canvas = canvas,
+                    logoPath = config.logoPath,
+                    left = left + cardWidth - padding - logoBox,
+                    top = top + padding,
+                    boxSize = logoBox,
+                    base = base
+                )
+            }
+        }
+
+        return output
+    }
+
+    private fun drawContent(
+        canvas: Canvas,
+        left: Float,
+        startY: Float,
+        layout: Layout,
+        config: Config,
+        info: Info,
+        nameMaxWidth: Float
+    ) {
+        var y = startY
+        val titleSize = layout.titlePaint.textSize
 
         // Judul + garis aksen
         canvas.drawRoundRect(
-            RectF(cursor, cursor, cursor + titleSize * 0.3f, cursor + titleSize * 0.9f),
+            RectF(left, y, left + titleSize * 0.3f, y + titleSize * 0.9f),
             titleSize * 0.15f,
             titleSize * 0.15f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT_COLOR }
         )
         canvas.drawText(
             "REPORT ANGGOTA",
-            cursor + titleSize * 0.62f,
-            cursor + titleSize * 0.82f,
-            titlePaint
+            left + titleSize * 0.62f,
+            y + titleSize * 0.82f,
+            layout.titlePaint
         )
-        cursor += titleHeight
+        y += layout.titleHeight
 
         // Nama anggota
-        canvas.drawText(
+        val nameText = fitText(
             info.memberName.ifBlank { "Anggota" },
-            cursor,
-            cursor + nameSize * 0.82f,
-            namePaint
+            layout.namePaint,
+            nameMaxWidth
         )
-        cursor += nameHeight
+        canvas.drawText(
+            nameText,
+            left,
+            y + layout.namePaint.textSize * 0.82f,
+            layout.namePaint
+        )
+        y += layout.nameHeight
 
         // Rembug • Desa
-        if (config.showRembug && rembugText.isNotBlank()) {
-            canvas.drawText(rembugText, cursor, cursor + rembugPaint.textSize, rembugPaint)
-            cursor += rembugHeight
+        if (config.showRembug && layout.rembugText.isNotBlank()) {
+            canvas.drawText(
+                layout.rembugText,
+                left,
+                y + layout.rembugPaint.textSize,
+                layout.rembugPaint
+            )
+            y += layout.rembugHeight
         }
 
         // Baris info (waktu, koordinat, alamat)
-        wrappedLines.forEach { (label, text) ->
+        layout.wrappedLines.forEach { (label, text) ->
             if (label.isNotBlank()) {
-                canvas.drawText(label, cursor, cursor + lineSize, labelPaint)
+                canvas.drawText(label, left, y + layout.bodyPaint.textSize, layout.labelPaint)
             }
-            canvas.drawText(text, cursor + labelWidth, cursor + lineSize, bodyPaint)
-            cursor += lineHeight
+            canvas.drawText(
+                text,
+                left + layout.labelWidth,
+                y + layout.bodyPaint.textSize,
+                layout.bodyPaint
+            )
+            y += layout.lineHeight
         }
 
         // Footer
         if (config.showFooter && config.footerText.isNotBlank()) {
             canvas.drawText(
                 config.footerText.trim(),
-                cursor,
-                cursor + footerPaint.textSize,
-                footerPaint
+                left,
+                y + layout.footerPaint.textSize,
+                layout.footerPaint
             )
         }
-
-        // Logo (kanan atas)
-        if (config.showLogo && config.logoPath.isNotBlank()) {
-            drawLogo(canvas, config.logoPath, width, base)
-        }
-
-        return output
     }
 
-    private fun drawLogo(canvas: Canvas, logoPath: String, width: Int, base: Float) {
+    private fun drawLogo(
+        canvas: Canvas,
+        logoPath: String,
+        left: Float,
+        top: Float,
+        boxSize: Float,
+        base: Float
+    ) {
         val logo = runCatching {
             BitmapFactory.decodeFile(logoPath)
         }.getOrNull() ?: return
 
         val padding = base * 0.5f
-        val boxSize = base * 4.2f
-        val boxSizeAdjusted = min(boxSize, width * 0.22f)
-        val left = width - boxSizeAdjusted - padding * 2f
-        val top = padding * 2f
-
         val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6FFFFFF.toInt() }
         canvas.drawRoundRect(
-            RectF(left, top, left + boxSizeAdjusted, top + boxSizeAdjusted),
-            boxSizeAdjusted * 0.22f,
-            boxSizeAdjusted * 0.22f,
+            RectF(left, top, left + boxSize, top + boxSize),
+            boxSize * 0.22f,
+            boxSize * 0.22f,
             bg
         )
 
-        val inner = boxSizeAdjusted - padding * 2f
+        val inner = (boxSize - padding * 2f).coerceAtLeast(1f)
         val ratio = min(inner / logo.width, inner / logo.height)
         val drawWidth = logo.width * ratio
         val drawHeight = logo.height * ratio
         val dst = RectF(
-            left + (boxSizeAdjusted - drawWidth) / 2f,
-            top + (boxSizeAdjusted - drawHeight) / 2f,
-            left + (boxSizeAdjusted + drawWidth) / 2f,
-            top + (boxSizeAdjusted + drawHeight) / 2f
+            left + (boxSize - drawWidth) / 2f,
+            top + (boxSize - drawHeight) / 2f,
+            left + (boxSize + drawWidth) / 2f,
+            top + (boxSize + drawHeight) / 2f
         )
         canvas.drawBitmap(logo, null, dst, Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true })
+    }
+
+    private fun fitText(text: String, paint: Paint, maxWidth: Float): String {
+        if (maxWidth <= 0f || paint.measureText(text) <= maxWidth) return text
+        val textPaint = TextPaint(paint)
+        return TextUtils.ellipsize(text, textPaint, maxWidth, TextUtils.TruncateAt.END).toString()
     }
 
     private fun wrapText(text: String, paint: Paint, maxWidth: Float): List<String> {
@@ -329,7 +523,7 @@ object WatermarkRenderer {
             }
         }
         if (current.isNotEmpty()) lines.add(current.toString())
-        // Batasi maksimal 3 baris agar band tidak terlalu tinggi
+        // Batasi maksimal 3 baris agar watermark tidak terlalu tinggi
         return if (lines.size <= 3) lines else lines.take(3)
     }
 

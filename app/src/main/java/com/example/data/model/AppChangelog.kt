@@ -17,6 +17,18 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.17.0",
+            date = "27 Des 2026",
+            title = "Setelan watermark & cetak laporan report anggota",
+            items = listOf(
+                "Menu Report Anggota kini punya tombol Watermark untuk mengatur posisi (bawah, atas, atau sudut kiri/kanan), logo, dan keterangan yang ditampilkan.",
+                "Posisi watermark: Bawah, Atas, Kiri Bawah, Kanan Bawah, Kiri Atas, dan Kanan Atas.",
+                "Tombol bubble Cetak (ikon printer) di kanan bawah untuk membuat PDF dan mencetak laporan.",
+                "Filter tanggal Semua tanggal / Dari tanggal pada daftar report dan pilihan tanggal saat mencetak laporan.",
+                "PDF laporan memuat foto ber-watermark, nama, kode, rembug/desa, waktu, koordinat, alamat, link Google Maps, keterangan, dan petugas."
+            )
+        ),
+        ChangelogEntry(
             version = "2.16.0",
             date = "27 Des 2026",
             title = "Report Anggota: lokasi jadi link Maps & share lengkap",
