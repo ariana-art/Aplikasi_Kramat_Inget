@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.15.0",
+            date = "27 Des 2026",
+            title = "Logo aplikasi baru",
+            items = listOf(
+                "Logo aplikasi diperbarui ke desain baru BMI KI (KRAMAT INGET) dengan badge hijau dan aksen oranye-emas.",
+                "Ikon launcher adaptif, ikon bulat, dan semua resolusi mipmap sudah mengikuti logo baru.",
+                "Pratinjau pilihan ikon di Setelan ikut menampilkan logo baru."
+            )
+        ),
+        ChangelogEntry(
             version = "2.14.0",
             date = "27 Des 2026",
             title = "Tema Full Glass & pilihan gaya tampilan",

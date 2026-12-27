@@ -382,7 +382,7 @@ private fun AppIconOptionCard(
             Image(
                 painter = painterResource(id = drawableRes),
                 contentDescription = label,
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .size(42.dp)
                     .clip(RoundedCornerShape(10.dp))
