@@ -5,12 +5,15 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -35,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -43,7 +48,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.data.prefs.AppPrefsStore
+import com.example.data.prefs.PhotoSizePreset
 import com.example.ui.util.WatermarkRenderer
+import com.example.ui.util.toWatermarkConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -131,6 +140,142 @@ fun WatermarkSettingsContent(
             Text(
                 text = noteText,
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // --- Pratinjau langsung ---
+        Text(
+            text = "Pratinjau",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        WatermarkPreview(
+            logoPath = prefs.wmLogoPath,
+            showLogo = prefs.wmShowLogo,
+            scale = prefs.wmScale,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(190.dp)
+                .testTag("wm_preview")
+        )
+
+        // --- Ukuran watermark ---
+        Text(
+            text = "Ukuran watermark",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                WM_SCALE_PRESETS.forEach { preset ->
+                    WmChip(
+                        label = preset.label,
+                        selected = kotlin.math.abs(prefs.wmScale - preset.scale) < 0.02f,
+                        onClick = {
+                            AppPrefsStore.update(context) { it.copy(wmScale = preset.scale) }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("wm_scale_${preset.label.lowercase()}")
+                    )
+                }
+            }
+            Slider(
+                value = prefs.wmScale,
+                onValueChange = { value ->
+                    AppPrefsStore.update(context) { it.copy(wmScale = value) }
+                },
+                valueRange = 0.6f..1.8f,
+                steps = 11,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wm_scale_slider")
+            )
+            Text(
+                text = "Ukuran sekarang: ${(prefs.wmScale * 100).toInt()}%",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // --- Ukuran foto yang disimpan ---
+        Text(
+            text = "Ukuran foto yang disimpan",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PhotoSizePreset.entries.chunked(2).forEach { rowPresets ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rowPresets.forEach { preset ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (prefs.photoSizePreset == preset) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (prefs.photoSizePreset == preset) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                }
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    AppPrefsStore.update(context) {
+                                        it.copy(photoSizePreset = preset)
+                                    }
+                                }
+                                .testTag("photo_size_${preset.name.lowercase()}")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                Text(
+                                    text = preset.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = if (prefs.photoSizePreset == preset) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "${preset.maxSide} px • ${preset.sizeLabel}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (prefs.photoSizePreset == preset) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    if (rowPresets.size == 1) {
+                        Box(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            Text(
+                text = "Foto diperkecil otomatis saat disimpan agar tidak memakan ruang penyimpanan.",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -328,6 +473,88 @@ fun WatermarkSettingsContent(
     }
 }
 
+/**
+ * Pratinjau hasil watermark pada foto contoh, memakai setelan yang aktif.
+ * Membantu pengguna mengatur posisi & ukuran sebelum memotret.
+ */
+@Composable
+fun WatermarkPreview(
+    logoPath: String,
+    showLogo: Boolean,
+    scale: Float,
+    modifier: Modifier = Modifier
+) {
+    val prefs by AppPrefsStore.state.collectAsStateWithLifecycle()
+
+    // Foto contoh cukup dibuat sekali; watermark dirender ulang saat setelan berubah.
+    // Render dilakukan di background supaya slider tetap lancar.
+    val sample = remember { WatermarkRenderer.samplePhoto(width = 720, height = 960) }
+    var preview by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+
+    LaunchedEffect(
+        sample,
+        prefs.wmPosition,
+        prefs.wmShowClock,
+        prefs.wmClockFormat,
+        prefs.wmShowCoordinates,
+        prefs.wmShowAddress,
+        prefs.wmShowRembug,
+        prefs.wmShowFooter,
+        prefs.wmFooterText,
+        prefs.wmShowLogo,
+        logoPath,
+        showLogo,
+        scale
+    ) {
+        preview = withContext(Dispatchers.Default) {
+            runCatching {
+                WatermarkRenderer.render(
+                    source = sample,
+                    config = prefs.toWatermarkConfig().copy(
+                        showLogo = showLogo,
+                        logoPath = logoPath,
+                        scale = scale
+                    ),
+                    info = WatermarkRenderer.Info(
+                        memberName = "Contoh Nama Anggota",
+                        rembugName = "Rembug Contoh",
+                        village = "Desa Contoh",
+                        address = "Jl. Contoh No. 1, Kecamatan Contoh",
+                        latitude = -7.2145,
+                        longitude = 107.9025,
+                        capturedAtMillis = System.currentTimeMillis()
+                    )
+                ).asImageBitmap()
+            }.getOrNull()
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        modifier = modifier
+    ) {
+        val current = preview
+        if (current != null) {
+            Image(
+                bitmap = current,
+                contentDescription = "Pratinjau watermark",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = "Pratinjau tidak tersedia",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SwitchRow(
     title: String,
@@ -376,6 +603,15 @@ private fun WmChip(
         )
     }
 }
+
+private data class ScalePreset(val label: String, val scale: Float)
+
+private val WM_SCALE_PRESETS = listOf(
+    ScalePreset("Kecil", 0.75f),
+    ScalePreset("Normal", 1f),
+    ScalePreset("Besar", 1.3f),
+    ScalePreset("Ekstra", 1.65f)
+)
 
 private val CLOCK_FORMATS = listOf(
     "dd MMM yyyy • HH:mm",

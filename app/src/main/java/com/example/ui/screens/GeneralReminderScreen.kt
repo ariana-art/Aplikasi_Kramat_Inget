@@ -95,6 +95,9 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.TagihKuSearchBar
 import com.example.ui.components.ThemePickerCard
 import com.example.ui.components.WhatsAppSettingsCard
+import com.example.ui.components.buildDateGroups
+import com.example.ui.components.dateGroupedItems
+import com.example.ui.components.rememberExpandedDays
 import com.example.ui.components.matchesBillFilter
 import com.example.ui.viewmodel.BillFilter
 import com.example.ui.viewmodel.DateRangeFilter
@@ -161,6 +164,13 @@ fun GeneralReminderHomeScreen(
             matchRembugScope && matchStatusAndDate && matchQuery
         }.sortedBy { it.dueDateMillis }
     }
+
+    // Daftar pengingat dikelompokkan per tanggal jatuh tempo lebih dulu, jadi
+    // nama anggota tidak langsung terlihat. Urutan tetap dari yang paling dekat.
+    val billGroups = remember(filteredBills) {
+        buildDateGroups(filteredBills, newestFirst = false) { it.dueDateMillis }
+    }
+    val expandedDays = rememberExpandedDays()
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -303,7 +313,12 @@ fun GeneralReminderHomeScreen(
                 )
             }
         } else {
-            items(filteredBills, key = { it.id }) { bill ->
+            dateGroupedItems(
+                groups = billGroups,
+                expandedDays = expandedDays,
+                onToggle = { day -> expandedDays[day] = expandedDays[day] != true },
+                itemKey = { it.id }
+            ) { bill ->
                 UrgentBillCard(
                     bill = bill,
                     showMarkPaid = true,

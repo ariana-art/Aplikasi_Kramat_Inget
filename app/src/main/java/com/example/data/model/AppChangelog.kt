@@ -17,6 +17,21 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.18.0",
+            date = "27 Des 2026",
+            title = "Kamera watermark langsung & daftar per tanggal",
+            items = listOf(
+                "Kamera dalam aplikasi: watermark (logo, jam, koordinat, alamat, rembug, footer) sudah tampil langsung di layar kamera sebelum foto diambil.",
+                "Ukuran watermark bisa diubah langsung dari layar kamera: Kecil, Normal, Besar, atau Ekstra.",
+                "Setelan ukuran foto (Kecil/Sedang/Besar/Maksimal) dipakai saat menyimpan foto report agar file tidak terlalu besar.",
+                "Tombol Atur Watermark & Ukuran Foto pada form report membuka setelan posisi, logo, keterangan, ukuran watermark, dan ukuran foto.",
+                "Pratinjau hasil akhir foto ber-watermark langsung di form report sebelum disimpan.",
+                "Kamera bawaan HP tetap tersedia sebagai cadangan lewat tombol Pakai kamera bawaan HP.",
+                "Semua daftar data kini dikelompokkan per tanggal (tertutup secara default): Report Anggota, Data Anggota, daftar anggota Rembug, Pengingat, Histori Tagih, dan Bukti Transfer.",
+                "Nama anggota tidak langsung terlihat saat layar dibuka; ketuk tanggal untuk membuka datanya. Saat mencari, hasil tetap tampil langsung."
+            )
+        ),
+        ChangelogEntry(
             version = "2.17.0",
             date = "27 Des 2026",
             title = "Setelan watermark & cetak laporan report anggota",

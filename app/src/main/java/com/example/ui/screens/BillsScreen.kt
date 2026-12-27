@@ -57,7 +57,10 @@ import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.ProneDelayBadge
 import com.example.ui.components.TagihKuSearchBar
 import com.example.ui.components.dueCountdownLabel
+import com.example.ui.components.buildDateGroups
+import com.example.ui.components.dateGroupedItems
 import com.example.ui.components.matchesBillFilter
+import com.example.ui.components.rememberExpandedDays
 import com.example.ui.theme.OverdueRed
 import com.example.ui.viewmodel.BillFilter
 import com.example.ui.viewmodel.DateRangeFilter
@@ -200,6 +203,14 @@ fun BillsScreen(
             }.sortedBy { it.dueDateMillis }
         }
 
+        // Daftar pengingat dikelompokkan per tanggal jatuh tempo lebih dulu,
+        // jadi nama anggota tidak langsung terlihat. Saat mencari, hasil
+        // pencarian tetap tampil datar supaya langsung ketemu.
+        val billGroups = remember(filtered) {
+            buildDateGroups(filtered, newestFirst = false) { it.dueDateMillis }
+        }
+        val expandedDays = rememberExpandedDays()
+
         if (filtered.isEmpty()) {
             Box(modifier = Modifier.padding(top = 12.dp)) {
                 EmptyStateCard(
@@ -216,12 +227,27 @@ fun BillsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
             ) {
-                items(filtered, key = { it.id }) { bill ->
-                    BillListItemCard(
-                        bill = bill,
-                        onClick = { onBillClick(bill) },
-                        onToggleReminder = { enabled -> onToggleReminder(bill, enabled) }
-                    )
+                if (searchQuery.isBlank()) {
+                    dateGroupedItems(
+                        groups = billGroups,
+                        expandedDays = expandedDays,
+                        onToggle = { day -> expandedDays[day] = expandedDays[day] != true },
+                        itemKey = { it.id }
+                    ) { bill ->
+                        BillListItemCard(
+                            bill = bill,
+                            onClick = { onBillClick(bill) },
+                            onToggleReminder = { enabled -> onToggleReminder(bill, enabled) }
+                        )
+                    }
+                } else {
+                    items(filtered, key = { it.id }) { bill ->
+                        BillListItemCard(
+                            bill = bill,
+                            onClick = { onBillClick(bill) },
+                            onToggleReminder = { enabled -> onToggleReminder(bill, enabled) }
+                        )
+                    }
                 }
             }
         }

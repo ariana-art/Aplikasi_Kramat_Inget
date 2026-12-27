@@ -81,6 +81,9 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.IconOrb3D
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.TagihKuSearchBar
+import com.example.ui.components.buildDateGroups
+import com.example.ui.components.dateGroupedItems
+import com.example.ui.components.rememberExpandedDays
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -199,6 +202,20 @@ fun MembersScreen(
             matchScope && matchQuery
         }.sortedBy { it.fullName.lowercase() }
     }
+
+    // Daftar anggota dikelompokkan per tanggal lebih dulu, jadi nama orang
+    // tidak langsung terlihat. Saat mencari, hasil pencarian tampil langsung.
+    val cappedList = remember(filtered, filterBySelection, selectedVillage, selectedRembug) {
+        if (filtered.size > 200 && (!filterBySelection || (selectedVillage.isBlank() && selectedRembug == null))) {
+            filtered.take(200)
+        } else {
+            filtered
+        }
+    }
+    val memberGroups = remember(cappedList) {
+        buildDateGroups(cappedList) { member -> member.updatedAtMillis }
+    }
+    val expandedMemberDays = rememberExpandedDays()
 
     LazyColumn(
         modifier = modifier
@@ -501,23 +518,41 @@ fun MembersScreen(
                 )
             }
         } else {
-            val cappedList = if (filtered.size > 200 && searchQuery.isBlank() && (!filterBySelection || (selectedVillage.isBlank() && selectedRembug == null))) {
-                filtered.take(200)
+            // Daftar anggota dikelompokkan per tanggal lebih dulu, jadi nama
+            // orang tidak langsung terlihat. Saat mencari, hasil langsung tampil.
+            if (searchQuery.isNotBlank()) {
+                items(cappedList, key = { it.id }) { mbr ->
+                    val stats = billStatsByMember[mbr.id]
+                        ?: billStatsByMember[mbr.fullName.lowercase()] ?: (0 to 0L)
+                    MemberItemCard(
+                        member = mbr,
+                        activeBillCount = stats.first,
+                        activeTotalAmount = stats.second,
+                        onEdit = { onEditMemberClick(mbr) },
+                        onDelete = { memberPendingDelete = mbr },
+                        onAddBill = { onCreateBillForMember(mbr) }
+                    )
+                }
             } else {
-                filtered
+                dateGroupedItems(
+                    groups = memberGroups,
+                    expandedDays = expandedMemberDays,
+                    onToggle = { day -> expandedMemberDays[day] = expandedMemberDays[day] != true },
+                    itemKey = { member -> member.id }
+                ) { mbr ->
+                    val stats = billStatsByMember[mbr.id]
+                        ?: billStatsByMember[mbr.fullName.lowercase()] ?: (0 to 0L)
+                    MemberItemCard(
+                        member = mbr,
+                        activeBillCount = stats.first,
+                        activeTotalAmount = stats.second,
+                        onEdit = { onEditMemberClick(mbr) },
+                        onDelete = { memberPendingDelete = mbr },
+                        onAddBill = { onCreateBillForMember(mbr) }
+                    )
+                }
             }
-            items(cappedList, key = { it.id }) { mbr ->
-                val stats = billStatsByMember[mbr.id] ?: billStatsByMember[mbr.fullName.lowercase()] ?: (0 to 0L)
-                MemberItemCard(
-                    member = mbr,
-                    activeBillCount = stats.first,
-                    activeTotalAmount = stats.second,
-                    onEdit = { onEditMemberClick(mbr) },
-                    onDelete = { memberPendingDelete = mbr },
-                    onAddBill = { onCreateBillForMember(mbr) }
-                )
-            }
-            if (cappedList.size < filtered.size) {
+            if (cappedList.size < filtered.size && searchQuery.isBlank()) {
                 item(key = "more_hint") {
                     Text(
                         "Menampilkan ${cappedList.size} dari ${filtered.size} anggota. Pilih desa/rembug atau gunakan pencarian untuk melihat sisanya.",

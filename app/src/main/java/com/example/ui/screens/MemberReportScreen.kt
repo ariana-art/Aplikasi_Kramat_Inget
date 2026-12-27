@@ -105,13 +105,21 @@ import com.example.data.spreadsheet.GoogleSheetsOnlineSync
 import com.example.data.spreadsheet.RemoteMemberReport
 import com.example.ui.components.Card3D
 import com.example.ui.components.WatermarkSettingsContent
+import com.example.ui.components.buildDateGroups
+import com.example.ui.components.dateGroupedItems
+import com.example.ui.components.rememberExpandedDays
 import com.example.ui.pdf.MemberReportPdfExporter
 import com.example.ui.util.WatermarkRenderer
+import com.example.ui.util.toWatermarkConfig
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Locale
 import java.util.UUID
 
 /** Target dialog pemilihan data pada form report. */
@@ -158,6 +166,8 @@ fun MemberReportScreen(
     var isSaving by remember { mutableStateOf(false) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var pickerTarget by remember { mutableStateOf<ReportPicker?>(null) }
+    // Kamera dalam aplikasi: watermark langsung aktif di layar kamera.
+    var showLiveCamera by remember { mutableStateOf(false) }
 
     // Data form
     var village by rememberSaveable { mutableStateOf("") }
@@ -224,6 +234,17 @@ fun MemberReportScreen(
         MemberReportPdfExporter.filterReports(reports, filterFromDate)
     }
 
+    // Semua daftar dikelompokkan per tanggal lebih dulu, jadi nama anggota
+    // baru terlihat setelah tanggalnya dibuka.
+    val localGroups = remember(filteredReports) {
+        buildDateGroups(filteredReports) { it.capturedAtMillis }
+    }
+    val remoteGroups = remember(otherPetugasReports) {
+        buildDateGroups(otherPetugasReports) { remoteDayMillis(it.waktu) }
+    }
+    val expandedLocals = rememberExpandedDays()
+    val expandedRemotes = rememberExpandedDays()
+
     suspend fun refreshLocation() {
         if (!LocationHelper.hasPermission(context)) return
         isLoadingLocation = true
@@ -246,10 +267,24 @@ fun MemberReportScreen(
         if (locationRequestTick > 0) refreshLocation()
     }
 
+    /**
+     * Siapkan foto mentah dari kamera/galeri sebagai bahan report.
+     * Watermark baru ditempel saat menyimpan, supaya nama anggota, rembug,
+     * dan setelan watermark terbaru tetap terpakai.
+     */
+    fun prepareCapturedPhoto(rawPath: String) {
+        if (rawPath.isBlank() || !File(rawPath).exists()) {
+            onMessage("Foto tidak ditemukan. Coba ambil ulang.")
+            return
+        }
+        pendingPhotoPath = rawPath
+        showForm = true
+    }
+
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         if (ok) {
-            pendingPhotoPath = pendingCameraFile?.absolutePath.orEmpty()
-            if (pendingPhotoPath.isNotBlank()) showForm = true
+            val raw = pendingCameraFile?.absolutePath.orEmpty()
+            if (raw.isNotBlank()) prepareCapturedPhoto(raw)
         }
     }
 
@@ -257,13 +292,28 @@ fun MemberReportScreen(
         if (uri != null) {
             val copied = copyIntoCapture(context, uri)
             if (copied != null) {
-                pendingPhotoPath = copied.absolutePath
-                showForm = true
+                prepareCapturedPhoto(copied.absolutePath)
             }
         }
     }
 
     fun launchCamera() {
+        // Pilih lokasi dulu supaya watermark sudah lengkap di layar kamera.
+        if (!LocationHelper.hasPermission(context)) {
+            permissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+        // Kamera dalam aplikasi: watermark (logo, waktu, koordinat, ukuran)
+        // sudah aktif di layar kamera dan bisa diubah sebelum memotret.
+        showLiveCamera = true
+    }
+
+    // Fallback: kamera sistem (dipakai bila kamera dalam aplikasi bermasalah).
+    fun launchSystemCamera() {
         if (!LocationHelper.hasPermission(context)) {
             permissionLauncher.launch(
                 arrayOf(
@@ -445,7 +495,14 @@ fun MemberReportScreen(
                     }
                 }
 
-                items(filteredReports, key = { it.id }) { report ->
+                dateGroupedItems(
+                    groups = localGroups,
+                    expandedDays = expandedLocals,
+                    onToggle = { day ->
+                        expandedLocals[day] = expandedLocals[day] != true
+                    },
+                    itemKey = { report -> report.id }
+                ) { report ->
                     ReportRow(report = report, onClick = { previewReport = report })
                 }
 
@@ -492,7 +549,14 @@ fun MemberReportScreen(
                     }
                 }
 
-                items(otherPetugasReports, key = { "remote_" + it.id }) { remote ->
+                dateGroupedItems(
+                    groups = remoteGroups,
+                    expandedDays = expandedRemotes,
+                    onToggle = { day ->
+                        expandedRemotes[day] = expandedRemotes[day] != true
+                    },
+                    itemKey = { remote -> "remote_" + remote.id }
+                ) { remote ->
                     RemoteReportRow(
                         remote = remote,
                         onOpenPhoto = {
@@ -533,6 +597,26 @@ fun MemberReportScreen(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.testTag("report_take_photo")
+            )
+        }
+    }
+
+    // --- Kamera dalam aplikasi dengan watermark live ---
+    if (showLiveCamera) {
+        Dialog(
+            onDismissRequest = { showLiveCamera = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            LiveCameraScreen(
+                latitude = latitude,
+                longitude = longitude,
+                address = address,
+                onPhotoCaptured = { file ->
+                    showLiveCamera = false
+                    prepareCapturedPhoto(file.absolutePath)
+                },
+                onCancel = { showLiveCamera = false },
+                onMessage = onMessage
             )
         }
     }
@@ -584,16 +668,27 @@ fun MemberReportScreen(
                     )
                 }
 
-                // Foto
+                // Foto: pratinjau sudah ber-watermark sesuai setelan (posisi, ukuran, logo)
                 if (pendingPhotoPath.isNotBlank()) {
-                    AsyncImage(
-                        model = File(pendingPhotoPath),
-                        contentDescription = "Foto report",
-                        contentScale = ContentScale.Crop,
+                    WatermarkedPhotoPreview(
+                        photoPath = pendingPhotoPath,
+                        memberName = memberName.ifBlank { "Anggota" },
+                        rembugName = rembugName,
+                        village = village,
+                        address = address,
+                        latitude = latitude,
+                        longitude = longitude,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(190.dp)
+                            .height(200.dp)
                             .clip(RoundedCornerShape(18.dp))
+                            .testTag("report_photo_preview")
+                    )
+                    Text(
+                        text = "Pratinjau hasil akhir • ukuran watermark ${(prefs.wmScale * 100).toInt()}% • " +
+                            "foto ${prefs.photoSizePreset.label.lowercase()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
@@ -612,6 +707,26 @@ fun MemberReportScreen(
                             Spacer(modifier = Modifier.size(6.dp))
                             Text("Galeri")
                         }
+                    }
+                    TextButton(
+                        onClick = { launchSystemCamera() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Pakai kamera bawaan HP")
+                    }
+                    OutlinedButton(
+                        onClick = { showWatermarkSettings = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("report_photo_watermark_settings")
+                    ) {
+                        Icon(
+                            Icons.Filled.BrandingWatermark,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Atur Watermark & Ukuran Foto")
                     }
                 }
 
@@ -882,22 +997,14 @@ fun MemberReportScreen(
                             }.getOrDefault(BillPurpose.TAGIHAN)
                             scope.launch {
                                 val saved = withContext(Dispatchers.IO) {
-                                    val source = WatermarkRenderer.loadBitmap(photoPath)
+                                    val source = WatermarkRenderer.loadBitmap(
+                                        photoPath,
+                                        maxSide = prefs.photoSizePreset.maxSide
+                                    )
                                     if (source == null) {
                                         null
                                     } else {
-                                        val cfg = WatermarkRenderer.Config(
-                                            showLogo = prefs.wmShowLogo,
-                                            logoPath = prefs.wmLogoPath,
-                                            showClock = prefs.wmShowClock,
-                                            clockFormat = prefs.wmClockFormat,
-                                            showCoordinates = prefs.wmShowCoordinates,
-                                            showAddress = prefs.wmShowAddress,
-                                            showRembug = prefs.wmShowRembug,
-                                            showFooter = prefs.wmShowFooter,
-                                            footerText = prefs.wmFooterText,
-                                            position = WatermarkRenderer.Position.fromRaw(prefs.wmPosition)
-                                        )
+                                        val cfg = prefs.toWatermarkConfig()
                                         val info = WatermarkRenderer.Info(
                                             memberName = memberName,
                                             rembugName = rembugName,
@@ -909,7 +1016,12 @@ fun MemberReportScreen(
                                         )
                                         val id = "rp_" + UUID.randomUUID().toString().take(10)
                                         val watermarked = WatermarkRenderer.render(source, cfg, info)
-                                        val file = WatermarkRenderer.save(context, watermarked, id)
+                                        val file = WatermarkRenderer.save(
+                                            context = context,
+                                            bitmap = watermarked,
+                                            id = id,
+                                            quality = prefs.photoSizePreset.jpegQuality
+                                        )
                                         MemberReport(
                                             id = id,
                                             memberName = memberName.trim(),
@@ -2015,10 +2127,33 @@ private fun ReportDetailLine(label: String, value: String, linkUrl: String? = nu
     }
 }
 
+/**
+ * Ubah teks waktu dari spreadsheet ("yyyy-MM-dd HH:mm") menjadi milidetik,
+ * supaya report petugas lain juga bisa dikelompokkan per tanggal.
+ */
+private fun remoteDayMillis(raw: String): Long {
+    val text = raw.trim().replace('/', '-')
+    if (text.isBlank()) return 0L
+    val patterns = listOf(
+        "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-dd HH:mm",
+        "yyyy-MM-dd'T'HH:mm:ss",
+        "yyyy-MM-dd"
+    )
+    patterns.forEach { pattern ->
+        val parsed = runCatching {
+            SimpleDateFormat(pattern, Locale.US).parse(text)?.time ?: 0L
+        }.getOrDefault(0L)
+        if (parsed > 0L) return parsed
+    }
+    return 0L
+}
+
 private fun createReportCaptureFile(context: Context): File {
     val dir = File(context.cacheDir, "report_capture").apply { mkdirs() }
     return File(dir, "capture_${System.currentTimeMillis()}.jpg")
 }
+
 
 private fun copyIntoCapture(context: Context, uri: android.net.Uri): File? = runCatching {
     val target = createReportCaptureFile(context)

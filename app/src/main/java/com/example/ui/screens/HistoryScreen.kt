@@ -51,6 +51,9 @@ import com.example.ui.components.Card3D
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.TagihKuSearchBar
+import com.example.ui.components.buildDateGroups
+import com.example.ui.components.dateGroupedItems
+import com.example.ui.components.rememberExpandedDays
 import com.example.ui.theme.PaidGreen
 import com.example.ui.theme.PaidGreenContainer
 import com.example.ui.viewmodel.HistoryFilter
@@ -92,6 +95,13 @@ fun HistoriTagihScreen(
             matchType && matchQuery
         }
     }
+
+    // Histori dikelompokkan per tanggal selesai lebih dulu, jadi nama anggota
+    // tidak langsung terlihat. Saat mencari, hasil tampil datar.
+    val historyGroups = remember(filtered) {
+        buildDateGroups(filtered) { it.paidAtMillis ?: it.updatedAtMillis }
+    }
+    val expandedDays = rememberExpandedDays()
 
     Column(
         modifier = modifier
@@ -180,12 +190,27 @@ fun HistoriTagihScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
             ) {
-                items(filtered, key = { it.id }) { bill ->
-                    HistoryItemCard(
-                        bill = bill,
-                        onClick = { onBillClick(bill) },
-                        onReopen = { onReopenClick(bill) }
-                    )
+                if (searchQuery.isBlank()) {
+                    dateGroupedItems(
+                        groups = historyGroups,
+                        expandedDays = expandedDays,
+                        onToggle = { day -> expandedDays[day] = expandedDays[day] != true },
+                        itemKey = { it.id }
+                    ) { bill ->
+                        HistoryItemCard(
+                            bill = bill,
+                            onClick = { onBillClick(bill) },
+                            onReopen = { onReopenClick(bill) }
+                        )
+                    }
+                } else {
+                    items(filtered, key = { it.id }) { bill ->
+                        HistoryItemCard(
+                            bill = bill,
+                            onClick = { onBillClick(bill) },
+                            onReopen = { onReopenClick(bill) }
+                        )
+                    }
                 }
             }
         }

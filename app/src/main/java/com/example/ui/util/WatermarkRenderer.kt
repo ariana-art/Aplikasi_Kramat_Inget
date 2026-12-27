@@ -64,7 +64,9 @@ object WatermarkRenderer {
         val showRembug: Boolean = true,
         val showFooter: Boolean = true,
         val footerText: String = "Kramat Inget",
-        val position: Position = Position.BAWAH
+        val position: Position = Position.BAWAH,
+        /** Perbesaran watermark: 0,6 = kecil, 1,0 = normal, 1,8 = sangat besar. */
+        val scale: Float = 1f
     )
 
     data class Info(
@@ -284,7 +286,7 @@ object WatermarkRenderer {
         val cardWidth = width * 0.66f
         val maxContentHeight = height * if (compact) 0.58f else 0.56f
 
-        var scale = 1f
+        var scale = config.scale.coerceIn(0.5f, 2f)
         var layout = buildLayout(width, cardWidth, compact, scale, config, info)
         var attempts = 0
         while (layout.contentHeight > maxContentHeight && attempts < 3) {
@@ -528,12 +530,42 @@ object WatermarkRenderer {
     }
 
     /** Simpan hasil ber-watermark ke folder report. */
-    fun save(context: Context, bitmap: Bitmap, id: String): File {
+    fun save(
+        context: Context,
+        bitmap: Bitmap,
+        id: String,
+        quality: Int = 92
+    ): File {
         val dir = File(context.filesDir, "reports").apply { mkdirs() }
         val file = File(dir, "report_$id.jpg")
         file.outputStream().use { stream ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 92, stream)
+            bitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(40, 100), stream)
         }
         return file
+    }
+
+    /**
+     * "Foto" contoh untuk pratinjau setelan watermark, supaya pengguna bisa
+     * melihat hasil akhir (posisi, ukuran, logo) sebelum memotret.
+     */
+    fun samplePhoto(width: Int = 720, height: Int = 960): Bitmap {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, width.toFloat(), height.toFloat(),
+                intArrayOf(0xFF2F4F46.toInt(), 0xFF6B8F84.toInt(), 0xFF1F2E2A.toInt()),
+                null,
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+
+        // Bentuk sederhana sebagai pengganti objek foto.
+        val shape = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF }
+        canvas.drawCircle(width * 0.68f, height * 0.32f, width * 0.26f, shape)
+        val block = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x22000000 }
+        canvas.drawRect(0f, height * 0.62f, width.toFloat(), height.toFloat(), block)
+        return bitmap
     }
 }

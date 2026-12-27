@@ -84,6 +84,9 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.IconOrb3D
 import com.example.ui.components.Pill3D
 import com.example.ui.components.TagihKuSearchBar
+import com.example.ui.components.buildDateGroups
+import com.example.ui.components.dateGroupedItems
+import com.example.ui.components.rememberExpandedDays
 
 @Composable
 fun RembugScreen(
@@ -481,6 +484,12 @@ private fun RembugDetailSheet(
         if (q.isEmpty()) members
         else members.filter { it.fullName.lowercase().contains(q) || it.phone.contains(q) }
     }
+    // Anggota dikelompokkan per tanggal lebih dulu, jadi daftar nama tidak
+    // langsung terlihat. Ketuk tanggal untuk membukanya.
+    val memberGroups = remember(filteredMembers) {
+        buildDateGroups(filteredMembers) { it.updatedAtMillis }
+    }
+    val expandedDays = rememberExpandedDays()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -535,7 +544,13 @@ private fun RembugDetailSheet(
                         .fillMaxWidth()
                         .heightIn(max = 360.dp)
                 ) {
-                    items(filteredMembers, key = { it.id }) { m ->
+                    // Tiap tanggal tampil sebagai kartu; nama anggota dibuka dengan ketukan.
+                    dateGroupedItems(
+                        groups = memberGroups,
+                        expandedDays = expandedDays,
+                        onToggle = { day -> expandedDays[day] = expandedDays[day] != true },
+                        itemKey = { it.id }
+                    ) { m ->
                         Card3D(
                             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             shape = RoundedCornerShape(14.dp),

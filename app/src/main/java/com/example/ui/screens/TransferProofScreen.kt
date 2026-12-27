@@ -55,6 +55,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import com.example.ui.components.buildDateGroups
+import com.example.ui.components.dateGroupedItems
+import com.example.ui.components.rememberExpandedDays
 import com.example.ui.theme.glassSheetContainerColor
 import com.example.ui.theme.glassSheetScrimColor
 import androidx.compose.material3.OutlinedButton
@@ -100,6 +103,7 @@ import com.example.ui.pdf.TransferProofPdfExporter
 import com.example.ui.viewmodel.TransferProofViewModel
 import kotlinx.coroutines.launch
 import java.io.File
+import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.UUID
@@ -180,6 +184,17 @@ fun TransferProofScreen(
     val otherPetugasProofs = remember(remoteProofs, proofs) {
         remoteProofs.filterNot { remote -> proofs.any { it.id == remote.id } }
     }
+
+    // Daftar bukti transfer dikelompokkan per tanggal transaksi lebih dulu,
+    // jadi nama anggota tidak langsung terlihat saat layar dibuka.
+    val proofGroups = remember(pagedProofs) {
+        buildDateGroups(pagedProofs) { it.transactionDateMillis }
+    }
+    val remoteProofGroups = remember(otherPetugasProofs) {
+        buildDateGroups(otherPetugasProofs) { proofDayMillis(it.tanggalTransaksi) }
+    }
+    val expandedLocalDays = rememberExpandedDays()
+    val expandedRemoteDays = rememberExpandedDays()
 
     Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
@@ -271,7 +286,12 @@ fun TransferProofScreen(
             }
         }
 
-        items(pagedProofs, key = { it.id }) { proof ->
+        dateGroupedItems(
+            groups = proofGroups,
+            expandedDays = expandedLocalDays,
+            onToggle = { day -> expandedLocalDays[day] = expandedLocalDays[day] != true },
+            itemKey = { it.id }
+        ) { proof ->
             TransferProofRow(
                 proof = proof,
                 onOpenDetail = { selectedProofId = proof.id },
@@ -336,7 +356,12 @@ fun TransferProofScreen(
             }
         }
 
-        items(otherPetugasProofs, key = { "remote_" + it.id }) { remote ->
+        dateGroupedItems(
+            groups = remoteProofGroups,
+            expandedDays = expandedRemoteDays,
+            onToggle = { day -> expandedRemoteDays[day] = expandedRemoteDays[day] != true },
+            itemKey = { "remote_" + it.id }
+        ) { remote ->
             RemoteProofRow(
                 remote = remote,
                 onOpenPhoto = {
@@ -1511,4 +1536,30 @@ private fun formatThousandsInput(digits: String): String {
         counter++
     }
     return builder.reverse().toString()
+}
+
+/**
+ * Ubah tanggal transaksi dari spreadsheet (mis. "2026-12-27" atau
+ * "27/12/2026") menjadi milidetik supaya upload petugas lain juga bisa
+ * dikelompokkan per tanggal.
+ */
+private fun proofDayMillis(raw: String): Long {
+    val text = raw.trim()
+    if (text.isBlank()) return 0L
+    val patterns = listOf(
+        "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-dd HH:mm",
+        "yyyy-MM-dd",
+        "dd/MM/yyyy HH:mm",
+        "dd/MM/yyyy",
+        "dd-MM-yyyy"
+    )
+    patterns.forEach { pattern ->
+        val normalized = if (pattern.startsWith("yyyy-MM-dd")) text.replace('/', '-') else text
+        val parsed = runCatching {
+            SimpleDateFormat(pattern, Locale.US).parse(normalized)?.time ?: 0L
+        }.getOrDefault(0L)
+        if (parsed > 0L) return parsed
+    }
+    return 0L
 }

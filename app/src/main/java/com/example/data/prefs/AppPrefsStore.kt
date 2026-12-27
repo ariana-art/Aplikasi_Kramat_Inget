@@ -182,6 +182,31 @@ enum class HomeCardStyle(
     }
 }
 
+/**
+ * Ukuran foto yang disimpan aplikasi. Foto kamera HP bisa 5-10 MB, jadi
+ * ukurannya diperkecil dulu agar hemat ruang dan cepat dikirim.
+ */
+enum class PhotoSizePreset(
+    val label: String,
+    val subtitle: String,
+    val maxSide: Int,
+    val jpegQuality: Int
+) {
+    KECIL("Kecil", "Sekitar 0,3 MB • hemat ruang", 900, 72),
+    SEDANG("Sedang", "Sekitar 0,6 MB • seimbang", 1280, 80),
+    BESAR("Besar", "Sekitar 1,2 MB • detail tinggi", 1600, 88),
+    MAKSIMAL("Maksimal", "Sekitar 2 MB • kualitas terbaik", 2400, 92);
+
+    /** Perkiraan ukuran file untuk ditampilkan di pilihan setelan. */
+    val sizeLabel: String
+        get() = subtitle.substringBefore('•').trim()
+
+    companion object {
+        fun fromRaw(raw: String?): PhotoSizePreset =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: SEDANG
+    }
+}
+
 enum class WhatsAppAppOption(val label: String, val packageName: String?) {    AUTO("Otomatis", null),
     WHATSAPP("WhatsApp", "com.whatsapp"),
     WHATSAPP_BUSINESS("WA Business", "com.whatsapp.w4b");
@@ -249,7 +274,11 @@ data class AppPrefs(
     val wmShowRembug: Boolean = true,
     val wmShowFooter: Boolean = true,
     val wmFooterText: String = "Kramat Inget",
-    val wmPosition: String = "BAWAH"
+    val wmPosition: String = "BAWAH",
+    /** Perbesaran watermark: 0,6 = kecil, 1,0 = normal, 1,8 = sangat besar. */
+    val wmScale: Float = 1f,
+    // --- Ukuran foto yang disimpan (berlaku untuk foto report & bukti transfer) ---
+    val photoSizePreset: PhotoSizePreset = PhotoSizePreset.SEDANG
 )
 
 object AppPrefsStore {
@@ -291,6 +320,8 @@ object AppPrefsStore {
     private const val KEY_WM_SHOW_FOOTER = "wm_show_footer"
     private const val KEY_WM_FOOTER_TEXT = "wm_footer_text"
     private const val KEY_WM_POSITION = "wm_position"
+    private const val KEY_WM_SCALE = "wm_scale"
+    private const val KEY_PHOTO_SIZE_PRESET = "photo_size_preset"
 
     private val _state = MutableStateFlow(AppPrefs())
     val state: StateFlow<AppPrefs> = _state.asStateFlow()
@@ -339,7 +370,9 @@ object AppPrefsStore {
                 wmShowRembug = sp.getBoolean(KEY_WM_SHOW_REMBUG, true),
                 wmShowFooter = sp.getBoolean(KEY_WM_SHOW_FOOTER, true),
                 wmFooterText = sp.getString(KEY_WM_FOOTER_TEXT, "Kramat Inget").orEmpty(),
-                wmPosition = sp.getString(KEY_WM_POSITION, "BAWAH").orEmpty().ifBlank { "BAWAH" }
+                wmPosition = sp.getString(KEY_WM_POSITION, "BAWAH").orEmpty().ifBlank { "BAWAH" },
+                wmScale = sp.getFloat(KEY_WM_SCALE, 1f).coerceIn(0.6f, 1.8f),
+                photoSizePreset = PhotoSizePreset.fromRaw(sp.getString(KEY_PHOTO_SIZE_PRESET, null))
             )
             _state.value = prefs
             loaded = true
@@ -355,7 +388,8 @@ object AppPrefsStore {
             waCountryCode = cleanCountry,
             waTemplate = cleanTemplate,
             bgSyncIntervalMinutes = updated.bgSyncIntervalMinutes.coerceIn(15L, 120L),
-            adminBroadcastIntervalHours = updated.adminBroadcastIntervalHours.coerceIn(1L, 24L)
+            adminBroadcastIntervalHours = updated.adminBroadcastIntervalHours.coerceIn(1L, 24L),
+            wmScale = updated.wmScale.coerceIn(0.6f, 1.8f)
         )
         val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         sp.edit()
@@ -396,6 +430,8 @@ object AppPrefsStore {
             .putBoolean(KEY_WM_SHOW_FOOTER, normalized.wmShowFooter)
             .putString(KEY_WM_FOOTER_TEXT, normalized.wmFooterText)
             .putString(KEY_WM_POSITION, normalized.wmPosition)
+            .putFloat(KEY_WM_SCALE, normalized.wmScale)
+            .putString(KEY_PHOTO_SIZE_PRESET, normalized.photoSizePreset.name)
             .apply()
         _state.value = normalized
         return normalized
