@@ -52,7 +52,19 @@ fun Modifier.surface3D(
     borderWidth: Dp = 1.dp,
     shadowTint: Color? = null
 ): Modifier {
-    val isDark = LocalAppAccents.current.isDark
+    val accents = LocalAppAccents.current
+    val isDark = accents.isDark
+    if (accents.isGlass) {
+        return this.glassSurface(
+            shape = shape,
+            containerColor = containerColor,
+            elevation = elevation,
+            borderColor = borderColor,
+            borderWidth = borderWidth,
+            shadowTint = shadowTint,
+            isDark = isDark
+        )
+    }
     val effectiveShadow = shadowTint ?: if (isDark) {
         Color.Black.copy(alpha = 0.72f)
     } else {
@@ -133,6 +145,121 @@ fun Modifier.surface3D(
 }
 
 /**
+ * Varian Full Glass: permukaan kaca buram translusen dengan kilau specular,
+ * garis tepi putih tipis, dan bayangan lembut agar terasa melayang.
+ * Container berwarna solid/opak (mis. primaryContainer, hero gradient) tetap
+ * diberi alpha kaca agar warna latar dan glow ambient tembus di belakangnya.
+ */
+@Composable
+private fun Modifier.glassSurface(
+    shape: Shape,
+    containerColor: Color,
+    elevation: Dp,
+    borderColor: Color?,
+    borderWidth: Dp,
+    shadowTint: Color?,
+    isDark: Boolean
+): Modifier {
+    val glassContainer = if (containerColor.alpha >= 0.90f) {
+        containerColor.copy(alpha = if (isDark) 0.62f else 0.68f)
+    } else {
+        // Bila sudah translusen (mis. Color.White 0.24), biarkan tetap kaca
+        containerColor
+    }
+    val effectiveShadow = shadowTint ?: if (isDark) {
+        Color.Black.copy(alpha = 0.42f)
+    } else {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+            .compositeOver(Color(0xFF0F172A).copy(alpha = 0.12f))
+    }
+    val topHighlight = if (isDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        Color.White.copy(alpha = 0.62f)
+    }
+    val midLift = if (isDark) {
+        Color.White.copy(alpha = 0.03f)
+    } else {
+        Color.White.copy(alpha = 0.08f)
+    }
+    val bottomShade = if (isDark) {
+        Color.Black.copy(alpha = 0.20f)
+    } else {
+        Color.Black.copy(alpha = 0.055f)
+    }
+    val resolvedBorder = borderColor ?: if (isDark) {
+        Color.White.copy(alpha = 0.22f)
+    } else {
+        Color.White.copy(alpha = 0.78f)
+    }
+    val specularTop = if (isDark) 0.26f else 0.85f
+    val rimHighlight = if (isDark) 0.18f else 0.52f
+
+    return this
+        .shadow(
+            elevation = (elevation * 0.75f).coerceAtLeast(2.dp),
+            shape = shape,
+            clip = false,
+            ambientColor = effectiveShadow,
+            spotColor = effectiveShadow
+        )
+        .clip(shape)
+        .background(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    topHighlight.copy(alpha = topHighlight.alpha).compositeOver(glassContainer),
+                    glassContainer,
+                    bottomShade.compositeOver(glassContainer)
+                )
+            ),
+            shape = shape
+        )
+        .drawWithContent {
+            drawContent()
+            // Kilau diagonal lembut khas kaca di sudut kiri atas
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (isDark) 0.10f else 0.34f),
+                        Color.Transparent,
+                        Color.Transparent
+                    ),
+                    start = Offset.Zero,
+                    end = Offset(size.width * 0.9f, size.height * 0.85f)
+                )
+            )
+            // Garis rim atas tipis yang berkilau
+            val inset = 1.dp.toPx()
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = specularTop),
+                        Color.Transparent
+                    )
+                ),
+                start = Offset(size.width * 0.10f, inset),
+                end = Offset(size.width * 0.90f, inset),
+                strokeWidth = 1.3.dp.toPx()
+            )
+            // Garis rim bawah halus untuk efek tebal kaca
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = rimHighlight * 0.55f),
+                        Color.Transparent
+                    )
+                ),
+                start = Offset(size.width * 0.18f, size.height - inset),
+                end = Offset(size.width * 0.82f, size.height - inset),
+                strokeWidth = 1.dp.toPx()
+            )
+        }
+        .border(BorderStroke(borderWidth, resolvedBorder), shape)
+}
+
+/**
  * Convenience container with tactile 3D depth, optional click ripple, and
  * soft bottom bevel lip.
  */
@@ -185,15 +312,32 @@ fun Modifier.raisedTile3D(
     elevation: Dp = 9.dp,
     lipDepth: Dp = 3.5.dp
 ): Modifier {
-    val isDark = LocalAppAccents.current.isDark
-    val highlight = lerp(containerColor, Color.White, if (isDark) 0.14f else 0.34f)
-    val deeper = lerp(containerColor, Color.Black, if (isDark) 0.24f else 0.12f)
-    val lip = lerp(containerColor, Color.Black, if (isDark) 0.38f else 0.20f)
-    val shadowColor = lerp(containerColor, Color.Black, 0.30f).copy(alpha = if (isDark) 0.65f else 0.42f)
+    val accents = LocalAppAccents.current
+    val isDark = accents.isDark
+    val isGlass = accents.isGlass
+    val glassBase = if (isGlass && containerColor.alpha >= 0.90f) {
+        containerColor.copy(alpha = if (isDark) 0.78f else 0.86f)
+    } else {
+        containerColor
+    }
+    val highlight = lerp(glassBase, Color.White, if (isDark) 0.18f else 0.38f)
+    val deeper = lerp(glassBase, Color.Black, if (isDark) 0.22f else 0.10f)
+    val lip = lerp(glassBase, Color.Black, if (isDark) 0.34f else 0.18f)
+    val shadowColor = lerp(glassBase, Color.Black, 0.30f).copy(alpha = if (isDark) 0.58f else 0.36f)
+    val rimAlpha = if (isGlass) {
+        if (isDark) 0.32f else 0.78f
+    } else {
+        if (isDark) 0.28f else 0.65f
+    }
+    val borderAlpha = if (isGlass) {
+        if (isDark) 0.28f else 0.72f
+    } else {
+        if (isDark) 0.16f else 0.55f
+    }
 
     return this
         .shadow(
-            elevation = elevation,
+            elevation = if (isGlass) (elevation * 0.8f).coerceAtLeast(2.dp) else elevation,
             shape = shape,
             clip = false,
             ambientColor = shadowColor,
@@ -201,23 +345,37 @@ fun Modifier.raisedTile3D(
         )
         .clip(shape)
         .background(
-            brush = Brush.verticalGradient(colors = listOf(highlight, containerColor, deeper)),
+            brush = Brush.verticalGradient(colors = listOf(highlight, glassBase, deeper)),
             shape = shape
         )
         .drawWithContent {
             drawContent()
-            val lipPx = lipDepth.toPx()
-            drawRect(
-                color = lip.copy(alpha = 0.55f),
-                topLeft = Offset(0f, (size.height - lipPx).coerceAtLeast(0f)),
-                size = Size(size.width, lipPx)
-            )
+            if (isGlass) {
+                // Kilau kaca atas lebih terang & bening
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (isDark) 0.22f else 0.42f),
+                            Color.Transparent
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(size.width * 0.45f, size.height * 0.85f)
+                    )
+                )
+            } else {
+                val lipPx = lipDepth.toPx()
+                drawRect(
+                    color = lip.copy(alpha = 0.55f),
+                    topLeft = Offset(0f, (size.height - lipPx).coerceAtLeast(0f)),
+                    size = Size(size.width, lipPx)
+                )
+            }
             val rimY = 1.dp.toPx()
             drawLine(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        Color.White.copy(alpha = if (isDark) 0.28f else 0.65f),
+                        Color.White.copy(alpha = rimAlpha),
                         Color.Transparent
                     )
                 ),
@@ -228,7 +386,7 @@ fun Modifier.raisedTile3D(
         }
         .border(
             width = 1.dp,
-            color = Color.White.copy(alpha = if (isDark) 0.16f else 0.55f),
+            color = Color.White.copy(alpha = borderAlpha),
             shape = shape
         )
 }
@@ -245,17 +403,24 @@ fun IconOrb3D(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val isDark = LocalAppAccents.current.isDark
-    val lightEdge = lerp(baseColor, Color.White, if (isDark) 0.22f else 0.42f)
-    val darkEdge = lerp(baseColor, Color.Black, if (isDark) 0.25f else 0.12f)
-    val shadowColor = lerp(baseColor, Color.Black, 0.28f).copy(alpha = if (isDark) 0.65f else 0.36f)
+    val accents = LocalAppAccents.current
+    val isDark = accents.isDark
+    val isGlass = accents.isGlass
+    val orbBase = if (isGlass && baseColor.alpha >= 0.90f) {
+        baseColor.copy(alpha = if (isDark) 0.72f else 0.80f)
+    } else {
+        baseColor
+    }
+    val lightEdge = lerp(orbBase, Color.White, if (isDark) 0.26f else 0.44f)
+    val darkEdge = lerp(orbBase, Color.Black, if (isDark) 0.22f else 0.10f)
+    val shadowColor = lerp(orbBase, Color.Black, 0.28f).copy(alpha = if (isDark) 0.58f else 0.30f)
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
             .shadow(
-                elevation = elevation,
+                elevation = if (isGlass) (elevation * 0.8f).coerceAtLeast(2.dp) else elevation,
                 shape = shape,
                 clip = false,
                 ambientColor = shadowColor,
@@ -264,7 +429,7 @@ fun IconOrb3D(
             .clip(shape)
             .background(
                 brush = Brush.linearGradient(
-                    colors = listOf(lightEdge, baseColor, darkEdge),
+                    colors = listOf(lightEdge, orbBase, darkEdge),
                     start = Offset(0f, 0f),
                     end = Offset(140f, 140f)
                 )
@@ -275,7 +440,7 @@ fun IconOrb3D(
                 drawRoundRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (isDark) 0.24f else 0.55f),
+                            Color.White.copy(alpha = if (isDark) 0.28f else if (isGlass) 0.62f else 0.55f),
                             Color.Transparent
                         ),
                         startY = 0f,
@@ -288,7 +453,7 @@ fun IconOrb3D(
             }
             .border(
                 width = 1.dp,
-                color = Color.White.copy(alpha = if (isDark) 0.18f else 0.62f),
+                color = Color.White.copy(alpha = if (isDark) 0.22f else if (isGlass) 0.75f else 0.62f),
                 shape = shape
             ),
         content = content
@@ -307,20 +472,33 @@ fun Pill3D(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val isDark = LocalAppAccents.current.isDark
-    val lightEdge = lerp(backgroundColor, Color.White, if (isDark) 0.12f else 0.32f)
-    val darkEdge = lerp(backgroundColor, Color.Black, if (isDark) 0.22f else 0.08f)
-    val shadowColor = lerp(backgroundColor, Color.Black, 0.35f).copy(alpha = if (isDark) 0.5f else 0.24f)
+    val accents = LocalAppAccents.current
+    val isDark = accents.isDark
+    val isGlass = accents.isGlass
+    val pillBase = if (isGlass && backgroundColor.alpha >= 0.90f) {
+        backgroundColor.copy(alpha = if (isDark) 0.66f else 0.76f)
+    } else {
+        backgroundColor
+    }
+    val lightEdge = lerp(pillBase, Color.White, if (isDark) 0.14f else 0.34f)
+    val darkEdge = lerp(pillBase, Color.Black, if (isDark) 0.20f else 0.08f)
+    val shadowColor = lerp(pillBase, Color.Black, 0.35f).copy(alpha = if (isDark) 0.42f else 0.20f)
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .shadow(elevation = elevation, shape = shape, clip = false, ambientColor = shadowColor, spotColor = shadowColor)
+            .shadow(
+                elevation = if (isGlass) (elevation * 0.7f) else elevation,
+                shape = shape,
+                clip = false,
+                ambientColor = shadowColor,
+                spotColor = shadowColor
+            )
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(lightEdge, backgroundColor, darkEdge)))
+            .background(Brush.verticalGradient(listOf(lightEdge, pillBase, darkEdge)))
             .border(
                 width = 0.8.dp,
-                color = borderColor ?: Color.White.copy(alpha = if (isDark) 0.15f else 0.65f),
+                color = borderColor ?: Color.White.copy(alpha = if (isDark) 0.20f else if (isGlass) 0.72f else 0.65f),
                 shape = shape
             ),
         content = content
@@ -391,15 +569,22 @@ fun BottomBar3DContainer(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val isDark = LocalAppAccents.current.isDark
+    val accents = LocalAppAccents.current
+    val isDark = accents.isDark
+    val isGlass = accents.isGlass
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        shadowElevation = 14.dp,
-        tonalElevation = 3.dp,
+        shadowElevation = if (isGlass) 12.dp else 14.dp,
+        tonalElevation = if (isGlass) 0.dp else 3.dp,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.90f)
+            color = when {
+                isGlass && isDark -> Color.White.copy(alpha = 0.22f)
+                isGlass -> Color.White.copy(alpha = 0.82f)
+                isDark -> Color.White.copy(alpha = 0.10f)
+                else -> Color.White.copy(alpha = 0.90f)
+            }
         ),
         modifier = modifier.drawWithContent {
             drawContent()
@@ -407,7 +592,7 @@ fun BottomBar3DContainer(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        Color.White.copy(alpha = if (isDark) 0.18f else 0.78f),
+                        Color.White.copy(alpha = if (isDark) 0.24f else if (isGlass) 0.92f else 0.78f),
                         Color.Transparent
                     )
                 ),

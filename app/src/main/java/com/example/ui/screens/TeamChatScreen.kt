@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +55,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +74,7 @@ import com.example.ui.components.InitialsAvatar
 import com.example.ui.components.Pill3D
 import com.example.ui.components.raisedTile3D
 import com.example.ui.components.surface3D
+import com.example.ui.theme.LocalAppAccents
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -117,11 +121,19 @@ fun TeamChatScreen(
             .fillMaxSize()
             .imePadding()
     ) {
-        // Header bar (3D elevated)
+        // Header bar (3D elevated / Full Glass)
+        val accents = LocalAppAccents.current
+        val isGlass = accents.isGlass
+        val isDark = accents.isDark
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            shadowElevation = 8.dp,
-            tonalElevation = 2.dp,
+            color = if (isGlass) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = if (isDark) 0.66f else 0.74f)
+            else MaterialTheme.colorScheme.surfaceContainerLowest,
+            shadowElevation = if (isGlass) 4.dp else 8.dp,
+            tonalElevation = if (isGlass) 0.dp else 2.dp,
+            border = if (isGlass) BorderStroke(
+                width = 1.dp,
+                color = if (isDark) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.78f)
+            ) else null,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -307,9 +319,18 @@ fun TeamChatScreen(
         }
 
         // Composer bar
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        if (!isGlass) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        }
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            color = if (isGlass) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = if (isDark) 0.68f else 0.76f)
+            else MaterialTheme.colorScheme.surfaceContainerLowest,
+            shadowElevation = if (isGlass) 6.dp else 0.dp,
+            tonalElevation = if (isGlass) 0.dp else 0.dp,
+            border = if (isGlass) BorderStroke(
+                width = 1.dp,
+                color = if (isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.78f)
+            ) else null,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(

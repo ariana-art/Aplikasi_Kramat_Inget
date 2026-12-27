@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +62,8 @@ import com.example.ui.theme.DueTodayAmber
 import com.example.ui.theme.PaidGreen
 import com.example.ui.theme.PaidGreenContainer
 import com.example.ui.viewmodel.BillSaveSyncPhase
+import com.example.ui.theme.glassBorderColor
+import com.example.ui.theme.glassDialogContainerColor
 import com.example.ui.viewmodel.BillSaveSyncState
 import kotlinx.coroutines.delay
 
@@ -93,7 +96,8 @@ fun BillSaveSyncProgressDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            color = glassDialogContainerColor(),
+            border = BorderStroke(1.dp, glassBorderColor()),
             tonalElevation = 8.dp,
             shadowElevation = 14.dp,
             modifier = Modifier.fillMaxWidth()

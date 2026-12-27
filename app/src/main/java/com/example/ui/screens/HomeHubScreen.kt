@@ -895,14 +895,22 @@ fun SubScreenTopBar3D(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = LocalAppAccents.current.isDark
+    val accents = LocalAppAccents.current
+    val isDark = accents.isDark
+    val isGlass = accents.isGlass
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        shadowElevation = 6.dp,
-        tonalElevation = 2.dp,
+        color = if (isGlass) MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = if (isDark) 0.66f else 0.74f)
+        else MaterialTheme.colorScheme.surfaceContainerLowest,
+        shadowElevation = if (isGlass) 4.dp else 6.dp,
+        tonalElevation = if (isGlass) 0.dp else 2.dp,
         border = BorderStroke(
-            width = 0.8.dp,
-            color = if (isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            width = if (isGlass) 1.dp else 0.8.dp,
+            color = when {
+                isGlass && isDark -> Color.White.copy(alpha = 0.22f)
+                isGlass -> Color.White.copy(alpha = 0.80f)
+                isDark -> Color.White.copy(alpha = 0.08f)
+                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            }
         ),
         modifier = modifier.fillMaxWidth()
     ) {

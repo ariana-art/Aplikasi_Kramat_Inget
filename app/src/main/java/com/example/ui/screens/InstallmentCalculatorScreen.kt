@@ -33,7 +33,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.InstallmentRequest
 import com.example.data.model.computeInstallment
 import com.example.data.model.formatRupiah
+import com.example.ui.theme.LocalAppAccents
 
 private val PERIODE_PRESETS = listOf(25, 50, 75, 100)
 
@@ -73,7 +73,7 @@ fun InstallmentCalculatorScreen(
         simpanLain = simpanLainText.toLongOrNull() ?: 0L
     )
     val result = remember(request) { computeInstallment(request) }
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isDark = LocalAppAccents.current.isDark
     val marginPerMonthText = if (marginText.isBlank()) "—" else formatPercent(request.marginPercentPerMonth)
     val totalMarginPercentText = formatPercent(result.totalMarginPercent)
 

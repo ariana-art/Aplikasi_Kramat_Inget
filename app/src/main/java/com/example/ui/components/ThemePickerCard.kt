@@ -23,11 +23,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -59,6 +61,7 @@ import com.example.R
 import com.example.data.prefs.AppFontOption
 import com.example.data.prefs.AppPrefsStore
 import com.example.data.prefs.AppThemePalette
+import com.example.data.prefs.AppThemeStyle
 import com.example.data.prefs.ThemeMode
 
 @Composable
@@ -112,7 +115,7 @@ fun ThemePickerCard(
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = "${appPrefs.themePalette.displayName} • ${appPrefs.themeMode.label}",
+                        text = "${appPrefs.themePalette.displayName} • ${appPrefs.themeMode.label} • ${appPrefs.themeStyle.label}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -190,6 +193,28 @@ fun ThemePickerCard(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("theme_mode_${mode.name.lowercase()}")
+                    )
+                }
+            }
+
+            // Gaya permukaan (Full Glass / Klasik 3D)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AppThemeStyle.entries.forEach { style ->
+                    val icon = when (style) {
+                        AppThemeStyle.FULL_GLASS -> Icons.Filled.BlurOn
+                        AppThemeStyle.CLASSIC_3D -> Icons.Filled.ViewInAr
+                    }
+                    FilterChip(
+                        selected = appPrefs.themeStyle == style,
+                        onClick = { AppPrefsStore.update(context) { it.copy(themeStyle = style) } },
+                        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text(style.label, maxLines = 1) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("theme_style_${style.name.lowercase()}")
                     )
                 }
             }
@@ -466,7 +491,7 @@ fun QuickThemePickerDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Jenis font (5 pilihan) dapat diatur di Akun → Tema Warna Aplikasi.",
+                    text = "Jenis font (5 pilihan) & gaya tema dapat diatur di Akun → Tema Warna Aplikasi.",
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -541,6 +566,19 @@ fun QuickThemePickerDialog(
                             selected = appPrefs.themeMode == mode,
                             onClick = { AppPrefsStore.update(context) { it.copy(themeMode = mode) } },
                             label = { Text(mode.label, maxLines = 1) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppThemeStyle.entries.forEach { style ->
+                        FilterChip(
+                            selected = appPrefs.themeStyle == style,
+                            onClick = { AppPrefsStore.update(context) { it.copy(themeStyle = style) } },
+                            label = { Text(style.label, maxLines = 1) },
                             modifier = Modifier.weight(1f)
                         )
                     }

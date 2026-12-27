@@ -50,6 +50,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ModalBottomSheet
+import com.example.ui.theme.glassSheetContainerColor
+import com.example.ui.theme.glassSheetScrimColor
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -609,7 +611,8 @@ fun GeneralAccountScreen(
         ModalBottomSheet(
             onDismissRequest = { activeSheet = null },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            containerColor = glassSheetContainerColor(),
+            scrimColor = glassSheetScrimColor()
         ) {
             Column(
                 modifier = Modifier

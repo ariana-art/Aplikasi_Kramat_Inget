@@ -15,20 +15,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.data.prefs.AppFontOption
 import com.example.data.prefs.AppThemePalette
+import com.example.data.prefs.AppThemeStyle
 import com.example.data.prefs.ThemeMode
 
 @Immutable
 data class AppAccentTokens(
     val heroGradient: List<Color>,
     val isDark: Boolean,
-    val palette: AppThemePalette
+    val palette: AppThemePalette,
+    val isGlass: Boolean = true,
+    val backdropColors: List<Color> = heroGradient
 )
 
 val LocalAppAccents = staticCompositionLocalOf {
     AppAccentTokens(
         heroGradient = listOf(Color(0xFF0F766E), Color(0xFF0D9488), Color(0xFF0EA5E9)),
         isDark = false,
-        palette = AppThemePalette.MINT_TEAL
+        palette = AppThemePalette.MINT_TEAL,
+        isGlass = true,
+        backdropColors = listOf(Color(0xFFF6F9F8), Color(0xFFF1F6F4), Color(0xFFF6F9F8))
     )
 }
 
@@ -454,10 +459,47 @@ val TagihKuShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp)
 )
 
+/**
+ * Mengubah ColorScheme solid menjadi palet kaca Full Glass: latar belakang
+ * transparan agar backdrop ambient menyinari seluruh layar, sedangkan seluruh
+ * permukaan surfaceContainer* menjadi kaca buram tipis dengan kontras teks terjaga.
+ */
+private fun ColorScheme.toGlassScheme(isDark: Boolean): ColorScheme {
+    // Ambil warna dasar dari skema solid agar rona 11 palet tetap unik.
+    val glassLowest = surfaceContainerLowest.copy(
+        alpha = if (isDark) 0.58f else 0.72f
+    )
+    val glassLow = surfaceContainerLow.copy(
+        alpha = if (isDark) 0.46f else 0.56f
+    )
+    val glassMid = surfaceContainer.copy(
+        alpha = if (isDark) 0.44f else 0.48f
+    )
+    val glassHigh = surfaceContainerHigh.copy(
+        alpha = if (isDark) 0.80f else 0.86f
+    )
+    val glassHighest = surfaceContainerHighest.copy(
+        alpha = if (isDark) 0.88f else 0.92f
+    )
+    return copy(
+        background = Color.Transparent,
+        surface = Color.Transparent,
+        surfaceVariant = surfaceContainerHigh.copy(alpha = if (isDark) 0.56f else 0.48f),
+        surfaceContainerLowest = glassLowest,
+        surfaceContainerLow = glassLow,
+        surfaceContainer = glassMid,
+        surfaceContainerHigh = glassHigh,
+        surfaceContainerHighest = glassHighest,
+        outline = outline.copy(alpha = if (isDark) 0.55f else 0.45f),
+        outlineVariant = outlineVariant.copy(alpha = if (isDark) 0.42f else 0.44f)
+    )
+}
+
 @Composable
 fun TagihKuTheme(
     palette: AppThemePalette = AppThemePalette.MINT_TEAL,
     themeMode: ThemeMode = ThemeMode.LIGHT,
+    themeStyle: AppThemeStyle = AppThemeStyle.FULL_GLASS,
     fontOption: AppFontOption = AppFontOption.PLUS_JAKARTA,
     darkTheme: Boolean? = null,
     content: @Composable () -> Unit
@@ -467,7 +509,9 @@ fun TagihKuTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val colorScheme = if (isDark) darkSchemeFor(palette) else lightSchemeFor(palette)
+    val isGlass = themeStyle == AppThemeStyle.FULL_GLASS
+    val baseColorScheme = if (isDark) darkSchemeFor(palette) else lightSchemeFor(palette)
+    val colorScheme = if (isGlass) baseColorScheme.toGlassScheme(isDark) else baseColorScheme
     val accents = AppAccentTokens(
         heroGradient = listOf(
             Color(palette.gradientStartHex),
@@ -475,7 +519,13 @@ fun TagihKuTheme(
             Color(palette.gradientEndHex)
         ),
         isDark = isDark,
-        palette = palette
+        palette = palette,
+        isGlass = isGlass,
+        backdropColors = listOf(
+            baseColorScheme.background,
+            baseColorScheme.surfaceContainerLow,
+            baseColorScheme.background
+        )
     )
 
     CompositionLocalProvider(LocalAppAccents provides accents) {

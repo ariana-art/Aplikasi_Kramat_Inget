@@ -48,6 +48,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import com.example.ui.theme.glassSheetContainerColor
+import com.example.ui.theme.glassSheetScrimColor
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -233,7 +235,8 @@ fun BillFormBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        containerColor = glassSheetContainerColor(),
+        scrimColor = glassSheetScrimColor()
     ) {
         Column(
             modifier = Modifier
@@ -853,7 +856,8 @@ fun BillDetailBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+        containerColor = glassSheetContainerColor(),
+        scrimColor = glassSheetScrimColor()
     ) {
         Column(
             modifier = Modifier
@@ -990,7 +994,7 @@ fun BillDetailBottomSheet(
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                color = MaterialTheme.colorScheme.surface,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

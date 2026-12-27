@@ -126,6 +126,20 @@ enum class ThemeMode(val label: String) {
     }
 }
 
+/** Gaya permukaan aplikasi: Full Glass (kaca transparan) atau Klasik 3D. */
+enum class AppThemeStyle(
+    val label: String,
+    val subtitle: String
+) {
+    FULL_GLASS("Full Glass", "Kaca transparan, blur lembut & pantulan cahaya"),
+    CLASSIC_3D("Klasik 3D", "Kartu solid dengan bayangan 3D timeless");
+
+    companion object {
+        fun fromRaw(raw: String?): AppThemeStyle =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: FULL_GLASS
+    }
+}
+
 enum class AppFontOption(
     val label: String,
     val subtitle: String
@@ -200,6 +214,7 @@ object WhatsAppTemplateDefaults {
 data class AppPrefs(
     val themePalette: AppThemePalette = AppThemePalette.MINT_TEAL,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeStyle: AppThemeStyle = AppThemeStyle.FULL_GLASS,
     val fontOption: AppFontOption = AppFontOption.PLUS_JAKARTA,
     val homeCardStyle: HomeCardStyle = HomeCardStyle.AUTO,
     val waTemplate: String = WhatsAppTemplateDefaults.DEFAULT_TEMPLATE,
@@ -240,6 +255,7 @@ object AppPrefsStore {
     private const val PREF_NAME = "kramat_inget_app_prefs"
     private const val KEY_THEME_PALETTE = "theme_palette"
     private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_THEME_STYLE = "theme_style"
     private const val KEY_FONT_OPTION = "app_font_option"
     private const val KEY_HOME_CARD_STYLE = "home_card_style"
     private const val KEY_WA_TEMPLATE = "wa_template"
@@ -287,6 +303,7 @@ object AppPrefsStore {
             val prefs = AppPrefs(
                 themePalette = AppThemePalette.fromRaw(sp.getString(KEY_THEME_PALETTE, null)),
                 themeMode = ThemeMode.fromRaw(sp.getString(KEY_THEME_MODE, null)),
+                themeStyle = AppThemeStyle.fromRaw(sp.getString(KEY_THEME_STYLE, null)),
                 fontOption = AppFontOption.fromRaw(sp.getString(KEY_FONT_OPTION, null)),
                 homeCardStyle = HomeCardStyle.fromRaw(sp.getString(KEY_HOME_CARD_STYLE, null)),
                 waTemplate = if (savedTemplate.isNullOrBlank()) WhatsAppTemplateDefaults.DEFAULT_TEMPLATE else savedTemplate,
@@ -341,6 +358,7 @@ object AppPrefsStore {
         sp.edit()
             .putString(KEY_THEME_PALETTE, normalized.themePalette.name)
             .putString(KEY_THEME_MODE, normalized.themeMode.name)
+            .putString(KEY_THEME_STYLE, normalized.themeStyle.name)
             .putString(KEY_FONT_OPTION, normalized.fontOption.name)
             .putString(KEY_HOME_CARD_STYLE, normalized.homeCardStyle.name)
             .putString(KEY_WA_TEMPLATE, normalized.waTemplate)

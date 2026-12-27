@@ -154,7 +154,8 @@ class FullScreenReminderActivity : ComponentActivity() {
         setContent {
             TagihKuTheme(
                 palette = appPrefs.themePalette,
-                themeMode = appPrefs.themeMode
+                themeMode = appPrefs.themeMode,
+                themeStyle = appPrefs.themeStyle
             ) {
                 FullScreenReminderContent(
                     title = activeTitle,

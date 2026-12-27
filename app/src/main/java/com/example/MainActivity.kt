@@ -32,6 +32,7 @@ import com.example.ui.screens.AppLockOverlayScreen
 import com.example.ui.screens.InitialSetupWizardScreen
 import com.example.ui.screens.LocalAccountScreen
 import com.example.ui.screens.MainAppScaffold
+import com.example.ui.theme.GlassBackdrop
 import com.example.ui.theme.TagihKuTheme
 import com.example.ui.viewmodel.OfflineTagihKuViewModel
 
@@ -60,6 +61,7 @@ class MainActivity : ComponentActivity() {
             TagihKuTheme(
                 palette = appPrefs.themePalette,
                 themeMode = appPrefs.themeMode,
+                themeStyle = appPrefs.themeStyle,
                 fontOption = appPrefs.fontOption
             ) {
                 val database = remember { TagihKuDatabase.getInstance(applicationContext) }
@@ -121,18 +123,19 @@ class MainActivity : ComponentActivity() {
                     onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                 }
 
-                if (appPrefs.appLockEnabled && appPrefs.appLockPinHash.isNotBlank() && isAppLocked) {
-                    AppLockOverlayScreen(
-                        expectedHash = appPrefs.appLockPinHash,
-                        expectedSalt = appPrefs.appLockPinSalt,
-                        onUnlocked = { isAppLocked = false }
-                    )
-                } else if (!isSessionLoaded) {
-                    Surface(
-                        modifier = androidx.compose.ui.Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background
-                    ) {}
-                } else if (currentAccount == null) {
+                GlassBackdrop {
+                    if (appPrefs.appLockEnabled && appPrefs.appLockPinHash.isNotBlank() && isAppLocked) {
+                        AppLockOverlayScreen(
+                            expectedHash = appPrefs.appLockPinHash,
+                            expectedSalt = appPrefs.appLockPinSalt,
+                            onUnlocked = { isAppLocked = false }
+                        )
+                    } else if (!isSessionLoaded) {
+                        Surface(
+                            modifier = androidx.compose.ui.Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background
+                        ) {}
+                    } else if (currentAccount == null) {
                     val hasGeneralAccount = remember(accounts) {
                         accounts.any { it.role == AccountRole.UMUM }
                     }
@@ -228,6 +231,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                    }
             }
         }
     }

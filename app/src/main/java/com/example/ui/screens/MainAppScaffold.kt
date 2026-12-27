@@ -99,6 +99,7 @@ import com.example.ui.components.raisedTile3D
 import com.example.ui.viewmodel.AdminTab
 import com.example.ui.viewmodel.GeneralTab
 import com.example.ui.viewmodel.OfflineTagihKuViewModel
+import com.example.ui.theme.LocalAppAccents
 import com.example.ui.viewmodel.TransferProofViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -1719,6 +1720,19 @@ private fun FloatingGlassNavBar(
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(28.dp)
+    val accents = LocalAppAccents.current
+    val isDark = accents.isDark
+    val isGlass = accents.isGlass
+    val navSurfaceColor = if (isGlass) {
+        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (isDark) 0.66f else 0.76f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.78f)
+    }
+    val navBorderColor = when {
+        isGlass && isDark -> Color.White.copy(alpha = 0.24f)
+        isGlass -> Color.White.copy(alpha = 0.85f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -1729,16 +1743,16 @@ private fun FloatingGlassNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(
-                    elevation = 20.dp,
+                    elevation = if (isGlass) 16.dp else 20.dp,
                     shape = shape,
-                    ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isGlass) 0.28f else 0.35f),
+                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isGlass) 0.36f else 0.45f)
                 )
                 .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.78f))
+                .background(navSurfaceColor)
                 .border(
                     width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    color = navBorderColor,
                     shape = shape
                 )
                 .padding(horizontal = 8.dp, vertical = 8.dp),

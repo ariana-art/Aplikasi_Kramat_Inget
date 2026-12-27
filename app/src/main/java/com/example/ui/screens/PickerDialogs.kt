@@ -47,6 +47,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.Member
 import com.example.data.model.Rembug
 import com.example.ui.components.TagihKuSearchBar
+import com.example.ui.theme.glassBorderColor
+import com.example.ui.theme.glassDialogContainerColor
 
 @Composable
 fun RembugPickerDialog(
@@ -87,7 +89,8 @@ fun RembugPickerDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            color = glassDialogContainerColor(),
+            border = BorderStroke(1.dp, glassBorderColor()),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 24.dp)
@@ -336,7 +339,8 @@ fun MultiRembugPickerDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            color = glassDialogContainerColor(),
+            border = BorderStroke(1.dp, glassBorderColor()),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 24.dp)
@@ -607,7 +611,8 @@ fun MemberPickerDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            color = glassDialogContainerColor(),
+            border = BorderStroke(1.dp, glassBorderColor()),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 24.dp)

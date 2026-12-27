@@ -17,6 +17,17 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.14.0",
+            date = "27 Des 2026",
+            title = "Tema Full Glass & pilihan gaya tampilan",
+            items = listOf(
+                "Tampilan baru Full Glass: latar ambient berwarna dengan glow lembut, kartu kaca buram, top bar, navigasi bawah, chat, dialog, dan bottom sheet transparan.",
+                "Pilihan gaya tema di Setelan: Full Glass (default) atau Klasik 3D.",
+                "Penyesuaian kontras teks dan kilau kaca untuk mode terang maupun gelap di semua palet warna.",
+                "Kalkulator angsuran kini mengikuti status terang/gelap tema aktif secara akurat."
+            )
+        ),
+        ChangelogEntry(
             version = "2.13.0",
             date = "26 Des 2026",
             title = "Rekap bukti transfer &amp; report antar petugas",
