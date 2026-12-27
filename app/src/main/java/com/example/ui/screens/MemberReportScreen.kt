@@ -80,6 +80,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -1011,8 +1012,36 @@ fun MemberReportScreen(
                     ReportDetailLine("Desa", report.village.ifBlank { "-" })
                     ReportDetailLine("Kode", report.memberCode.ifBlank { "-" })
                     ReportDetailLine("Waktu", formatDateTime(report.capturedAtMillis))
-                    ReportDetailLine("Koordinat", report.coordinateText())
-                    if (report.address.isNotBlank()) ReportDetailLine("Alamat", report.address)
+                    val mapsUrl = report.mapsUrl()
+                    ReportDetailLine(
+                        label = "Koordinat",
+                        value = report.coordinateText(),
+                        linkUrl = mapsUrl
+                    )
+                    if (report.address.isNotBlank()) {
+                        ReportDetailLine(
+                            label = "Alamat",
+                            value = report.address,
+                            linkUrl = mapsUrl
+                        )
+                    }
+                    if (mapsUrl != null) {
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(mapsUrl)))
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LocationOn,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Buka di Google Maps")
+                        }
+                    }
                     if (report.note.isNotBlank()) ReportDetailLine("Keterangan", report.note)
                     ReportDetailLine("Petugas", report.createdBy.ifBlank { "-" })
                     Surface(
@@ -1318,9 +1347,24 @@ private fun ReportField(
 }
 
 @Composable
-private fun ReportDetailLine(label: String, value: String) {
+private fun ReportDetailLine(label: String, value: String, linkUrl: String? = null) {
+    val context = LocalContext.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (linkUrl != null) {
+                    Modifier.clickable {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, android.net.Uri.parse(linkUrl))
+                            )
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            ),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
@@ -1331,8 +1375,20 @@ private fun ReportDetailLine(label: String, value: String) {
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodySmall
+            style = MaterialTheme.typography.bodySmall,
+            color = if (linkUrl != null) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurface,
+            textDecoration = if (linkUrl != null) TextDecoration.Underline else null,
+            modifier = Modifier.weight(1f)
         )
+        if (linkUrl != null) {
+            Icon(
+                imageVector = Icons.Filled.OpenInNew,
+                contentDescription = "Buka di Google Maps",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(14.dp)
+            )
+        }
     }
 }
 
@@ -1364,20 +1420,32 @@ private fun utcPickerToLocalDay(utcMillis: Long): Long {
 
 private fun shareReport(context: Context, report: MemberReport) {
     runCatching {
+        val text = report.shareText()
+        val subject = "Report ${report.memberName.ifBlank { "Anggota" }}"
+        // Foto di photoPath adalah hasil render watermark, jadi ikut terkirim
+        // bersama teks lengkap + link Google Maps.
         val file = File(report.photoPath)
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file
-        )
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/jpeg"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(
-                Intent.EXTRA_TEXT,
-                "Report ${report.memberName} • ${report.rembugName}"
+        val intent = if (file.exists() && file.length() > 0L) {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
             )
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            Intent(Intent.ACTION_SEND).apply {
+                type = "image/jpeg"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, text)
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                clipData = android.content.ClipData.newRawUri("report", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            // Foto hilang: tetap bagikan teks + link supaya info tidak kosong.
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+            }
         }
         context.startActivity(Intent.createChooser(intent, "Bagikan report"))
     }

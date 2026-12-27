@@ -17,6 +17,18 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.16.0",
+            date = "27 Des 2026",
+            title = "Report Anggota: lokasi jadi link Maps & share lengkap",
+            items = listOf(
+                "Koordinat dan alamat pada detail Report Anggota kini bisa diketuk untuk langsung membuka Google Maps.",
+                "Ada tombol Buka di Google Maps pada detail report.",
+                "Saat report dibagikan, teksnya lengkap: nama, kode, rembug, desa, waktu, koordinat, alamat, keterangan, dan petugas.",
+                "Link Google Maps ikut terkirim di teks share sehingga penerima bisa langsung membuka lokasi.",
+                "Foto yang dibagikan tetap hasil watermark (waktu, koordinat, alamat, dan logo)."
+            )
+        ),
+        ChangelogEntry(
             version = "2.15.0",
             date = "27 Des 2026",
             title = "Logo aplikasi baru",

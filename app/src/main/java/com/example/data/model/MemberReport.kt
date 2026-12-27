@@ -48,6 +48,46 @@ data class MemberReport(
         return String.format(java.util.Locale.US, "%.6f, %.6f", lat, lng)
     }
 
+    /**
+     * Link Google Maps untuk lokasi report.
+     * Dipakai saat membuka peta maupun saat report dibagikan ke aplikasi lain.
+     */
+    fun mapsUrl(): String? {
+        val lat = latitude
+        val lng = longitude
+        if (lat != null && lng != null) {
+            return String.format(
+                java.util.Locale.US,
+                "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f",
+                lat,
+                lng
+            )
+        }
+        if (address.isNotBlank()) {
+            val query = runCatching {
+                java.net.URLEncoder.encode(address, "UTF-8")
+            }.getOrDefault(address.replace(" ", "+"))
+            return "https://www.google.com/maps/search/?api=1&query=$query"
+        }
+        return null
+    }
+
+    /** Teks lengkap saat report dibagikan (link Maps otomatis bisa diklik). */
+    fun shareText(): String = buildString {
+        appendLine("Report Anggota - Kramat Inget")
+        appendLine("Nama: ${memberName.ifBlank { "-" }}")
+        if (memberCode.isNotBlank()) appendLine("Kode: $memberCode")
+        appendLine("Rembug: ${rembugName.ifBlank { "-" }}")
+        appendLine("Desa: ${village.ifBlank { "-" }}")
+        appendLine("Waktu: ${formatDateTime(capturedAtMillis)}")
+        appendLine("Koordinat: ${coordinateText()}")
+        mapsUrl()?.let { appendLine("Maps: $it") }
+        if (address.isNotBlank()) appendLine("Alamat: $address")
+        if (note.isNotBlank()) appendLine("Keterangan: $note")
+        appendLine("Petugas: ${createdBy.ifBlank { "-" }}")
+        if (photoUrl.isNotBlank()) append("Foto: $photoUrl")
+    }.trim()
+
     companion object {
         fun fromJson(json: JSONObject): MemberReport = MemberReport(
             id = json.optString("id"),
