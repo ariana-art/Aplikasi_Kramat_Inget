@@ -103,7 +103,10 @@ import com.example.ui.pdf.TransferProofPdfExporter
 import com.example.ui.util.CompatibleAsyncImage
 import com.example.ui.util.DriveImageCompat
 import com.example.ui.viewmodel.TransferProofViewModel
+import android.widget.Toast
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -136,6 +139,8 @@ fun TransferProofScreen(
     var filterDate by rememberSaveable { mutableStateOf<Long?>(null) }
     var showFilterDialog by rememberSaveable { mutableStateOf(false) }
     var showPdfDialog by rememberSaveable { mutableStateOf(false) }
+    var includeOtherPetugasInPdf by rememberSaveable { mutableStateOf(true) }
+    var isGeneratingPdf by remember { mutableStateOf(false) }
     var selectedProofId by rememberSaveable { mutableStateOf<String?>(null) }
     var pdfOptions by remember {
         mutableStateOf(TransferProofPdfExporter.Options())
@@ -439,26 +444,75 @@ fun TransferProofScreen(
     }
 
     if (showPdfDialog) {
+        LaunchedEffect(showPdfDialog) {
+            loadRemote()
+        }
+        val remoteAsLocal = remember(otherPetugasProofs) {
+            otherPetugasProofs.map(::remoteProofToTransferProof)
+        }
+        val filteredRemoteProofs = remember(remoteAsLocal, filterDate) {
+            val day = filterDate
+            if (day == null) remoteAsLocal
+            else remoteAsLocal.filter {
+                it.transactionDateMillis > 0L &&
+                    startOfDayMillis(it.transactionDateMillis) == startOfDayMillis(day)
+            }
+        }
+        val printProofs = remember(filteredProofs, filteredRemoteProofs, includeOtherPetugasInPdf) {
+            if (includeOtherPetugasInPdf) {
+                (filteredProofs + filteredRemoteProofs)
+                    .sortedByDescending { it.transactionDateMillis }
+            } else {
+                filteredProofs
+            }
+        }
         val filterLabel = TransferProofPdfExporter.filterLabelFor(filterDate)
+        fun generatePdf(
+            opts: TransferProofPdfExporter.Options,
+            onReady: (File) -> Unit
+        ) {
+            if (isGeneratingPdf) return
+            pdfOptions = opts
+            isGeneratingPdf = true
+            scope.launch {
+                val file = withContext(Dispatchers.IO) {
+                    runCatching {
+                        TransferProofPdfExporter.buildPdf(context, printProofs, filterLabel, opts)
+                    }.getOrNull()
+                }
+                isGeneratingPdf = false
+                if (file == null) {
+                    Toast.makeText(context, "Gagal membuat PDF bukti transfer.", Toast.LENGTH_SHORT).show()
+                } else {
+                    onReady(file)
+                }
+            }
+        }
         TransferProofPdfDialog(
             options = pdfOptions,
-            dataCount = filteredProofs.size,
+            dataCount = printProofs.size,
+            localCount = filteredProofs.size,
+            remoteCount = filteredRemoteProofs.size,
+            includeOtherPetugas = includeOtherPetugasInPdf,
+            remoteLoading = remoteLoading,
+            isGeneratingPdf = isGeneratingPdf,
+            onToggleIncludeOtherPetugas = { includeOtherPetugasInPdf = it },
             filterLabel = filterLabel,
-            onDismiss = { showPdfDialog = false },
+            onDismiss = { if (!isGeneratingPdf) showPdfDialog = false },
             onPrint = { opts ->
-                pdfOptions = opts
-                val file = TransferProofPdfExporter.buildPdf(context, filteredProofs, filterLabel, opts)
-                TransferProofPdfExporter.printPdf(context, file, "Rekap Bukti Transfer")
+                generatePdf(opts) { file ->
+                    TransferProofPdfExporter.printPdf(context, file, "Rekap Bukti Transfer")
+                }
             },
             onOpenPdf = { opts ->
-                pdfOptions = opts
-                val file = TransferProofPdfExporter.buildPdf(context, filteredProofs, filterLabel, opts)
-                TransferProofPdfExporter.openPdf(context, file)
+                generatePdf(opts) { file ->
+                    TransferProofPdfExporter.openPdf(context, file)
+                }
             },
             onSharePdf = { opts ->
-                pdfOptions = opts
-                val file = TransferProofPdfExporter.buildPdf(context, filteredProofs, filterLabel, opts)
-                TransferProofPdfExporter.sharePdf(context, file, "Rekap Bukti Transfer")
+                generatePdf(opts) { file ->
+                    TransferProofPdfExporter.sharePdf(context, file, "Rekap Bukti Transfer")
+                }
             }
         )
     }
@@ -468,6 +522,12 @@ fun TransferProofScreen(
 private fun TransferProofPdfDialog(
     options: TransferProofPdfExporter.Options,
     dataCount: Int,
+    localCount: Int,
+    remoteCount: Int,
+    includeOtherPetugas: Boolean,
+    remoteLoading: Boolean,
+    isGeneratingPdf: Boolean,
+    onToggleIncludeOtherPetugas: (Boolean) -> Unit,
     filterLabel: String,
     onDismiss: () -> Unit,
     onPrint: (TransferProofPdfExporter.Options) -> Unit,
@@ -496,10 +556,16 @@ private fun TransferProofPdfDialog(
         onDismissRequest = onDismiss,
         title = { Text("Format PDF & Cetak") },
         confirmButton = {
-            TextButton(onClick = { onOpenPdf(current()) }) { Text("Buka PDF") }
+            TextButton(
+                onClick = { onOpenPdf(current()) },
+                enabled = !isGeneratingPdf
+            ) { Text(if (isGeneratingPdf) "Menyiapkan..." else "Buka PDF") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isGeneratingPdf
+            ) { Text("Batal") }
         },
         text = {
             Column(
@@ -513,10 +579,55 @@ private fun TransferProofPdfDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     item {
+                        val breakdown = if (includeOtherPetugas) {
+                            "$dataCount data ($localCount lokal + $remoteCount petugas lain)"
+                        } else {
+                            "$dataCount data (lokal saja)"
+                        }
                         Text(
-                            text = "$dataCount data • $filterLabel",
+                            text = "$breakdown • $filterLabel",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (remoteLoading) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Text(
+                                    text = "Menyinkronkan data petugas lain...",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        } else if (isGeneratingPdf) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Text(
+                                    text = "Menyiapkan PDF & memuat foto...",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        ToggleRow(
+                            label = "Sertakan inputan semua petugas",
+                            checked = includeOtherPetugas,
+                            onCheckedChange = onToggleIncludeOtherPetugas
                         )
                     }
                     item {
@@ -562,6 +673,7 @@ private fun TransferProofPdfDialog(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { onPrint(current()) },
+                                enabled = !isGeneratingPdf,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -571,6 +683,7 @@ private fun TransferProofPdfDialog(
                             }
                             OutlinedButton(
                                 onClick = { onSharePdf(current()) },
+                                enabled = !isGeneratingPdf,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -580,7 +693,7 @@ private fun TransferProofPdfDialog(
                     }
                     item {
                         Text(
-                            text = "Kolom tabel: Desa, Rembug, Nama Anggota, Nominal, dan Foto.",
+                            text = "Kolom tabel: Desa, Rembug, Nama Anggota (beserta Petugas), Nominal, dan Foto.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1564,4 +1677,25 @@ private fun proofDayMillis(raw: String): Long {
         if (parsed > 0L) return parsed
     }
     return 0L
+}
+
+private fun remoteProofToTransferProof(remote: RemoteBuktiTransfer): TransferProof {
+    return TransferProof(
+        id = remote.id,
+        village = remote.desa,
+        rembugName = remote.rembug,
+        memberId = "",
+        memberCode = remote.kodeAnggota,
+        memberName = remote.anggota,
+        transactionDateMillis = proofDayMillis(remote.tanggalTransaksi),
+        transferDateMillis = proofDayMillis(remote.tanggalTransfer),
+        amount = remote.nominal,
+        notes = remote.catatan,
+        photoPath = "",
+        photoUrl = remote.fotoUrl,
+        createdBy = remote.petugas,
+        syncPending = false,
+        createdAtMillis = proofDayMillis(remote.tanggalInput),
+        updatedAtMillis = 0L
+    )
 }

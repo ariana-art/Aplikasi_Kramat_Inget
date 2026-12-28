@@ -22,6 +22,7 @@ import androidx.core.content.FileProvider
 import com.example.data.model.TransferProof
 import com.example.data.model.formatRupiah
 import com.example.data.model.formatShortDate
+import com.example.ui.util.DriveImageCompat
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -90,7 +91,7 @@ object TransferProofPdfExporter {
         val photoBgPaint = Paint().apply { color = Color.parseColor("#EEF4F1") }
 
         val columns = buildColumns(contentW, options)
-        val rowHeight = if (options.includePhotos) 52f else 24f
+        val rowHeight = if (options.includePhotos) 52f else 30f
         val tableHeaderHeight = 22f
         val generatedAt = SimpleDateFormat("dd MMM yyyy HH:mm", Locale.forLanguageTag("id-ID"))
             .format(Date())
@@ -187,6 +188,12 @@ object TransferProofPdfExporter {
                 clip(proof.memberName.ifBlank { "-" }, cellPaint, columns.nameWidth - 6f),
                 x + 4f, baseline, cellPaint
             )
+            if (proof.createdBy.isNotBlank()) {
+                canvas.drawText(
+                    clip("Petugas: ${proof.createdBy}", smallPaint, columns.nameWidth - 6f),
+                    x + 4f, baseline + 10f, smallPaint
+                )
+            }
             x += columns.nameWidth
 
             val amountText = if (proof.amount > 0L) formatRupiah(proof.amount) else "-"
@@ -206,7 +213,7 @@ object TransferProofPdfExporter {
                     (rowTop + rowHeight).toInt() - 3
                 )
                 canvas.drawRect(cellRect, photoBgPaint)
-                drawPhoto(canvas, proof.photoPath, cellRect)
+                drawPhoto(canvas, proof.photoPath, proof.photoUrl, cellRect)
             }
 
             // Baris bawah
@@ -274,12 +281,13 @@ object TransferProofPdfExporter {
         return TextUtils.ellipsize(text, textPaint, maxWidth, TextUtils.TruncateAt.END).toString()
     }
 
-    private fun drawPhoto(canvas: Canvas, path: String, target: Rect) {
-        if (path.isBlank()) {
-            drawPhotoPlaceholder(canvas, target)
-            return
-        }
-        val bitmap = runCatching { decodeScaled(path, target.width()) }.getOrNull()
+    private fun drawPhoto(canvas: Canvas, path: String, photoUrl: String, target: Rect) {
+        val localBitmap = if (path.isNotBlank()) {
+            runCatching { decodeScaled(path, target.width()) }.getOrNull()
+        } else null
+        val bitmap = localBitmap ?: if (photoUrl.isNotBlank()) {
+            runCatching { DriveImageCompat.downloadScaledBitmap(photoUrl, target.width()) }.getOrNull()
+        } else null
         if (bitmap == null) {
             drawPhotoPlaceholder(canvas, target)
             return

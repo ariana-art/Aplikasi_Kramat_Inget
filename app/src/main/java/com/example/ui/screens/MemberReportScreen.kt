@@ -212,6 +212,8 @@ fun MemberReportScreen(
     var showPrintDialog by remember { mutableStateOf(false) }
     var printDateModeName by rememberSaveable { mutableStateOf(ReportDateMode.SEMUA.name) }
     var printFromDate by rememberSaveable { mutableStateOf<Long?>(null) }
+    var includeOtherPetugasInPrint by rememberSaveable { mutableStateOf(true) }
+    var isGeneratingPdf by remember { mutableStateOf(false) }
     var pdfOptions by remember { mutableStateOf(MemberReportPdfExporter.Options()) }
 
     val loadRemoteReports: () -> Unit = {
@@ -1552,16 +1554,60 @@ fun MemberReportScreen(
 
     // --- Dialog cetak laporan ---
     if (showPrintDialog) {
+        LaunchedEffect(showPrintDialog) {
+            loadRemoteReports()
+        }
         val printMode = runCatching { ReportDateMode.valueOf(printDateModeName) }
             .getOrDefault(ReportDateMode.SEMUA)
         val activeFromDate = if (printMode == ReportDateMode.DARI_TANGGAL) printFromDate else null
-        val printList = remember(reports, activeFromDate) {
+        val filteredLocalReports = remember(reports, activeFromDate) {
             MemberReportPdfExporter.filterReports(reports, activeFromDate)
         }
+        val remoteAsLocal = remember(otherPetugasReports) {
+            otherPetugasReports.map(::remoteReportToMemberReport)
+        }
+        val filteredRemoteReports = remember(remoteAsLocal, activeFromDate) {
+            MemberReportPdfExporter.filterReports(remoteAsLocal, activeFromDate)
+        }
+        val printList = remember(filteredLocalReports, filteredRemoteReports, includeOtherPetugasInPrint) {
+            if (includeOtherPetugasInPrint) {
+                (filteredLocalReports + filteredRemoteReports)
+                    .sortedByDescending { it.capturedAtMillis }
+            } else {
+                filteredLocalReports
+            }
+        }
         val filterLabel = MemberReportPdfExporter.filterLabelFor(activeFromDate)
+        fun generatePdf(
+            opts: MemberReportPdfExporter.Options,
+            onReady: (File) -> Unit
+        ) {
+            if (isGeneratingPdf) return
+            pdfOptions = opts
+            isGeneratingPdf = true
+            scope.launch {
+                val file = withContext(Dispatchers.IO) {
+                    runCatching {
+                        MemberReportPdfExporter.buildPdf(context, printList, filterLabel, opts)
+                    }.getOrNull()
+                }
+                isGeneratingPdf = false
+                if (file == null) {
+                    onMessage("Gagal membuat PDF laporan.")
+                } else {
+                    onReady(file)
+                }
+            }
+        }
         ReportPrintDialog(
             options = pdfOptions,
             dataCount = printList.size,
+            localCount = filteredLocalReports.size,
+            remoteCount = filteredRemoteReports.size,
+            includeOtherPetugas = includeOtherPetugasInPrint,
+            remoteLoading = remoteLoading,
+            isGeneratingPdf = isGeneratingPdf,
+            onToggleIncludeOtherPetugas = { includeOtherPetugasInPrint = it },
             filterLabel = filterLabel,
             dateMode = printMode,
             fromDate = printFromDate,
@@ -1576,50 +1622,20 @@ fun MemberReportScreen(
                 printDateModeName = ReportDateMode.DARI_TANGGAL.name
                 printFromDate = picked
             },
-            onDismiss = { showPrintDialog = false },
+            onDismiss = { if (!isGeneratingPdf) showPrintDialog = false },
             onPrint = { opts ->
-                pdfOptions = opts
-                scope.launch {
-                    val file = withContext(Dispatchers.IO) {
-                        runCatching {
-                            MemberReportPdfExporter.buildPdf(context, printList, filterLabel, opts)
-                        }.getOrNull()
-                    }
-                    if (file == null) {
-                        onMessage("Gagal membuat PDF laporan.")
-                    } else {
-                        MemberReportPdfExporter.printPdf(context, file, "Report Anggota")
-                    }
+                generatePdf(opts) { file ->
+                    MemberReportPdfExporter.printPdf(context, file, "Report Anggota")
                 }
             },
             onOpenPdf = { opts ->
-                pdfOptions = opts
-                scope.launch {
-                    val file = withContext(Dispatchers.IO) {
-                        runCatching {
-                            MemberReportPdfExporter.buildPdf(context, printList, filterLabel, opts)
-                        }.getOrNull()
-                    }
-                    if (file == null) {
-                        onMessage("Gagal membuat PDF laporan.")
-                    } else {
-                        MemberReportPdfExporter.openPdf(context, file)
-                    }
+                generatePdf(opts) { file ->
+                    MemberReportPdfExporter.openPdf(context, file)
                 }
             },
             onSharePdf = { opts ->
-                pdfOptions = opts
-                scope.launch {
-                    val file = withContext(Dispatchers.IO) {
-                        runCatching {
-                            MemberReportPdfExporter.buildPdf(context, printList, filterLabel, opts)
-                        }.getOrNull()
-                    }
-                    if (file == null) {
-                        onMessage("Gagal membuat PDF laporan.")
-                    } else {
-                        MemberReportPdfExporter.sharePdf(context, file, "Report Anggota")
-                    }
+                generatePdf(opts) { file ->
+                    MemberReportPdfExporter.sharePdf(context, file, "Report Anggota")
                 }
             }
         )
@@ -1725,6 +1741,12 @@ private fun ReportDateFilterDialog(
 private fun ReportPrintDialog(
     options: MemberReportPdfExporter.Options,
     dataCount: Int,
+    localCount: Int,
+    remoteCount: Int,
+    includeOtherPetugas: Boolean,
+    remoteLoading: Boolean,
+    isGeneratingPdf: Boolean,
+    onToggleIncludeOtherPetugas: (Boolean) -> Unit,
     filterLabel: String,
     dateMode: ReportDateMode,
     fromDate: Long?,
@@ -1760,10 +1782,16 @@ private fun ReportPrintDialog(
         onDismissRequest = onDismiss,
         title = { Text("Cetak Laporan") },
         confirmButton = {
-            TextButton(onClick = { onOpenPdf(current()) }) { Text("Buka PDF") }
+            TextButton(
+                onClick = { onOpenPdf(current()) },
+                enabled = !isGeneratingPdf
+            ) { Text(if (isGeneratingPdf) "Menyiapkan..." else "Buka PDF") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isGeneratingPdf
+            ) { Text("Batal") }
         },
         text = {
             Column(
@@ -1777,10 +1805,55 @@ private fun ReportPrintDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     item {
+                        val breakdown = if (includeOtherPetugas) {
+                            "$dataCount report ($localCount lokal + $remoteCount petugas lain)"
+                        } else {
+                            "$dataCount report (lokal saja)"
+                        }
                         Text(
-                            text = "$dataCount report • $filterLabel",
+                            text = "$breakdown • $filterLabel",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (remoteLoading) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Text(
+                                    text = "Menyinkronkan data petugas lain...",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        } else if (isGeneratingPdf) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Text(
+                                    text = "Menyiapkan PDF & memuat foto...",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        ReportToggleRow(
+                            label = "Sertakan inputan semua petugas",
+                            checked = includeOtherPetugas,
+                            onCheckedChange = onToggleIncludeOtherPetugas
                         )
                     }
                     item {
@@ -1879,6 +1952,7 @@ private fun ReportPrintDialog(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { onPrint(current()) },
+                                enabled = !isGeneratingPdf,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -1888,6 +1962,7 @@ private fun ReportPrintDialog(
                             }
                             OutlinedButton(
                                 onClick = { onSharePdf(current()) },
+                                enabled = !isGeneratingPdf,
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) { Text("Bagikan") }
@@ -2259,6 +2334,30 @@ private fun remoteDayMillis(raw: String): Long {
         if (parsed > 0L) return parsed
     }
     return 0L
+}
+
+private fun remoteReportToMemberReport(remote: RemoteMemberReport): MemberReport {
+    val coords = remote.koordinat.trim()
+    val parts = if (coords.isNotBlank() && coords != "-") coords.split(',').map { it.trim() } else emptyList()
+    val lat = parts.getOrNull(0)?.toDoubleOrNull()
+    val lng = parts.getOrNull(1)?.toDoubleOrNull()
+    val timestamp = remoteDayMillis(remote.waktu)
+    return MemberReport(
+        id = remote.id,
+        memberName = remote.anggota,
+        memberCode = "",
+        rembugName = remote.rembug,
+        village = remote.desa,
+        photoPath = "",
+        latitude = lat,
+        longitude = lng,
+        address = remote.alamat,
+        capturedAtMillis = timestamp,
+        note = remote.keterangan,
+        createdBy = remote.petugas,
+        photoUrl = remote.fotoUrl,
+        uploadedAtMillis = timestamp
+    )
 }
 
 private fun remoteReportMapsUrl(remote: RemoteMemberReport): String? {

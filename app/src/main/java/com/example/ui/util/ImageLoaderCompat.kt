@@ -2,6 +2,8 @@ package com.example.ui.util
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -26,7 +28,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /**
  * Helper kompatibilitas gambar untuk berbagai jenis HP Android & link Google Drive.
@@ -98,6 +103,57 @@ object DriveImageCompat {
             .onFailure {
                 onError("Tidak ada browser/aplikasi untuk membuka foto.")
             }
+    }
+
+    private val pdfImageClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+    }
+
+    /**
+     * Unduh & decode gambar dari URL (mis. Google Drive) untuk keperluan PDF/cetak.
+     * Mencoba beberapa URL kandidat Google Drive dan melakukan downscale agar aman dari OOM.
+     * Harus dipanggil dari background thread (Dispatchers.IO).
+     */
+    fun downloadScaledBitmap(rawUrl: String, targetWidth: Int, driveWidth: Int = 800): Bitmap? {
+        val candidates = candidateUrls(rawUrl, width = driveWidth)
+        if (candidates.isEmpty()) return null
+        val safeTargetW = targetWidth.coerceAtLeast(60)
+        for (url in candidates) {
+            val bytes = runCatching {
+                val req = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "Mozilla/5.0 (Android)")
+                    .build()
+                pdfImageClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use null
+                    val body = resp.body ?: return@use null
+                    val contentType = body.contentType()?.toString().orEmpty()
+                    if (contentType.contains("text/html", ignoreCase = true)) return@use null
+                    val data = body.bytes()
+                    if (data.isEmpty()) null else data
+                }
+            }.getOrNull() ?: continue
+
+            val bitmap = runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= safeTargetW * 2) sample *= 2
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            }.getOrNull()
+            if (bitmap != null) return bitmap
+        }
+        return null
     }
 }
 

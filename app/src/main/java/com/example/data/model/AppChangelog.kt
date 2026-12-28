@@ -17,6 +17,18 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.19.0",
+            date = "28 Des 2026",
+            title = "Print PDF otomatis sertakan semua petugas",
+            items = listOf(
+                "Print PDF / Cetak pada Report Anggota dan Rekap Bukti Transfer kini langsung menyertakan inputan dari semua petugas (data lokal + spreadsheet).",
+                "Saat dialog cetak dibuka, data petugas lain otomatis disinkronkan dan tetap mengikuti filter tanggal.",
+                "Foto inputan petugas lain dari Google Drive ikut dimuat otomatis ke dalam PDF dengan pengaman memori (downscale & RGB_565).",
+                "Rekap Bukti Transfer PDF kini menampilkan nama petugas di bawah nama anggota.",
+                "Tersedia pilihan toggle 'Sertakan inputan semua petugas' (aktif otomatis), rincian jumlah data lokal + petugas lain, serta indikator proses saat membuat PDF."
+            )
+        ),
+        ChangelogEntry(
             version = "2.18.1",
             date = "28 Des 2026",
             title = "Perbaikan crash rekap foto & kompatibilitas semua HP",

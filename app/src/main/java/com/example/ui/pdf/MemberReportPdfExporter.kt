@@ -23,6 +23,7 @@ import androidx.core.content.FileProvider
 import com.example.data.model.MemberReport
 import com.example.data.model.formatDateTime
 import com.example.data.model.formatShortDate
+import com.example.ui.util.DriveImageCompat
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -329,7 +330,7 @@ object MemberReportPdfExporter {
                     (rowTop + rowHeight).toInt() - 3
                 )
                 canvas.drawRect(cellRect, photoBgPaint)
-                drawPhoto(canvas, report.photoPath, cellRect)
+                drawPhoto(canvas, report.photoPath, report.photoUrl, cellRect)
             }
 
             canvas.drawLine(MARGIN, rowTop + rowHeight, pageW - MARGIN, rowTop + rowHeight, linePaint)
@@ -433,12 +434,13 @@ object MemberReportPdfExporter {
         return trimmed
     }
 
-    private fun drawPhoto(canvas: Canvas, path: String, target: Rect) {
-        if (path.isBlank()) {
-            drawPhotoPlaceholder(canvas, target)
-            return
-        }
-        val bitmap = runCatching { decodeScaled(path, target.width()) }.getOrNull()
+    private fun drawPhoto(canvas: Canvas, path: String, photoUrl: String, target: Rect) {
+        val localBitmap = if (path.isNotBlank()) {
+            runCatching { decodeScaled(path, target.width()) }.getOrNull()
+        } else null
+        val bitmap = localBitmap ?: if (photoUrl.isNotBlank()) {
+            runCatching { DriveImageCompat.downloadScaledBitmap(photoUrl, target.width()) }.getOrNull()
+        } else null
         if (bitmap == null) {
             drawPhotoPlaceholder(canvas, target)
             return
