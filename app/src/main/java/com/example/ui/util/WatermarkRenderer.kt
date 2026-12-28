@@ -85,7 +85,7 @@ object WatermarkRenderer {
     /** Muat foto dari path, sekaligus perbaiki rotasi EXIF dari kamera. */
     fun loadBitmap(path: String, maxSide: Int = MAX_SIDE): Bitmap? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(path, options)
+        runCatching { BitmapFactory.decodeFile(path, options) }
         if (options.outWidth <= 0 || options.outHeight <= 0) return null
 
         var sample = 1
@@ -95,13 +95,40 @@ object WatermarkRenderer {
         ) {
             sample *= 2
         }
-        val decoded = BitmapFactory.decodeFile(
-            path,
-            BitmapFactory.Options().apply { inSampleSize = sample }
-        ) ?: return null
 
+        val decoded = decodeWithFallback(path, sample) ?: return null
         val rotated = applyExifRotation(path, decoded)
-        return downscale(rotated, maxSide)
+        if (rotated !== decoded) decoded.recycle()
+        val scaled = downscale(rotated, maxSide)
+        if (scaled !== rotated) rotated.recycle()
+        return scaled
+    }
+
+    private fun decodeWithFallback(path: String, initialSample: Int): Bitmap? {
+        val configs = listOf(
+            initialSample to Bitmap.Config.ARGB_8888,
+            (initialSample * 2) to Bitmap.Config.ARGB_8888,
+            (initialSample * 2) to Bitmap.Config.RGB_565,
+            (initialSample * 4) to Bitmap.Config.RGB_565
+        )
+        for ((sample, config) in configs) {
+            val bitmap = try {
+                BitmapFactory.decodeFile(
+                    path,
+                    BitmapFactory.Options().apply {
+                        inSampleSize = sample.coerceAtLeast(1)
+                        inPreferredConfig = config
+                    }
+                )
+            } catch (_: OutOfMemoryError) {
+                System.gc()
+                null
+            } catch (_: Throwable) {
+                null
+            }
+            if (bitmap != null) return bitmap
+        }
+        return null
     }
 
     private fun applyExifRotation(path: String, bitmap: Bitmap): Bitmap {
@@ -122,9 +149,11 @@ object WatermarkRenderer {
         }.getOrDefault(0f)
         if (degrees == 0f) return bitmap
         val matrix = Matrix().apply { postRotate(degrees) }
-        return runCatching {
+        return try {
             Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-        }.getOrDefault(bitmap)
+        } catch (_: Throwable) {
+            bitmap
+        }
     }
 
     private fun downscale(bitmap: Bitmap, maxSide: Int): Bitmap {
@@ -133,7 +162,11 @@ object WatermarkRenderer {
         val ratio = maxSide.toFloat() / longest
         val width = (bitmap.width * ratio).toInt().coerceAtLeast(1)
         val height = (bitmap.height * ratio).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(bitmap, width, height, true)
+        return try {
+            Bitmap.createScaledBitmap(bitmap, width, height, true)
+        } catch (_: Throwable) {
+            bitmap
+        }
     }
 
     private data class Layout(
@@ -278,7 +311,15 @@ object WatermarkRenderer {
     fun render(source: Bitmap, config: Config, info: Info): Bitmap {
         val width = source.width
         val height = source.height
-        val output = source.copy(Bitmap.Config.ARGB_8888, true)
+        val output = try {
+            source.copy(Bitmap.Config.ARGB_8888, true)
+        } catch (_: Throwable) {
+            try {
+                source.copy(Bitmap.Config.RGB_565, true)
+            } catch (_: Throwable) {
+                null
+            }
+        } ?: return source
         val canvas = Canvas(output)
 
         val position = config.position
@@ -478,30 +519,42 @@ object WatermarkRenderer {
         boxSize: Float,
         base: Float
     ) {
-        val logo = runCatching {
-            BitmapFactory.decodeFile(logoPath)
-        }.getOrNull() ?: return
+        val logo = try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(logoPath, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 256 && bounds.outHeight / (sample * 2) >= 256) {
+                sample *= 2
+            }
+            BitmapFactory.decodeFile(logoPath, BitmapFactory.Options().apply { inSampleSize = sample })
+        } catch (_: Throwable) {
+            null
+        } ?: return
 
-        val padding = base * 0.5f
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6FFFFFF.toInt() }
-        canvas.drawRoundRect(
-            RectF(left, top, left + boxSize, top + boxSize),
-            boxSize * 0.22f,
-            boxSize * 0.22f,
-            bg
-        )
+        try {
+            val padding = base * 0.5f
+            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6FFFFFF.toInt() }
+            canvas.drawRoundRect(
+                RectF(left, top, left + boxSize, top + boxSize),
+                boxSize * 0.22f,
+                boxSize * 0.22f,
+                bg
+            )
 
-        val inner = (boxSize - padding * 2f).coerceAtLeast(1f)
-        val ratio = min(inner / logo.width, inner / logo.height)
-        val drawWidth = logo.width * ratio
-        val drawHeight = logo.height * ratio
-        val dst = RectF(
-            left + (boxSize - drawWidth) / 2f,
-            top + (boxSize - drawHeight) / 2f,
-            left + (boxSize + drawWidth) / 2f,
-            top + (boxSize + drawHeight) / 2f
-        )
-        canvas.drawBitmap(logo, null, dst, Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true })
+            val inner = (boxSize - padding * 2f).coerceAtLeast(1f)
+            val ratio = min(inner / logo.width, inner / logo.height)
+            val drawWidth = logo.width * ratio
+            val drawHeight = logo.height * ratio
+            val dst = RectF(
+                left + (boxSize - drawWidth) / 2f,
+                top + (boxSize - drawHeight) / 2f,
+                left + (boxSize + drawWidth) / 2f,
+                top + (boxSize + drawHeight) / 2f
+            )
+            canvas.drawBitmap(logo, null, dst, Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true })
+        } finally {
+            runCatching { logo.recycle() }
+        }
     }
 
     private fun fitText(text: String, paint: Paint, maxWidth: Float): String {

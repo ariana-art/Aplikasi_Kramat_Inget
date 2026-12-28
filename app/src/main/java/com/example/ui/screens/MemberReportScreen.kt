@@ -109,6 +109,9 @@ import com.example.ui.components.buildDateGroups
 import com.example.ui.components.dateGroupedItems
 import com.example.ui.components.rememberExpandedDays
 import com.example.ui.pdf.MemberReportPdfExporter
+import com.example.ui.util.CompatibleAsyncImage
+import com.example.ui.util.CompatibleLocalImage
+import com.example.ui.util.DriveImageCompat
 import com.example.ui.util.WatermarkRenderer
 import com.example.ui.util.toWatermarkConfig
 import androidx.compose.ui.window.Dialog
@@ -163,6 +166,7 @@ fun MemberReportScreen(
     var pendingPhotoPath by rememberSaveable { mutableStateOf("") }
     var showForm by remember { mutableStateOf(false) }
     var previewReport by remember { mutableStateOf<MemberReport?>(null) }
+    var previewRemoteReport by remember { mutableStateOf<RemoteMemberReport?>(null) }
     var isSaving by remember { mutableStateOf(false) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var pickerTarget by remember { mutableStateOf<ReportPicker?>(null) }
@@ -322,14 +326,18 @@ fun MemberReportScreen(
                 )
             )
         }
-        val file = createReportCaptureFile(context)
-        pendingCameraFile = file
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file
-        )
-        takePicture.launch(uri)
+        runCatching {
+            val file = createReportCaptureFile(context)
+            pendingCameraFile = file
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+            takePicture.launch(uri)
+        }.onFailure { error ->
+            onMessage("Tidak bisa membuka kamera bawaan: ${error.message ?: "periksa izin kamera"}")
+        }
     }
 
     val villages = remember(rembugList) {
@@ -501,6 +509,7 @@ fun MemberReportScreen(
                     onToggle = { day ->
                         expandedLocals[day] = expandedLocals[day] != true
                     },
+                    keyPrefix = "local_report_date_",
                     itemKey = { report -> report.id }
                 ) { report ->
                     ReportRow(report = report, onClick = { previewReport = report })
@@ -555,17 +564,12 @@ fun MemberReportScreen(
                     onToggle = { day ->
                         expandedRemotes[day] = expandedRemotes[day] != true
                     },
+                    keyPrefix = "remote_report_date_",
                     itemKey = { remote -> "remote_" + remote.id }
                 ) { remote ->
                     RemoteReportRow(
                         remote = remote,
-                        onOpenPhoto = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, android.net.Uri.parse(remote.fotoUrl))
-                                )
-                            }
-                        }
+                        onOpenPhoto = { previewRemoteReport = remote }
                     )
                 }
             }
@@ -997,45 +1001,49 @@ fun MemberReportScreen(
                             }.getOrDefault(BillPurpose.TAGIHAN)
                             scope.launch {
                                 val saved = withContext(Dispatchers.IO) {
-                                    val source = WatermarkRenderer.loadBitmap(
-                                        photoPath,
-                                        maxSide = prefs.photoSizePreset.maxSide
-                                    )
-                                    if (source == null) {
+                                    try {
+                                        val source = WatermarkRenderer.loadBitmap(
+                                            photoPath,
+                                            maxSide = prefs.photoSizePreset.maxSide
+                                        )
+                                        if (source == null) {
+                                            null
+                                        } else {
+                                            val cfg = prefs.toWatermarkConfig()
+                                            val info = WatermarkRenderer.Info(
+                                                memberName = memberName,
+                                                rembugName = rembugName,
+                                                village = village,
+                                                address = address,
+                                                latitude = latitude,
+                                                longitude = longitude,
+                                                capturedAtMillis = System.currentTimeMillis()
+                                            )
+                                            val id = "rp_" + UUID.randomUUID().toString().take(10)
+                                            val watermarked = WatermarkRenderer.render(source, cfg, info)
+                                            val file = WatermarkRenderer.save(
+                                                context = context,
+                                                bitmap = watermarked,
+                                                id = id,
+                                                quality = prefs.photoSizePreset.jpegQuality
+                                            )
+                                            MemberReport(
+                                                id = id,
+                                                memberName = memberName.trim(),
+                                                memberCode = memberCode.trim(),
+                                                rembugName = rembugName.trim(),
+                                                village = village.trim(),
+                                                photoPath = file.absolutePath,
+                                                latitude = latitude,
+                                                longitude = longitude,
+                                                address = address,
+                                                capturedAtMillis = System.currentTimeMillis(),
+                                                note = note.trim(),
+                                                createdBy = activeAccount.displayName
+                                            )
+                                        }
+                                    } catch (_: Throwable) {
                                         null
-                                    } else {
-                                        val cfg = prefs.toWatermarkConfig()
-                                        val info = WatermarkRenderer.Info(
-                                            memberName = memberName,
-                                            rembugName = rembugName,
-                                            village = village,
-                                            address = address,
-                                            latitude = latitude,
-                                            longitude = longitude,
-                                            capturedAtMillis = System.currentTimeMillis()
-                                        )
-                                        val id = "rp_" + UUID.randomUUID().toString().take(10)
-                                        val watermarked = WatermarkRenderer.render(source, cfg, info)
-                                        val file = WatermarkRenderer.save(
-                                            context = context,
-                                            bitmap = watermarked,
-                                            id = id,
-                                            quality = prefs.photoSizePreset.jpegQuality
-                                        )
-                                        MemberReport(
-                                            id = id,
-                                            memberName = memberName.trim(),
-                                            memberCode = memberCode.trim(),
-                                            rembugName = rembugName.trim(),
-                                            village = village.trim(),
-                                            photoPath = file.absolutePath,
-                                            latitude = latitude,
-                                            longitude = longitude,
-                                            address = address,
-                                            capturedAtMillis = System.currentTimeMillis(),
-                                            note = note.trim(),
-                                            createdBy = activeAccount.displayName
-                                        )
                                     }
                                 }
 
@@ -1250,14 +1258,18 @@ fun MemberReportScreen(
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AsyncImage(
-                        model = File(report.photoPath),
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CompatibleLocalImage(
+                        filePath = report.photoPath,
                         contentDescription = "Report ${report.memberName}",
                         contentScale = ContentScale.Fit,
+                        targetSizePx = 1280,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(300.dp)
+                            .height(280.dp)
                             .clip(RoundedCornerShape(14.dp))
                     )
                     ReportDetailLine("Rembug", report.rembugName.ifBlank { "-" })
@@ -1280,9 +1292,7 @@ fun MemberReportScreen(
                     if (mapsUrl != null) {
                         TextButton(
                             onClick = {
-                                runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(mapsUrl)))
-                                }
+                                DriveImageCompat.openExternalUrl(context, mapsUrl, onMessage)
                             }
                         ) {
                             Icon(
@@ -1332,11 +1342,7 @@ fun MemberReportScreen(
                             )
                             if (report.photoUrl.isNotBlank()) {
                                 TextButton(onClick = {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(report.photoUrl))
-                                        )
-                                    }
+                                    DriveImageCompat.openExternalUrl(context, report.photoUrl, onMessage)
                                 }) { Text("Buka") }
                             } else {
                                 TextButton(onClick = {
@@ -1369,6 +1375,107 @@ fun MemberReportScreen(
                                     }
                                 }) { Text("Unggah") }
                             }
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    // --- Preview report petugas lain (dari spreadsheet/Drive) ---
+    previewRemoteReport?.let { remote ->
+        val remoteMapsUrl = remember(remote.koordinat, remote.alamat) {
+            remoteReportMapsUrl(remote)
+        }
+        AlertDialog(
+            onDismissRequest = { previewRemoteReport = null },
+            title = { Text(remote.anggota.ifBlank { "Report Anggota" }) },
+            confirmButton = {
+                TextButton(onClick = { previewRemoteReport = null }) { Text("Tutup") }
+            },
+            dismissButton = {
+                Row {
+                    IconButton(onClick = { shareRemoteReport(context, remote) }) {
+                        Icon(Icons.Filled.Share, contentDescription = "Bagikan")
+                    }
+                    if (remote.fotoUrl.isNotBlank()) {
+                        TextButton(onClick = {
+                            DriveImageCompat.openExternalUrl(context, remote.fotoUrl, onMessage)
+                        }) {
+                            Icon(
+                                imageVector = Icons.Filled.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Buka")
+                        }
+                    }
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CompatibleAsyncImage(
+                        rawUrl = remote.fotoUrl,
+                        contentDescription = "Report ${remote.anggota}",
+                        contentScale = ContentScale.Fit,
+                        targetSizePx = 1280,
+                        driveWidth = 1600,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                    ReportDetailLine("Rembug", remote.rembug.ifBlank { "-" })
+                    ReportDetailLine("Desa", remote.desa.ifBlank { "-" })
+                    ReportDetailLine("Waktu", remote.waktu.ifBlank { "-" })
+                    ReportDetailLine(
+                        label = "Koordinat",
+                        value = remote.koordinat.ifBlank { "-" },
+                        linkUrl = remoteMapsUrl
+                    )
+                    if (remote.alamat.isNotBlank()) {
+                        ReportDetailLine(
+                            label = "Alamat",
+                            value = remote.alamat,
+                            linkUrl = remoteMapsUrl
+                        )
+                    }
+                    if (remoteMapsUrl != null) {
+                        TextButton(
+                            onClick = {
+                                DriveImageCompat.openExternalUrl(context, remoteMapsUrl, onMessage)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LocationOn,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Buka di Google Maps")
+                        }
+                    }
+                    if (remote.keterangan.isNotBlank()) {
+                        ReportDetailLine("Keterangan", remote.keterangan)
+                    }
+                    ReportDetailLine("Petugas", remote.petugas.ifBlank { "-" })
+                    if (remote.fotoUrl.isNotBlank()) {
+                        TextButton(
+                            onClick = {
+                                DriveImageCompat.openExternalUrl(context, remote.fotoUrl, onMessage)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Buka Foto di Browser / Drive")
                         }
                     }
                 }
@@ -1878,10 +1985,12 @@ private fun RemoteReportRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            AsyncImage(
-                model = remote.fotoUrl,
-                contentDescription = null,
+            CompatibleAsyncImage(
+                rawUrl = remote.fotoUrl,
+                contentDescription = "Report ${remote.anggota}",
                 contentScale = ContentScale.Crop,
+                targetSizePx = 192,
+                driveWidth = 400,
                 modifier = Modifier
                     .size(54.dp)
                     .clip(RoundedCornerShape(10.dp))
@@ -1950,10 +2059,11 @@ private fun ReportRow(report: MemberReport, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            AsyncImage(
-                model = File(report.photoPath),
-                contentDescription = null,
+            CompatibleLocalImage(
+                filePath = report.photoPath,
+                contentDescription = "Report ${report.memberName}",
                 contentScale = ContentScale.Crop,
+                targetSizePx = 192,
                 modifier = Modifier
                     .size(64.dp)
                     .clip(RoundedCornerShape(12.dp))
@@ -2090,11 +2200,7 @@ private fun ReportDetailLine(label: String, value: String, linkUrl: String? = nu
             .then(
                 if (linkUrl != null) {
                     Modifier.clickable {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, android.net.Uri.parse(linkUrl))
-                            )
-                        }
+                        DriveImageCompat.openExternalUrl(context, linkUrl)
                     }
                 } else {
                     Modifier
@@ -2132,21 +2238,76 @@ private fun ReportDetailLine(label: String, value: String, linkUrl: String? = nu
  * supaya report petugas lain juga bisa dikelompokkan per tanggal.
  */
 private fun remoteDayMillis(raw: String): Long {
-    val text = raw.trim().replace('/', '-')
+    val text = raw.trim()
     if (text.isBlank()) return 0L
     val patterns = listOf(
         "yyyy-MM-dd HH:mm:ss",
         "yyyy-MM-dd HH:mm",
         "yyyy-MM-dd'T'HH:mm:ss",
-        "yyyy-MM-dd"
+        "yyyy-MM-dd",
+        "dd/MM/yyyy HH:mm:ss",
+        "dd/MM/yyyy HH:mm",
+        "dd/MM/yyyy",
+        "dd-MM-yyyy HH:mm",
+        "dd-MM-yyyy"
     )
     patterns.forEach { pattern ->
+        val normalized = if (pattern.startsWith("yyyy-MM-dd")) text.replace('/', '-') else text
         val parsed = runCatching {
-            SimpleDateFormat(pattern, Locale.US).parse(text)?.time ?: 0L
+            SimpleDateFormat(pattern, Locale.US).parse(normalized)?.time ?: 0L
         }.getOrDefault(0L)
         if (parsed > 0L) return parsed
     }
     return 0L
+}
+
+private fun remoteReportMapsUrl(remote: RemoteMemberReport): String? {
+    val coords = remote.koordinat.trim()
+    if (coords.isNotBlank() && coords != "-") {
+        val parts = coords.split(',').map { it.trim() }
+        val lat = parts.getOrNull(0)?.toDoubleOrNull()
+        val lng = parts.getOrNull(1)?.toDoubleOrNull()
+        if (lat != null && lng != null) {
+            return String.format(
+                Locale.US,
+                "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f",
+                lat,
+                lng
+            )
+        }
+    }
+    if (remote.alamat.isNotBlank()) {
+        val query = runCatching {
+            java.net.URLEncoder.encode(remote.alamat, "UTF-8")
+        }.getOrDefault(remote.alamat.replace(" ", "+"))
+        return "https://www.google.com/maps/search/?api=1&query=$query"
+    }
+    return null
+}
+
+private fun shareRemoteReport(context: Context, remote: RemoteMemberReport) {
+    val mapsUrl = remoteReportMapsUrl(remote)
+    val text = buildString {
+        appendLine("Report Anggota - Kramat Inget")
+        appendLine("Nama: ${remote.anggota.ifBlank { "-" }}")
+        appendLine("Rembug: ${remote.rembug.ifBlank { "-" }}")
+        appendLine("Desa: ${remote.desa.ifBlank { "-" }}")
+        if (remote.waktu.isNotBlank()) appendLine("Waktu: ${remote.waktu}")
+        if (remote.koordinat.isNotBlank()) appendLine("Koordinat: ${remote.koordinat}")
+        mapsUrl?.let { appendLine("Maps: $it") }
+        if (remote.alamat.isNotBlank()) appendLine("Alamat: ${remote.alamat}")
+        if (remote.keterangan.isNotBlank()) appendLine("Keterangan: ${remote.keterangan}")
+        appendLine("Petugas: ${remote.petugas.ifBlank { "-" }}")
+        if (remote.fotoUrl.isNotBlank()) append("Foto: ${DriveImageCompat.externalViewUrl(remote.fotoUrl)}")
+    }.trim()
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+        putExtra(Intent.EXTRA_SUBJECT, "Report ${remote.anggota.ifBlank { "Anggota" }}")
+    }
+    runCatching {
+        context.startActivity(Intent.createChooser(intent, "Bagikan report"))
+    }
 }
 
 private fun createReportCaptureFile(context: Context): File {
@@ -2159,14 +2320,16 @@ private fun copyIntoCapture(context: Context, uri: android.net.Uri): File? = run
     val target = createReportCaptureFile(context)
     context.contentResolver.openInputStream(uri)?.use { input ->
         target.outputStream().use { output -> input.copyTo(output) }
-    }
-    target
+    } ?: return null
+    if (!target.exists() || target.length() <= 0L) null else target
 }.getOrNull()
 
-private fun encodeFileBase64(file: File): String? = runCatching {
-    if (!file.exists()) return null
-    Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-}.getOrNull()
+private fun encodeFileBase64(file: File): String? = try {
+    if (!file.exists() || file.length() <= 0L) null
+    else Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
+} catch (_: Throwable) {
+    null
+}
 
 private fun utcPickerToLocalDay(utcMillis: Long): Long {
     val calendar = Calendar.getInstance()

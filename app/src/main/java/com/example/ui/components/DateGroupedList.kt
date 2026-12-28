@@ -190,6 +190,7 @@ fun <T> LazyListScope.dateGroupedItems(
     expandedDays: Map<Long, Boolean>,
     onToggle: (Long) -> Unit,
     emptyContent: (@Composable () -> Unit)? = null,
+    keyPrefix: String = "date_header_",
     itemKey: (T) -> Any,
     itemContent: @Composable (T) -> Unit
 ) {
@@ -199,7 +200,7 @@ fun <T> LazyListScope.dateGroupedItems(
     }
     groups.forEach { group ->
         val expanded = expandedDays[group.dayMillis] == true
-        item(key = "date_header_${group.dayMillis}") {
+        item(key = "${keyPrefix}${group.dayMillis}") {
             DateGroupHeader(
                 group = group,
                 expanded = expanded,
@@ -210,7 +211,7 @@ fun <T> LazyListScope.dateGroupedItems(
         if (expanded) {
             items(
                 count = group.items.size,
-                key = { index -> itemKey(group.items[index]) }
+                key = { index -> "${keyPrefix}${group.dayMillis}_item_${index}_${itemKey(group.items[index])}" }
             ) { index ->
                 Column(modifier = Modifier.padding(start = 6.dp)) {
                     itemContent(group.items[index])

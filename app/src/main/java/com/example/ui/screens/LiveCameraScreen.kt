@@ -142,7 +142,8 @@ fun LiveCameraScreen(
     DisposableEffect(Unit) {
         onDispose {
             runCatching {
-                ProcessCameraProvider.getInstance(context).get().unbindAll()
+                val future = ProcessCameraProvider.getInstance(context)
+                if (future.isDone) future.get().unbindAll()
             }
         }
     }
@@ -610,23 +611,29 @@ fun WatermarkedPhotoPreview(
         prefs.wmFooterText
     ) {
         bitmap = withContext(Dispatchers.Default) {
-            val source = WatermarkRenderer.loadBitmap(photoPath, maxSide = 900)
-                ?: return@withContext null
-            runCatching {
-                WatermarkRenderer.render(
-                    source = source,
-                    config = prefs.toWatermarkConfig(),
-                    info = WatermarkRenderer.Info(
-                        memberName = memberName,
-                        rembugName = rembugName,
-                        village = village,
-                        address = address,
-                        latitude = latitude,
-                        longitude = longitude,
-                        capturedAtMillis = System.currentTimeMillis()
+            try {
+                val source = WatermarkRenderer.loadBitmap(photoPath, maxSide = 900)
+                    ?: return@withContext null
+                try {
+                    WatermarkRenderer.render(
+                        source = source,
+                        config = prefs.toWatermarkConfig(),
+                        info = WatermarkRenderer.Info(
+                            memberName = memberName,
+                            rembugName = rembugName,
+                            village = village,
+                            address = address,
+                            latitude = latitude,
+                            longitude = longitude,
+                            capturedAtMillis = System.currentTimeMillis()
+                        )
                     )
-                )
-            }.getOrDefault(source)
+                } catch (_: Throwable) {
+                    source
+                }
+            } catch (_: Throwable) {
+                null
+            }
         }
     }
 

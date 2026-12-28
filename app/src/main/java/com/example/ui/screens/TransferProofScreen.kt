@@ -100,6 +100,8 @@ import com.example.data.model.startOfDayMillis
 import com.example.data.spreadsheet.GoogleSheetsOnlineSync
 import com.example.data.spreadsheet.RemoteBuktiTransfer
 import com.example.ui.pdf.TransferProofPdfExporter
+import com.example.ui.util.CompatibleAsyncImage
+import com.example.ui.util.DriveImageCompat
 import com.example.ui.viewmodel.TransferProofViewModel
 import kotlinx.coroutines.launch
 import java.io.File
@@ -290,6 +292,7 @@ fun TransferProofScreen(
             groups = proofGroups,
             expandedDays = expandedLocalDays,
             onToggle = { day -> expandedLocalDays[day] = expandedLocalDays[day] != true },
+            keyPrefix = "local_proof_date_",
             itemKey = { it.id }
         ) { proof ->
             TransferProofRow(
@@ -360,16 +363,13 @@ fun TransferProofScreen(
             groups = remoteProofGroups,
             expandedDays = expandedRemoteDays,
             onToggle = { day -> expandedRemoteDays[day] = expandedRemoteDays[day] != true },
+            keyPrefix = "remote_proof_date_",
             itemKey = { "remote_" + it.id }
         ) { remote ->
             RemoteProofRow(
                 remote = remote,
                 onOpenPhoto = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(remote.fotoUrl))
-                        )
-                    }
+                    DriveImageCompat.openExternalUrl(context, remote.fotoUrl)
                 }
             )
         }
@@ -1300,10 +1300,12 @@ private fun RemoteProofRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            AsyncImage(
-                model = remote.fotoUrl,
-                contentDescription = null,
+            CompatibleAsyncImage(
+                rawUrl = remote.fotoUrl,
+                contentDescription = "Bukti transfer ${remote.anggota}",
                 contentScale = ContentScale.Crop,
+                targetSizePx = 192,
+                driveWidth = 400,
                 modifier = Modifier
                     .size(54.dp)
                     .clip(RoundedCornerShape(10.dp))

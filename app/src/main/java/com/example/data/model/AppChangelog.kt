@@ -17,6 +17,18 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.18.1",
+            date = "28 Des 2026",
+            title = "Perbaikan crash rekap foto & kompatibilitas semua HP",
+            items = listOf(
+                "Perbaikan aplikasi keluar sendiri (force close) saat ada report anggota atau bukti transfer dari petugas lain di tanggal yang sama.",
+                "Pratinjau foto report petugas lain kini bisa dibuka langsung di dalam aplikasi lengkap dengan detail, link Google Maps, tombol Bagikan, dan Buka di Browser/Drive.",
+                "Fallback URL Google Drive otomatis (thumbnail, lh3, dan uc view) agar foto tampil stabil di lebih banyak jenis HP dan jaringan.",
+                "Konfigurasi gambar lintas perangkat (non-hardware bitmap, batas cache, dan batas decode) agar tidak crash di HP RAM kecil atau Android versi lama.",
+                "Pengaman memori (fallback RGB_565 & downsample logo) saat membuat watermark serta perbaikan pembersihan kamera."
+            )
+        ),
+        ChangelogEntry(
             version = "2.18.0",
             date = "27 Des 2026",
             title = "Kamera watermark langsung & daftar per tanggal",
