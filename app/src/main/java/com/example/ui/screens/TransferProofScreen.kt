@@ -501,7 +501,12 @@ fun TransferProofScreen(
             onDismiss = { if (!isGeneratingPdf) showPdfDialog = false },
             onPrint = { opts ->
                 generatePdf(opts) { file ->
-                    TransferProofPdfExporter.printPdf(context, file, "Rekap Bukti Transfer")
+                    TransferProofPdfExporter.printPdf(
+                        context = context,
+                        file = file,
+                        jobName = "Rekap Bukti Transfer",
+                        landscape = opts.landscape
+                    )
                 }
             },
             onOpenPdf = { opts ->

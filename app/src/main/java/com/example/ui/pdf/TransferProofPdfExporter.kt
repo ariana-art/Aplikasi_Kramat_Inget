@@ -46,9 +46,13 @@ object TransferProofPdfExporter {
         val showRembug: Boolean = true
     )
 
-    private const val A4_WIDTH = 595
-    private const val A4_HEIGHT = 842
+    private const val F4_WIDTH = 609   // 215 mm (72 pt/in)
+    private const val F4_HEIGHT = 935  // 330 mm (72 pt/in)
+    private const val F4_WIDTH_MILS = 8465   // 215 mm in mils
+    private const val F4_HEIGHT_MILS = 12992 // 330 mm in mils
     private const val MARGIN = 26f
+    private const val PHOTO_ROW_HEIGHT_LANDSCAPE = 200f
+    private const val PHOTO_ROW_HEIGHT_PORTRAIT = 190f
 
     fun buildPdf(
         context: Context,
@@ -56,8 +60,8 @@ object TransferProofPdfExporter {
         filterLabel: String,
         options: Options
     ): File {
-        val pageW = if (options.landscape) A4_HEIGHT else A4_WIDTH
-        val pageH = if (options.landscape) A4_WIDTH else A4_HEIGHT
+        val pageW = if (options.landscape) F4_HEIGHT else F4_WIDTH
+        val pageH = if (options.landscape) F4_WIDTH else F4_HEIGHT
         val contentW = pageW - (MARGIN * 2)
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -76,11 +80,11 @@ object TransferProofPdfExporter {
         }
         val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#1F2937")
-            textSize = 8.5f
+            textSize = 9f
         }
         val smallPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#6B7B76")
-            textSize = 7.5f
+            textSize = 8f
         }
         val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#DCE7E2")
@@ -91,7 +95,11 @@ object TransferProofPdfExporter {
         val photoBgPaint = Paint().apply { color = Color.parseColor("#EEF4F1") }
 
         val columns = buildColumns(contentW, options)
-        val rowHeight = if (options.includePhotos) 52f else 30f
+        val rowHeight = if (options.includePhotos) {
+            if (options.landscape) PHOTO_ROW_HEIGHT_LANDSCAPE else PHOTO_ROW_HEIGHT_PORTRAIT
+        } else {
+            30f
+        }
         val tableHeaderHeight = 22f
         val generatedAt = SimpleDateFormat("dd MMM yyyy HH:mm", Locale.forLanguageTag("id-ID"))
             .format(Date())
@@ -166,7 +174,7 @@ object TransferProofPdfExporter {
             }
 
             var x = MARGIN
-            val baseline = rowTop + 14f
+            val baseline = if (options.includePhotos) rowTop + (rowHeight / 2f) + 3f else rowTop + 14f
             canvas.drawText((index + 1).toString(), x + 4f, baseline, cellPaint)
             x += columns.noWidth
 
@@ -184,14 +192,15 @@ object TransferProofPdfExporter {
                 )
                 x += columns.rembugWidth
             }
+            val nameBaseline = if (proof.createdBy.isNotBlank()) baseline - 5f else baseline
             canvas.drawText(
                 clip(proof.memberName.ifBlank { "-" }, cellPaint, columns.nameWidth - 6f),
-                x + 4f, baseline, cellPaint
+                x + 4f, nameBaseline, cellPaint
             )
             if (proof.createdBy.isNotBlank()) {
                 canvas.drawText(
                     clip("Petugas: ${proof.createdBy}", smallPaint, columns.nameWidth - 6f),
-                    x + 4f, baseline + 10f, smallPaint
+                    x + 4f, nameBaseline + 12f, smallPaint
                 )
             }
             x += columns.nameWidth
@@ -265,8 +274,12 @@ object TransferProofPdfExporter {
     )
 
     private fun buildColumns(contentW: Float, options: Options): Columns {
-        val noWidth = 24f
-        val photoWidth = if (options.includePhotos) 130f else 0f
+        val noWidth = 26f
+        val photoWidth = if (options.includePhotos) {
+            if (options.landscape) 240f else 175f
+        } else {
+            0f
+        }
         val rest = contentW - noWidth - photoWidth
         val villageWidth = if (options.showVillage) rest * 0.17f else 0f
         val rembugWidth = if (options.showRembug) rest * 0.22f else 0f
@@ -282,11 +295,12 @@ object TransferProofPdfExporter {
     }
 
     private fun drawPhoto(canvas: Canvas, path: String, photoUrl: String, target: Rect) {
+        val decodeTarget = maxOf(target.width(), target.height()).coerceAtLeast(1) * 2
         val localBitmap = if (path.isNotBlank()) {
-            runCatching { decodeScaled(path, target.width()) }.getOrNull()
+            runCatching { decodeScaled(path, decodeTarget) }.getOrNull()
         } else null
         val bitmap = localBitmap ?: if (photoUrl.isNotBlank()) {
-            runCatching { DriveImageCompat.downloadScaledBitmap(photoUrl, target.width()) }.getOrNull()
+            runCatching { DriveImageCompat.downloadScaledBitmap(photoUrl, decodeTarget) }.getOrNull()
         } else null
         if (bitmap == null) {
             drawPhotoPlaceholder(canvas, target)
@@ -336,7 +350,7 @@ object TransferProofPdfExporter {
         // Fungsi ini dipertahankan agar mudah dikembangkan (mis. stamp watermark).
     }
 
-    fun printPdf(context: Context, file: File, jobName: String) {
+    fun printPdf(context: Context, file: File, jobName: String, landscape: Boolean = true) {
         val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager ?: return
         val adapter = object : PrintDocumentAdapter() {
             override fun onLayout(
@@ -374,7 +388,17 @@ object TransferProofPdfExporter {
                 }
             }
         }
-        printManager.print(jobName, adapter, PrintAttributes.Builder().build())
+        val baseF4 = PrintAttributes.MediaSize(
+            "ISO_F4_FOLIO",
+            "F4 / Folio (215 × 330 mm)",
+            F4_WIDTH_MILS,
+            F4_HEIGHT_MILS
+        )
+        val mediaSize = if (landscape) baseF4.asLandscape() else baseF4.asPortrait()
+        val attributes = PrintAttributes.Builder()
+            .setMediaSize(mediaSize)
+            .build()
+        printManager.print(jobName, adapter, attributes)
     }
 
     fun sharePdf(context: Context, file: File, title: String) {

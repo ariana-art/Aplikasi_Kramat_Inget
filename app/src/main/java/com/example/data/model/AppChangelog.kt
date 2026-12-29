@@ -17,6 +17,17 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.20.1",
+            date = "29 Des 2026",
+            title = "Perbesar foto bukti transfer PDF & format kertas F4",
+            items = listOf(
+                "Ukuran halaman PDF Rekap Bukti Transfer kini menggunakan format F4 / Folio (215 × 330 mm).",
+                "Foto bukti diperbesar signifikan (tinggi baris 200 pt landscape / 190 pt portrait, lebar kolom 240 pt / 175 pt) agar jelas terbaca saat dicetak.",
+                "Resolusi decode foto ditingkatkan mengikuti sisi terbesar kotak foto sehingga tetap tajam saat diprint.",
+                "Teks pada baris tabel diratakan di tengah secara vertikal sejajar dengan foto, dan dialog Print otomatis memilih kertas F4 sesuai orientasi."
+            )
+        ),
+        ChangelogEntry(
             version = "2.20.0",
             date = "29 Des 2026",
             title = "Notifikasi pengingat 15 menit sebelum jam tempo",
