@@ -91,24 +91,24 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Build APK (Debug)
+      - name: Build APK (Release)
         run: |
           if [ -f ./gradlew ] && [ -f ./gradle/wrapper/gradle-wrapper.jar ]; then
             echo "Menggunakan Gradle Wrapper (./gradlew)..."
             sed -i 's/\r$//' ./gradlew
             chmod +x ./gradlew
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            ./gradlew :app:assembleRelease --no-daemon --stacktrace
           else
             echo "gradlew atau gradle-wrapper.jar tidak ditemukan di repo; menggunakan Gradle 9.3.1..."
             ls -la
-            gradle :app:assembleDebug --no-daemon --stacktrace
+            gradle :app:assembleRelease --no-daemon --stacktrace
           fi
 
       - name: Upload APK agar bisa didownload
         uses: actions/upload-artifact@v4
         with:
           name: Aplikasi-Kramat-Inget-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -116,6 +116,6 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: app/build/outputs/apk/release/app-release.apk
           generate_release_notes: true
           make_latest: "true"
