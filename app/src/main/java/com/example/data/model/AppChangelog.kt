@@ -17,6 +17,17 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.20.0",
+            date = "29 Des 2026",
+            title = "Notifikasi pengingat 15 menit sebelum jam tempo",
+            items = listOf(
+                "Semua pengingat (Tagihan, Kunjungan, Rembug harian/mingguan, dan Ringkasan Harian) kini otomatis mengirim notifikasi awal 15 menit sebelum jam tempo yang ditentukan.",
+                "Judul notifikasi awal menampilkan '15 Menit Lagi' agar mudah dibedakan dari notifikasi tepat waktu.",
+                "ID notifikasi awal dipisahkan sehingga tidak menimpa notifikasi utama dan jadwal Rembug tetap berjalan normal.",
+                "Membatalkan atau menandai selesai suatu pengingat otomatis membatalkan notifikasi 15 menit sebelumnya."
+            )
+        ),
+        ChangelogEntry(
             version = "2.19.0",
             date = "28 Des 2026",
             title = "Print PDF otomatis sertakan semua petugas",

@@ -64,14 +64,19 @@ object ReminderScheduler {
     const val EXTRA_OPEN_BILL_ID = "open_bill_id"
     const val EXTRA_OPEN_CHAT = "open_team_chat"
     const val EXTRA_NOTIF_ID = "extra_notif_id"
+    const val EXTRA_IS_PRE_REMINDER = "extra_is_pre_reminder"
 
     private const val DAILY_SUMMARY_REQUEST_CODE = 900_001
     private const val BACKGROUND_SYNC_REQUEST_CODE = 900_002
+    private const val DAILY_SUMMARY_PRE15_REQUEST_CODE = 900_003
+    const val PRE_REMINDER_OFFSET_MS = 15L * 60_000L
     private const val ADMIN_ADVANCE_OFFSET_MS = 30L * 60_000L
     private const val TAG = "ReminderScheduler"
     private const val ALARM_PREFS_NAME = "kramat_inget_alarm_registry"
     private const val KEY_BILL_CODES = "bill_request_codes"
+    private const val KEY_BILL_PRE15_CODES = "bill_pre15_request_codes"
     private const val KEY_REMBUG_CODES = "rembug_request_codes"
+    private const val KEY_REMBUG_PRE15_CODES = "rembug_pre15_request_codes"
     private const val KEY_ADMIN_ADVANCE_CODES = "admin_advance_request_codes"
     private const val KEY_ORPHAN_CLEANUP_DONE_V1 = "orphan_alarm_cleanup_v1"
 
@@ -80,7 +85,9 @@ object ReminderScheduler {
     private const val MAX_ADMIN_ADVANCE_ALARMS = 40
 
     private val scheduledBillSignatures = mutableMapOf<Int, String>()
+    private val scheduledBillPre15Signatures = mutableMapOf<Int, String>()
     private val scheduledRembugSignatures = mutableMapOf<Int, String>()
+    private val scheduledRembugPre15Signatures = mutableMapOf<Int, String>()
     private val scheduledAdminAdvanceSignatures = mutableMapOf<Int, String>()
     private val alarmLock = Any()
 
@@ -392,6 +399,32 @@ object ReminderScheduler {
         }
     }
 
+    internal fun computePreReminderTriggerMillis(
+        targetMillis: Long,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long? {
+        if (targetMillis <= 0L) return null
+        val preTrigger = targetMillis - PRE_REMINDER_OFFSET_MS
+        return if (preTrigger > nowMillis) preTrigger else null
+    }
+
+    internal fun billPre15RequestCode(billId: String): Int =
+        ("pre15_bill_$billId").hashCode() and 0x7FFFFFFF
+
+    internal fun rembugPre15RequestCode(rembugId: String): Int =
+        ("pre15_rmb_$rembugId").hashCode() and 0x7FFFFFFF
+
+    internal fun buildBillPreReminderContent(bill: Bill): Pair<String, String> {
+        val purposeLabel = bill.parsedPurpose.label
+        val amountPart = if (bill.amount > 0L) " • ${formatRupiah(bill.amount)}" else ""
+        val villagePart = if (bill.village.isNotBlank()) " (${bill.village})" else ""
+        val cal = Calendar.getInstance().apply { timeInMillis = bill.reminderTimeMillis }
+        val timeText = formatTimeHM(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+        val title = "15 Menit Lagi ($purposeLabel): ${bill.memberName}"
+        val message = "${bill.groupName}$villagePart$amountPart • Pukul $timeText (${formatShortDate(bill.dueDateMillis)})"
+        return title to message
+    }
+
     fun scheduleBillReminder(context: Context, bill: Bill, ensureChannels: Boolean = true) {
         if (ensureChannels) ensureNotificationChannels(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -419,6 +452,7 @@ object ReminderScheduler {
             putExtra(EXTRA_PHONE, bill.memberPhone)
             putExtra(EXTRA_TITLE, title)
             putExtra(EXTRA_MESSAGE, message)
+            putExtra(EXTRA_IS_PRE_REMINDER, false)
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
@@ -431,6 +465,41 @@ object ReminderScheduler {
                 scheduledBillSignatures[requestCode] = "${bill.reminderTimeMillis}|${title.hashCode()}|${message.hashCode()}"
                 val tracked = readCodeSet(context, KEY_BILL_CODES)
                 if (tracked.add(requestCode)) writeCodeSet(context, KEY_BILL_CODES, tracked)
+            }
+        }
+
+        // 15-minute pre-reminder
+        val preCode = billPre15RequestCode(bill.id)
+        val preTrigger = computePreReminderTriggerMillis(bill.reminderTimeMillis, now)
+        if (preTrigger != null) {
+            val (preTitle, preMessage) = buildBillPreReminderContent(bill)
+            val preIntent = Intent(context, BillReminderReceiver::class.java).apply {
+                putExtra(EXTRA_TYPE, TYPE_BILL)
+                putExtra(EXTRA_BILL_ID, bill.id)
+                putExtra(EXTRA_PHONE, bill.memberPhone)
+                putExtra(EXTRA_TITLE, preTitle)
+                putExtra(EXTRA_MESSAGE, preMessage)
+                putExtra(EXTRA_IS_PRE_REMINDER, true)
+            }
+            val prePendingIntent = PendingIntent.getBroadcast(
+                context,
+                preCode,
+                preIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (scheduleCompat(alarmManager, preTrigger, prePendingIntent)) {
+                synchronized(alarmLock) {
+                    scheduledBillPre15Signatures[preCode] = "$preTrigger|${preTitle.hashCode()}|${preMessage.hashCode()}"
+                    val trackedPre = readCodeSet(context, KEY_BILL_PRE15_CODES)
+                    if (trackedPre.add(preCode)) writeCodeSet(context, KEY_BILL_PRE15_CODES, trackedPre)
+                }
+            }
+        } else {
+            cancelByRequestCode(context, alarmManager, preCode)
+            synchronized(alarmLock) {
+                scheduledBillPre15Signatures.remove(preCode)
+                val trackedPre = readCodeSet(context, KEY_BILL_PRE15_CODES)
+                if (trackedPre.remove(preCode)) writeCodeSet(context, KEY_BILL_PRE15_CODES, trackedPre)
             }
         }
     }
@@ -466,11 +535,16 @@ object ReminderScheduler {
     fun cancelBillReminder(context: Context, billId: String) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val requestCode = billId.hashCode() and 0x7FFFFFFF
+        val preCode = billPre15RequestCode(billId)
         cancelByRequestCode(context, alarmManager, requestCode)
+        cancelByRequestCode(context, alarmManager, preCode)
         synchronized(alarmLock) {
             scheduledBillSignatures.remove(requestCode)
+            scheduledBillPre15Signatures.remove(preCode)
             val tracked = readCodeSet(context, KEY_BILL_CODES)
             if (tracked.remove(requestCode)) writeCodeSet(context, KEY_BILL_CODES, tracked)
+            val trackedPre = readCodeSet(context, KEY_BILL_PRE15_CODES)
+            if (trackedPre.remove(preCode)) writeCodeSet(context, KEY_BILL_PRE15_CODES, trackedPre)
         }
     }
 
@@ -485,6 +559,11 @@ object ReminderScheduler {
             .sortedBy { it.reminderTimeMillis }
             .take(MAX_BILL_ALARMS)
         val desiredCodes = desiredBills.map { it.id.hashCode() and 0x7FFFFFFF }.toSet()
+        val desiredPreItems = desiredBills.mapNotNull { bill ->
+            val preTrigger = computePreReminderTriggerMillis(bill.reminderTimeMillis, now)
+            if (preTrigger != null) Triple(bill, billPre15RequestCode(bill.id), preTrigger) else null
+        }
+        val desiredPreCodes = desiredPreItems.map { it.second }.toSet()
 
         val previousTracked = readCodeSet(context, KEY_BILL_CODES)
         val staleCodes = previousTracked - desiredCodes
@@ -492,11 +571,22 @@ object ReminderScheduler {
             cancelByRequestCode(context, alarmManager, code)
             synchronized(alarmLock) { scheduledBillSignatures.remove(code) }
         }
+        val previousPreTracked = readCodeSet(context, KEY_BILL_PRE15_CODES)
+        val stalePreCodes = previousPreTracked - desiredPreCodes
+        stalePreCodes.forEach { code ->
+            cancelByRequestCode(context, alarmManager, code)
+            synchronized(alarmLock) { scheduledBillPre15Signatures.remove(code) }
+        }
         bills.forEach { bill ->
             val code = bill.id.hashCode() and 0x7FFFFFFF
             if (code !in desiredCodes && code !in staleCodes) {
                 cancelByRequestCode(context, alarmManager, code)
                 synchronized(alarmLock) { scheduledBillSignatures.remove(code) }
+            }
+            val preCode = billPre15RequestCode(bill.id)
+            if (preCode !in desiredPreCodes && preCode !in stalePreCodes) {
+                cancelByRequestCode(context, alarmManager, preCode)
+                synchronized(alarmLock) { scheduledBillPre15Signatures.remove(preCode) }
             }
         }
 
@@ -520,6 +610,7 @@ object ReminderScheduler {
                 putExtra(EXTRA_PHONE, bill.memberPhone)
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_MESSAGE, message)
+                putExtra(EXTRA_IS_PRE_REMINDER, false)
             }
             val pendingIntent = PendingIntent.getBroadcast(
                 context,
@@ -536,6 +627,38 @@ object ReminderScheduler {
             }
         }
         writeCodeSet(context, KEY_BILL_CODES, activeCodes)
+
+        val activePreCodes = mutableSetOf<Int>()
+        for ((bill, preCode, preTrigger) in desiredPreItems) {
+            val (preTitle, preMessage) = buildBillPreReminderContent(bill)
+            val preSig = "$preTrigger|${preTitle.hashCode()}|${preMessage.hashCode()}"
+            val unchanged = synchronized(alarmLock) { scheduledBillPre15Signatures[preCode] == preSig }
+            if (unchanged) {
+                activePreCodes.add(preCode)
+                continue
+            }
+            val preIntent = Intent(context, BillReminderReceiver::class.java).apply {
+                putExtra(EXTRA_TYPE, TYPE_BILL)
+                putExtra(EXTRA_BILL_ID, bill.id)
+                putExtra(EXTRA_PHONE, bill.memberPhone)
+                putExtra(EXTRA_TITLE, preTitle)
+                putExtra(EXTRA_MESSAGE, preMessage)
+                putExtra(EXTRA_IS_PRE_REMINDER, true)
+            }
+            val prePendingIntent = PendingIntent.getBroadcast(
+                context,
+                preCode,
+                preIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (scheduleCompat(alarmManager, preTrigger, prePendingIntent)) {
+                activePreCodes.add(preCode)
+                synchronized(alarmLock) { scheduledBillPre15Signatures[preCode] = preSig }
+            } else {
+                break
+            }
+        }
+        writeCodeSet(context, KEY_BILL_PRE15_CODES, activePreCodes)
     }
 
     /**
@@ -638,14 +761,19 @@ object ReminderScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val tracked = readCodeSet(context, KEY_BILL_CODES)
         tracked.forEach { code -> cancelByRequestCode(context, alarmManager, code) }
+        val trackedPre = readCodeSet(context, KEY_BILL_PRE15_CODES)
+        trackedPre.forEach { code -> cancelByRequestCode(context, alarmManager, code) }
         bills.forEach { bill ->
             val code = bill.id.hashCode() and 0x7FFFFFFF
             cancelByRequestCode(context, alarmManager, code)
+            cancelByRequestCode(context, alarmManager, billPre15RequestCode(bill.id))
         }
         synchronized(alarmLock) {
             scheduledBillSignatures.clear()
+            scheduledBillPre15Signatures.clear()
         }
         writeCodeSet(context, KEY_BILL_CODES, emptySet())
+        writeCodeSet(context, KEY_BILL_PRE15_CODES, emptySet())
     }
 
     fun clearAllAccountNotificationsAndAlarms(context: Context) {
@@ -654,6 +782,7 @@ object ReminderScheduler {
         clearAllAdminAdvanceAlarms(context)
         clearAllRembugAlarms(context)
         cancelByRequestCode(context, alarmManager, DAILY_SUMMARY_REQUEST_CODE)
+        cancelByRequestCode(context, alarmManager, DAILY_SUMMARY_PRE15_REQUEST_CODE)
         runCatching { NotificationManagerCompat.from(context).cancelAll() }
     }
 
@@ -707,6 +836,29 @@ object ReminderScheduler {
         return title to message
     }
 
+    internal fun buildRembugPreReminderContent(rembug: Rembug): Pair<String, String> {
+        val locationPart = if (rembug.location.isNotBlank()) " di ${rembug.location}" else ""
+        val title = "15 Menit Lagi (Rembug): ${rembug.name}"
+        val message = if (isDailyRembug(rembug.meetingDay)) {
+            "Pengingat harian pukul ${rembug.meetingTime}$locationPart dalam 15 menit. Pastikan jadwal & tagihan anggota sudah siap."
+        } else {
+            "Hari ${rembug.meetingDay} pukul ${rembug.meetingTime}$locationPart dalam 15 menit. Pastikan tagihan anggota sudah siap."
+        }
+        return title to message
+    }
+
+    internal fun buildDailySummaryPreReminderContent(
+        hour: Int,
+        minute: Int,
+        pendingCount: Int,
+        overdueCount: Int
+    ): Pair<String, String> {
+        val timeText = formatTimeHM(hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+        val title = "15 Menit Lagi: Ringkasan Harian Kramat Inget"
+        val message = "Ringkasan harian pukul $timeText: ada $pendingCount pengingat aktif ($overdueCount lewat tempo)."
+        return title to message
+    }
+
     fun scheduleRembugReminder(context: Context, rembug: Rembug, ensureChannels: Boolean = true) {
         if (ensureChannels) ensureNotificationChannels(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -722,6 +874,7 @@ object ReminderScheduler {
             putExtra(EXTRA_REMBUG_ID, rembug.id)
             putExtra(EXTRA_TITLE, title)
             putExtra(EXTRA_MESSAGE, message)
+            putExtra(EXTRA_IS_PRE_REMINDER, false)
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
@@ -736,16 +889,55 @@ object ReminderScheduler {
                 if (tracked.add(requestCode)) writeCodeSet(context, KEY_REMBUG_CODES, tracked)
             }
         }
+
+        // 15-minute pre-reminder
+        val preCode = rembugPre15RequestCode(rembug.id)
+        val preTrigger = computePreReminderTriggerMillis(triggerMillis)
+        if (preTrigger != null) {
+            val (preTitle, preMessage) = buildRembugPreReminderContent(rembug)
+            val preIntent = Intent(context, BillReminderReceiver::class.java).apply {
+                putExtra(EXTRA_TYPE, TYPE_REMBUG)
+                putExtra(EXTRA_REMBUG_ID, rembug.id)
+                putExtra(EXTRA_TITLE, preTitle)
+                putExtra(EXTRA_MESSAGE, preMessage)
+                putExtra(EXTRA_IS_PRE_REMINDER, true)
+            }
+            val prePendingIntent = PendingIntent.getBroadcast(
+                context,
+                preCode,
+                preIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (scheduleCompat(alarmManager, preTrigger, prePendingIntent)) {
+                synchronized(alarmLock) {
+                    scheduledRembugPre15Signatures[preCode] = "$preTrigger|${preTitle.hashCode()}|${preMessage.hashCode()}"
+                    val trackedPre = readCodeSet(context, KEY_REMBUG_PRE15_CODES)
+                    if (trackedPre.add(preCode)) writeCodeSet(context, KEY_REMBUG_PRE15_CODES, trackedPre)
+                }
+            }
+        } else {
+            cancelByRequestCode(context, alarmManager, preCode)
+            synchronized(alarmLock) {
+                scheduledRembugPre15Signatures.remove(preCode)
+                val trackedPre = readCodeSet(context, KEY_REMBUG_PRE15_CODES)
+                if (trackedPre.remove(preCode)) writeCodeSet(context, KEY_REMBUG_PRE15_CODES, trackedPre)
+            }
+        }
     }
 
     fun cancelRembugReminder(context: Context, rembugId: String) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val requestCode = ("rmb_$rembugId").hashCode() and 0x7FFFFFFF
+        val preCode = rembugPre15RequestCode(rembugId)
         cancelByRequestCode(context, alarmManager, requestCode)
+        cancelByRequestCode(context, alarmManager, preCode)
         synchronized(alarmLock) {
             scheduledRembugSignatures.remove(requestCode)
+            scheduledRembugPre15Signatures.remove(preCode)
             val tracked = readCodeSet(context, KEY_REMBUG_CODES)
             if (tracked.remove(requestCode)) writeCodeSet(context, KEY_REMBUG_CODES, tracked)
+            val trackedPre = readCodeSet(context, KEY_REMBUG_PRE15_CODES)
+            if (trackedPre.remove(preCode)) writeCodeSet(context, KEY_REMBUG_PRE15_CODES, trackedPre)
         }
     }
 
@@ -754,15 +946,21 @@ object ReminderScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         resetOrphanedAlarmsOnceIfNeeded(context, alarmManager)
 
+        val now = System.currentTimeMillis()
         val desiredItems = rembugList
             .filter { it.reminderEnabled }
             .map { rembug ->
-                val triggerMillis = computeNextRembugMeetingMillis(rembug.meetingDay, rembug.meetingTime)
+                val triggerMillis = computeNextRembugMeetingMillis(rembug.meetingDay, rembug.meetingTime, now)
                 Triple(rembug, ("rmb_${rembug.id}").hashCode() and 0x7FFFFFFF, triggerMillis)
             }
             .sortedBy { it.third }
             .take(MAX_REMBUG_ALARMS)
         val desiredCodes = desiredItems.map { it.second }.toSet()
+        val desiredPreItems = desiredItems.mapNotNull { (rembug, _, triggerMillis) ->
+            val preTrigger = computePreReminderTriggerMillis(triggerMillis, now)
+            if (preTrigger != null) Triple(rembug, rembugPre15RequestCode(rembug.id), preTrigger) else null
+        }
+        val desiredPreCodes = desiredPreItems.map { it.second }.toSet()
 
         val previousTracked = readCodeSet(context, KEY_REMBUG_CODES)
         val staleCodes = previousTracked - desiredCodes
@@ -770,11 +968,22 @@ object ReminderScheduler {
             cancelByRequestCode(context, alarmManager, code)
             synchronized(alarmLock) { scheduledRembugSignatures.remove(code) }
         }
+        val previousPreTracked = readCodeSet(context, KEY_REMBUG_PRE15_CODES)
+        val stalePreCodes = previousPreTracked - desiredPreCodes
+        stalePreCodes.forEach { code ->
+            cancelByRequestCode(context, alarmManager, code)
+            synchronized(alarmLock) { scheduledRembugPre15Signatures.remove(code) }
+        }
         rembugList.forEach { rembug ->
             val code = ("rmb_${rembug.id}").hashCode() and 0x7FFFFFFF
             if (code !in desiredCodes && code !in staleCodes) {
                 cancelByRequestCode(context, alarmManager, code)
                 synchronized(alarmLock) { scheduledRembugSignatures.remove(code) }
+            }
+            val preCode = rembugPre15RequestCode(rembug.id)
+            if (preCode !in desiredPreCodes && preCode !in stalePreCodes) {
+                cancelByRequestCode(context, alarmManager, preCode)
+                synchronized(alarmLock) { scheduledRembugPre15Signatures.remove(preCode) }
             }
         }
 
@@ -792,6 +1001,7 @@ object ReminderScheduler {
                 putExtra(EXTRA_REMBUG_ID, rembug.id)
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_MESSAGE, message)
+                putExtra(EXTRA_IS_PRE_REMINDER, false)
             }
             val pendingIntent = PendingIntent.getBroadcast(
                 context,
@@ -808,20 +1018,56 @@ object ReminderScheduler {
             }
         }
         writeCodeSet(context, KEY_REMBUG_CODES, activeCodes)
+
+        val activePreCodes = mutableSetOf<Int>()
+        for ((rembug, preCode, preTrigger) in desiredPreItems) {
+            val (preTitle, preMessage) = buildRembugPreReminderContent(rembug)
+            val preSig = "$preTrigger|${preTitle.hashCode()}|${preMessage.hashCode()}"
+            val unchanged = synchronized(alarmLock) { scheduledRembugPre15Signatures[preCode] == preSig }
+            if (unchanged) {
+                activePreCodes.add(preCode)
+                continue
+            }
+            val preIntent = Intent(context, BillReminderReceiver::class.java).apply {
+                putExtra(EXTRA_TYPE, TYPE_REMBUG)
+                putExtra(EXTRA_REMBUG_ID, rembug.id)
+                putExtra(EXTRA_TITLE, preTitle)
+                putExtra(EXTRA_MESSAGE, preMessage)
+                putExtra(EXTRA_IS_PRE_REMINDER, true)
+            }
+            val prePendingIntent = PendingIntent.getBroadcast(
+                context,
+                preCode,
+                preIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (scheduleCompat(alarmManager, preTrigger, prePendingIntent)) {
+                activePreCodes.add(preCode)
+                synchronized(alarmLock) { scheduledRembugPre15Signatures[preCode] = preSig }
+            } else {
+                break
+            }
+        }
+        writeCodeSet(context, KEY_REMBUG_PRE15_CODES, activePreCodes)
     }
 
     fun clearAllRembugAlarms(context: Context, rembugList: List<Rembug> = emptyList()) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val tracked = readCodeSet(context, KEY_REMBUG_CODES)
         tracked.forEach { code -> cancelByRequestCode(context, alarmManager, code) }
+        val trackedPre = readCodeSet(context, KEY_REMBUG_PRE15_CODES)
+        trackedPre.forEach { code -> cancelByRequestCode(context, alarmManager, code) }
         rembugList.forEach { r ->
             val code = ("rmb_${r.id}").hashCode() and 0x7FFFFFFF
             cancelByRequestCode(context, alarmManager, code)
+            cancelByRequestCode(context, alarmManager, rembugPre15RequestCode(r.id))
         }
         synchronized(alarmLock) {
             scheduledRembugSignatures.clear()
+            scheduledRembugPre15Signatures.clear()
         }
         writeCodeSet(context, KEY_REMBUG_CODES, emptySet())
+        writeCodeSet(context, KEY_REMBUG_PRE15_CODES, emptySet())
     }
 
     fun scheduleDailySummary(
@@ -841,6 +1087,7 @@ object ReminderScheduler {
                 EXTRA_MESSAGE,
                 "Ada $pendingCount pengingat aktif ($overdueCount lewat tempo) yang siap ditindaklanjuti hari ini."
             )
+            putExtra(EXTRA_IS_PRE_REMINDER, false)
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
@@ -849,17 +1096,33 @@ object ReminderScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val (preTitle, preMessage) = buildDailySummaryPreReminderContent(hour, minute, pendingCount, overdueCount)
+        val preIntent = Intent(context, BillReminderReceiver::class.java).apply {
+            putExtra(EXTRA_TYPE, TYPE_SUMMARY)
+            putExtra(EXTRA_TITLE, preTitle)
+            putExtra(EXTRA_MESSAGE, preMessage)
+            putExtra(EXTRA_IS_PRE_REMINDER, true)
+        }
+        val prePendingIntent = PendingIntent.getBroadcast(
+            context,
+            DAILY_SUMMARY_PRE15_REQUEST_CODE,
+            preIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         if (!enabled) {
             alarmManager.cancel(pendingIntent)
+            alarmManager.cancel(prePendingIntent)
             return
         }
 
+        val now = System.currentTimeMillis()
         val cal = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
             set(Calendar.MINUTE, minute.coerceIn(0, 59))
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-            if (timeInMillis <= System.currentTimeMillis()) {
+            if (timeInMillis <= now) {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
         }
@@ -873,6 +1136,23 @@ object ReminderScheduler {
             )
         }.onFailure { err ->
             Log.w(TAG, "Failed to schedule daily summary alarm", err)
+        }
+
+        val preCal = Calendar.getInstance().apply {
+            timeInMillis = cal.timeInMillis - PRE_REMINDER_OFFSET_MS
+            while (timeInMillis <= now) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+        runCatching {
+            alarmManager.setInexactRepeating(
+                AlarmManager.RTC_WAKEUP,
+                preCal.timeInMillis,
+                AlarmManager.INTERVAL_DAY,
+                prePendingIntent
+            )
+        }.onFailure { err ->
+            Log.w(TAG, "Failed to schedule daily summary pre-15 alarm", err)
         }
     }
 

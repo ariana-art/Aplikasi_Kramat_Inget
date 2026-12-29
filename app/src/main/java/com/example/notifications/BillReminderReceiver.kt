@@ -111,6 +111,7 @@ class BillReminderReceiver : BroadcastReceiver() {
         val billId = intent.getStringExtra(ReminderScheduler.EXTRA_BILL_ID)
         val rembugId = intent.getStringExtra(ReminderScheduler.EXTRA_REMBUG_ID)
         val phone = intent.getStringExtra(ReminderScheduler.EXTRA_PHONE).orEmpty()
+        val isPreReminder = intent.getBooleanExtra(ReminderScheduler.EXTRA_IS_PRE_REMINDER, false)
         val title = intent.getStringExtra(ReminderScheduler.EXTRA_TITLE) ?: "Pengingat Kramat Inget"
         val message = intent.getStringExtra(ReminderScheduler.EXTRA_MESSAGE)
             ?: "Periksa Aplikasi Kramat Inget untuk jadwal tagihan & kunjungan terbaru."
@@ -123,9 +124,11 @@ class BillReminderReceiver : BroadcastReceiver() {
             ReminderScheduler.TYPE_CHAT -> ReminderScheduler.CHANNEL_CHAT_ID
             else -> ReminderScheduler.CHANNEL_BILLS_ID
         }
-        val notifId = when (type) {
-            ReminderScheduler.TYPE_ADMIN_ADVANCE -> ("adv30_${billId ?: title}").hashCode() and 0x7FFFFFFF
-            ReminderScheduler.TYPE_REMBUG -> ("rmb_${rembugId ?: title}").hashCode() and 0x7FFFFFFF
+        val notifId = when {
+            type == ReminderScheduler.TYPE_ADMIN_ADVANCE -> ("adv30_${billId ?: title}").hashCode() and 0x7FFFFFFF
+            type == ReminderScheduler.TYPE_REMBUG && isPreReminder -> ("pre15_rmb_${rembugId ?: title}").hashCode() and 0x7FFFFFFF
+            type == ReminderScheduler.TYPE_REMBUG -> ("rmb_${rembugId ?: title}").hashCode() and 0x7FFFFFFF
+            isPreReminder -> ("pre15_${billId ?: "$type:$title"}").hashCode() and 0x7FFFFFFF
             else -> (billId ?: "$type:$title").hashCode() and 0x7FFFFFFF
         }
 
@@ -140,7 +143,7 @@ class BillReminderReceiver : BroadcastReceiver() {
             phone = phone
         )
 
-        if (type == ReminderScheduler.TYPE_REMBUG && !rembugId.isNullOrBlank()) {
+        if (type == ReminderScheduler.TYPE_REMBUG && !isPreReminder && !rembugId.isNullOrBlank()) {
             val pendingResult = goAsync()
             val appCtx = context.applicationContext
             CoroutineScope(Dispatchers.IO).launch {
