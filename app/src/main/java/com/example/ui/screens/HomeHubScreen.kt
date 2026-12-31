@@ -677,8 +677,8 @@ private fun GreetingHeroCard3D(
                     ) {
                         Text(
                             text = greeting,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                            color = Color.White.copy(alpha = 0.88f)
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFFFDE68A)
                         )
                         Text(
                             text = "Halo, $firstName!",
@@ -984,7 +984,8 @@ private fun HomeIconTile3D(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                    .height(118.dp)
+                    .padding(horizontal = 16.dp, vertical = 15.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
@@ -1003,10 +1004,11 @@ private fun HomeIconTile3D(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = item.subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = tint,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

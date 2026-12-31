@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.31.0",
+            date = "1 Jan 2027",
+            title = "Tampilan persis mockup Hijau Kramat",
+            items = listOf(
+                "Identitas visual baru diterapkan: kartu sapaan hijau-emas, sapaan berwarna emas, font Plus Jakarta.",
+                "Kartu menu beranda setinggi mockup dengan data hidup (lewat tempo, transfer hari ini, report hari ini) di bagian bawah kartu.",
+                "Tema dan font tetap bisa diganti lagi di Setelan sesudah update ini."
+            )
+        ),
+        ChangelogEntry(
             version = "2.30.0",
             date = "1 Jan 2027",
             title = "Desain baru tahap 3: setelan & profil anggota",
