@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -441,7 +443,7 @@ fun HomeHubScreen(
                         )
                 ) {
                     val primaryIds = listOf(
-                        "pengingat", "bukti", "report", "rembug"
+                        "jadwal", "bukti", "report", "rembug"
                     )
                     val primaryItems = remember(menuItems) {
                         val picked = primaryIds.mapNotNull { key ->
@@ -472,12 +474,13 @@ fun HomeHubScreen(
                             }
                         }
                         if (otherItems.isNotEmpty()) {
-                            // Menu lain sebagai chip ringkas yang bisa digeser.
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            // Menu lain sebagai chip ringkas yang membungkus
+                            // ke baris berikutnya (tidak terpotong di kanan).
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 otherItems.forEach { item ->
                                     Surface(
