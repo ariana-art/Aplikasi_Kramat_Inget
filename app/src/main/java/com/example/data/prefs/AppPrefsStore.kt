@@ -324,6 +324,7 @@ object AppPrefsStore {
     private const val KEY_WM_SCALE = "wm_scale"
     private const val KEY_WM_THEME = "wm_theme"
     private const val KEY_PHOTO_SIZE_PRESET = "photo_size_preset"
+    private const val KEY_VISUAL_V231 = "visual_mockup_v231_applied"
 
     private val _state = MutableStateFlow(AppPrefs())
     val state: StateFlow<AppPrefs> = _state.asStateFlow()
@@ -377,7 +378,23 @@ object AppPrefsStore {
                 wmTheme = sp.getString(KEY_WM_THEME, "KLASIK").orEmpty().ifBlank { "KLASIK" },
                 photoSizePreset = PhotoSizePreset.fromRaw(sp.getString(KEY_PHOTO_SIZE_PRESET, null))
             )
-            _state.value = prefs
+            // Migrasi visual v2.31.0 (sekali jalan): terapkan identitas
+            // mockup Hijau Kramat + emas dan font Plus Jakarta. Pengguna
+            // tetap bisa mengganti tema/font lagi sesudahnya di Setelan.
+            val finalPrefs = if (!sp.getBoolean(KEY_VISUAL_V231, false)) {
+                sp.edit()
+                    .putBoolean(KEY_VISUAL_V231, true)
+                    .putString(KEY_THEME_PALETTE, AppThemePalette.MINT_TEAL.name)
+                    .putString(KEY_FONT_OPTION, AppFontOption.PLUS_JAKARTA.name)
+                    .putString(KEY_HOME_CARD_STYLE, HomeCardStyle.EMERALD.name)
+                    .apply()
+                prefs.copy(
+                    themePalette = AppThemePalette.MINT_TEAL,
+                    fontOption = AppFontOption.PLUS_JAKARTA,
+                    homeCardStyle = HomeCardStyle.EMERALD
+                )
+            } else prefs
+            _state.value = finalPrefs
             loaded = true
         }
         return _state.value
