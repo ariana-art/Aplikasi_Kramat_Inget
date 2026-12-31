@@ -90,6 +90,9 @@ import com.example.data.model.formatRupiah
 import com.example.data.prefs.AppPrefsStore
 import com.example.data.spreadsheet.SpreadsheetParser
 import com.example.notifications.BackgroundSyncReceiver
+import com.example.notifications.BackgroundSyncWorker
+import com.example.notifications.PendingUploadSync
+import com.example.data.local.MemberReportStore
 import com.example.notifications.FcmTopicManager
 import com.example.notifications.NotificationDisplayStyle
 import com.example.notifications.ReminderScheduler
@@ -293,7 +296,32 @@ fun MainAppScaffold(
     )
     var promiseTargetBill by remember { mutableStateOf<Bill?>(null) }
     var whatsAppTargetBill by remember { mutableStateOf<Bill?>(null) }
-    val pendingSyncCount = remember(allBills) { allBills.count { it.syncPending } }
+    // Total antrean semi-online: jadwal, chat, bukti transfer & report anggota
+    // yang tersimpan di HP dan menunggu sinyal untuk terkirim otomatis.
+    val transferProofs by transferProofViewModel.proofs.collectAsStateWithLifecycle()
+    val memberReports by MemberReportStore.items.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { MemberReportStore.ensureLoaded(context) }
+    val pendingDeleteCount by viewModel.pendingDeleteCount.collectAsStateWithLifecycle()
+    val pendingSyncCount = remember(
+        allBills, chatMessages, transferProofs, memberReports,
+        allRembug, allMembers, pendingDeleteCount
+    ) {
+        allBills.count { it.syncPending } +
+            chatMessages.count { it.syncPending } +
+            transferProofs.count { PendingUploadSync.isPendingProof(it) } +
+            memberReports.count { PendingUploadSync.isPendingReport(it) } +
+            allRembug.count { it.syncPending } +
+            allMembers.count { it.syncPending } +
+            pendingDeleteCount
+    }
+    // Begitu ada data menunggu, antrekan sinkronisasi terkendala jaringan:
+    // WorkManager mengirimnya sendiri saat sinyal kembali, walau aplikasi ditutup.
+    LaunchedEffect(pendingSyncCount) {
+        if (pendingSyncCount > 0) {
+            BackgroundSyncWorker.enqueueImmediateSync(context)
+            BackgroundSyncWorker.schedulePeriodicSync(context)
+        }
+    }
 
     val handleMarkBillPaid: (Bill, Boolean) -> Unit = { bill, closeDetail ->
         viewModel.markBillPaid(bill) { nextRecurring ->

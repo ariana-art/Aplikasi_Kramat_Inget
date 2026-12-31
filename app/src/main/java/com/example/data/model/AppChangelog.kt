@@ -17,6 +17,18 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.22.0",
+            date = "31 Des 2026",
+            title = "Semi-online: antrean kirim otomatis saat sinyal membaik",
+            items = listOf(
+                "Semua input (jadwal tagihan/kunjungan, chat tim, rembug, anggota, bukti transfer, dan report foto) tersimpan dulu di HP, lalu terkirim sendiri begitu jaringan tersedia — tanpa menekan tombol sinkronisasi dan walau aplikasi ditutup.",
+                "Bukti transfer dan report anggota kini masuk antrean unggah otomatis; foto dikompresi sebelum dikirim agar hemat kuota di sinyal lemah.",
+                "Penghapusan data saat offline juga diantrekan, sehingga data tidak muncul lagi setelah sinkronisasi berikutnya.",
+                "Status data yang belum terkirim tampil sebagai 'Menunggu sinyal', dan jumlah antrean terlihat pada menu sinkronisasi.",
+                "Kirim ulang memakai ID yang sama sehingga tidak membuat baris atau file foto dobel di spreadsheet/Drive."
+            )
+        ),
+        ChangelogEntry(
             version = "2.20.1",
             date = "29 Des 2026",
             title = "Perbesar foto bukti transfer PDF & format kertas F4",

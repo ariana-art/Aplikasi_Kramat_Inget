@@ -49,7 +49,26 @@ object MemberReportStore {
             context,
             current.map { item ->
                 if (item.id == reportId) {
-                    item.copy(photoUrl = photoUrl, uploadedAtMillis = uploadedAtMillis)
+                    item.copy(
+                        photoUrl = photoUrl,
+                        uploadedAtMillis = uploadedAtMillis,
+                        syncPending = false
+                    )
+                } else {
+                    item
+                }
+            }
+        )
+    }
+
+    /** Masukkan report ke antrean unggah otomatis (mis. setelah unggah manual gagal). */
+    fun markPending(context: Context, reportId: String) {
+        val current = ensureLoaded(context)
+        persist(
+            context,
+            current.map { item ->
+                if (item.id == reportId && item.photoUrl.isBlank()) {
+                    item.copy(syncPending = true)
                 } else {
                     item
                 }

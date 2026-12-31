@@ -115,9 +115,17 @@ function upsertRowById_(sheet, id, row) {
   }
 }
 
-/** Buat file foto di folder + kembalikan link tampilan langsung. */
+/**
+ * Buat file foto di folder + kembalikan link tampilan langsung.
+ * Idempoten untuk antrean unggah otomatis: kirim ulang dengan nama file yang
+ * sama (ID data sama) mengganti file lama, bukan membuat file dobel di Drive.
+ */
 function savePhotoToFolder_(folder, base64, mime, fileName) {
   var blob = Utilities.newBlob(Utilities.base64Decode(base64), mime, fileName);
+  var oldFiles = folder.getFilesByName(fileName);
+  while (oldFiles.hasNext()) {
+    try { oldFiles.next().setTrashed(true); } catch (err) {}
+  }
   var file = folder.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return {

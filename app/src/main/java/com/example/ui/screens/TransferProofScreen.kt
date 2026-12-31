@@ -304,7 +304,7 @@ fun TransferProofScreen(
                 proof = proof,
                 onOpenDetail = { selectedProofId = proof.id },
                 onOpenPhoto = { openProofPhoto(context, proof) },
-                onUpload = { viewModel.uploadToSheet(proof, appsScriptUrl) },
+                onUpload = { viewModel.uploadToSheet(context, proof, appsScriptUrl) },
                 onDelete = { viewModel.deleteProof(proof) }
             )
         }
@@ -403,7 +403,7 @@ fun TransferProofScreen(
             proof = proof,
             onDismiss = { selectedProofId = null },
             onOpenExternalPhoto = { openProofPhoto(context, proof) },
-            onUpload = { viewModel.uploadToSheet(proof, appsScriptUrl) }
+            onUpload = { viewModel.uploadToSheet(context, proof, appsScriptUrl) }
         )
     }
 
@@ -414,9 +414,10 @@ fun TransferProofScreen(
             activeAccount = activeAccount,
             onDismiss = { showForm = false },
             onSave = { proof, uploadNow ->
-                viewModel.saveLocally(proof) { saved ->
+                // Semi-online: simpan lokal + antrean unggah otomatis.
+                // uploadNow=false berarti lokal saja (tidak diantrekan).
+                viewModel.saveLocally(context, proof.copy(syncPending = uploadNow)) {
                     showForm = false
-                    if (uploadNow) viewModel.uploadToSheet(saved, appsScriptUrl)
                 }
             }
         )
@@ -826,7 +827,11 @@ private fun TransferProofRow(
                     }
                 ) {
                     Text(
-                        text = if (proof.isUploaded) "Terkirim" else "Belum terkirim",
+                        text = when {
+                            proof.isUploaded -> "Terkirim"
+                            proof.syncPending -> "Menunggu sinyal"
+                            else -> "Lokal saja"
+                        },
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = if (proof.isUploaded) {
                             MaterialTheme.colorScheme.onPrimaryContainer
@@ -982,7 +987,11 @@ private fun TransferProofDetailDialog(
                 item {
                     DetailFieldRow(
                         "Status Kirim",
-                        if (proof.isUploaded) "Terkirim ke spreadsheet" else "Belum terkirim"
+                        when {
+                            proof.isUploaded -> "Terkirim ke spreadsheet"
+                            proof.syncPending -> "Menunggu sinyal — akan terkirim otomatis"
+                            else -> "Tersimpan lokal saja"
+                        }
                     )
                 }
             }
@@ -1287,7 +1296,7 @@ private fun TransferProofFormDialog(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Kirim ke spreadsheet setelah simpan",
+                    text = "Kirim ke spreadsheet (otomatis saat sinyal tersedia)",
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f)
                 )

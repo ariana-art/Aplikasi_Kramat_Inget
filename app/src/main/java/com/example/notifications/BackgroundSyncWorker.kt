@@ -32,7 +32,6 @@ class BackgroundSyncWorker(
     override suspend fun doWork(): Result {
         val outcome = BackgroundSyncRunner.runSync(applicationContext)
         return when {
-            !outcome.hasActiveAccount -> Result.success()
             outcome.shouldRetry && runAttemptCount < MAX_RETRY_ATTEMPTS -> Result.retry()
             else -> Result.success()
         }
@@ -43,7 +42,7 @@ class BackgroundSyncWorker(
         const val UNIQUE_PERIODIC_WORK_NAME = "kramat_inget_periodic_bg_sync"
         const val UNIQUE_IMMEDIATE_WORK_NAME = "kramat_inget_immediate_bg_sync"
         const val MIN_PERIODIC_INTERVAL_MINUTES = PeriodicWorkRequest.MIN_PERIODIC_INTERVAL_MILLIS / 60_000L
-        private const val MAX_RETRY_ATTEMPTS = 3
+        private const val MAX_RETRY_ATTEMPTS = 5
 
         private fun networkConstraints(): Constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -83,7 +82,7 @@ class BackgroundSyncWorker(
                 .setConstraints(networkConstraints())
                 .setBackoffCriteria(
                     BackoffPolicy.EXPONENTIAL,
-                    WorkRequest.MIN_BACKOFF_MILLIS,
+                    30_000L,
                     TimeUnit.MILLISECONDS
                 )
                 .addTag(UNIQUE_IMMEDIATE_WORK_NAME)
@@ -93,9 +92,14 @@ class BackgroundSyncWorker(
             }
 
             runCatching {
+                // APPEND_OR_REPLACE: input baru saat sinkronisasi sedang berjalan
+                // tidak membatalkan proses yang ada, melainkan mengantre satu
+                // putaran lagi setelahnya agar data terbaru ikut terkirim.
+                // Constraint jaringan membuat WorkManager menunggu sendiri
+                // sampai sinyal kembali, walau aplikasi ditutup.
                 WorkManager.getInstance(appCtx).enqueueUniqueWork(
                     UNIQUE_IMMEDIATE_WORK_NAME,
-                    ExistingWorkPolicy.REPLACE,
+                    ExistingWorkPolicy.APPEND_OR_REPLACE,
                     builder.build()
                 )
             }.onFailure {

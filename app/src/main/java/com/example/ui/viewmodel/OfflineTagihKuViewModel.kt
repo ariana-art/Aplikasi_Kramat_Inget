@@ -125,6 +125,9 @@ class OfflineTagihKuViewModel(
     val activityLogs: StateFlow<List<ActivityLog>> = repository.activityLogsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val pendingDeleteCount: StateFlow<Int> = repository.pendingDeleteCountFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), 0)
+
     data class SessionUiState(
         val isLoaded: Boolean = false,
         val activeAccount: LocalAccount? = null
@@ -419,7 +422,9 @@ class OfflineTagihKuViewModel(
                 location = location,
                 leaderName = leaderName,
                 notes = notes,
-                reminderEnabled = reminderEnabled
+                reminderEnabled = reminderEnabled,
+                oldVillage = oldRembug?.village.orEmpty(),
+                oldName = oldRembug?.name.orEmpty()
             )
             _isBusy.value = false
             result.onSuccess { rembug ->
@@ -455,8 +460,8 @@ class OfflineTagihKuViewModel(
                             val errMsg = pushRes.exceptionOrNull()?.message ?: "Periksa koneksi internet."
                             _billSaveSyncState.value = BillSaveSyncState(
                                 phase = BillSaveSyncPhase.UPLOAD_FAILED,
-                                title = "Tersimpan di HP (Belum Online)",
-                                message = "\"${rembug.name}\" sudah masuk di HP. Gagal sinkron: $errMsg"
+                                title = "Tersimpan di HP (Menunggu Sinyal)",
+                                message = "\"${rembug.name}\" sudah masuk di HP dan masuk antrean kirim. Akan tersinkron otomatis saat sinyal membaik. ($errMsg)"
                             )
                         }
                     }
@@ -539,7 +544,10 @@ class OfflineTagihKuViewModel(
                 rembugId = rembugId,
                 rembugName = rembugName,
                 address = address,
-                notes = notes
+                notes = notes,
+                oldVillage = oldMember?.village.orEmpty(),
+                oldRembug = oldMember?.rembugName.orEmpty(),
+                oldName = oldMember?.fullName.orEmpty()
             )
             _isBusy.value = false
             result.onSuccess { savedMember ->
@@ -576,8 +584,8 @@ class OfflineTagihKuViewModel(
                             val errMsg = pushRes.exceptionOrNull()?.message ?: "Periksa koneksi internet."
                             _billSaveSyncState.value = BillSaveSyncState(
                                 phase = BillSaveSyncPhase.UPLOAD_FAILED,
-                                title = "Tersimpan di HP (Belum Online)",
-                                message = "\"${savedMember.fullName}\" sudah masuk di HP. Gagal sinkron: $errMsg"
+                                title = "Tersimpan di HP (Menunggu Sinyal)",
+                                message = "\"${savedMember.fullName}\" sudah masuk di HP dan masuk antrean kirim. Akan tersinkron otomatis saat sinyal membaik. ($errMsg)"
                             )
                         }
                     }
@@ -720,8 +728,8 @@ class OfflineTagihKuViewModel(
                             val errMsg = pushRes.exceptionOrNull()?.message ?: "Periksa koneksi internet."
                             _billSaveSyncState.value = BillSaveSyncState(
                                 phase = BillSaveSyncPhase.UPLOAD_FAILED,
-                                title = "Tersimpan di HP (Belum Online)",
-                                message = "Data sudah masuk di HP. Gagal kirim ke DATA JADWAL: $errMsg",
+                                title = "Tersimpan di HP (Menunggu Sinyal)",
+                                message = "Data sudah masuk di HP dan masuk antrean kirim. Akan terkirim ke DATA JADWAL otomatis saat sinyal membaik. ($errMsg)",
                                 bill = bill
                             )
                         }
@@ -1068,7 +1076,7 @@ class OfflineTagihKuViewModel(
             result.onSuccess { msg ->
                 onSent()
                 if (msg.syncPending) {
-                    _events.tryEmit("Pesan tersimpan lokal. Deploy ulang Apps Script agar terkirim ke tim.")
+                    _events.tryEmit("Pesan tersimpan di HP dan masuk antrean kirim. Akan terkirim otomatis saat sinyal membaik.")
                 } else {
                     _chatError.value = null
                 }

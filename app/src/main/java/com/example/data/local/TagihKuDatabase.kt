@@ -17,9 +17,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SyncConfigEntity::class,
         ChatMessageEntity::class,
         ActivityLogEntity::class,
-        TransferProofEntity::class
+        TransferProofEntity::class,
+        PendingDeleteEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class TagihKuDatabase : RoomDatabase() {
@@ -114,6 +115,29 @@ abstract class TagihKuDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Antrean semi-online untuk rembug & anggota
+                db.execSQL("ALTER TABLE rembug ADD COLUMN syncPending INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE rembug ADD COLUMN pendingOldVillage TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE rembug ADD COLUMN pendingOldName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE members ADD COLUMN syncPending INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE members ADD COLUMN pendingOldVillage TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE members ADD COLUMN pendingOldRembug TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE members ADD COLUMN pendingOldName TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS pending_deletes (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        type TEXT NOT NULL,
+                        payloadJson TEXT NOT NULL,
+                        createdAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): TagihKuDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -121,7 +145,7 @@ abstract class TagihKuDatabase : RoomDatabase() {
                     TagihKuDatabase::class.java,
                     "tagihku_offline.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { INSTANCE = it }
             }

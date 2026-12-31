@@ -22,7 +22,13 @@ data class MemberReport(
     val createdBy: String,
     /** Link foto di Google Drive setelah diunggah (kosong bila masih lokal). */
     val photoUrl: String = "",
-    val uploadedAtMillis: Long = 0L
+    val uploadedAtMillis: Long = 0L,
+    /**
+     * true = report masuk antrean unggah otomatis (semi-online): tersimpan di HP
+     * dan akan dikirim sendiri begitu sinyal tersedia. false = lokal saja
+     * (petugas mematikan opsi kirim) atau sudah terkirim.
+     */
+    val syncPending: Boolean = true
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -39,6 +45,7 @@ data class MemberReport(
         put("createdBy", createdBy)
         put("photoUrl", photoUrl)
         put("uploadedAtMillis", uploadedAtMillis)
+        put("syncPending", syncPending)
     }
 
     /** Baris singkat untuk ditampilkan di daftar. */
@@ -103,7 +110,14 @@ data class MemberReport(
             note = json.optString("note"),
             createdBy = json.optString("createdBy"),
             photoUrl = json.optString("photoUrl"),
-            uploadedAtMillis = json.optLong("uploadedAtMillis")
+            uploadedAtMillis = json.optLong("uploadedAtMillis"),
+            // Data lama tanpa field ini: anggap menunggu unggah bila belum ada link foto,
+            // agar report yang dulu gagal terkirim ikut terkirim otomatis.
+            syncPending = if (json.has("syncPending")) {
+                json.optBoolean("syncPending", false)
+            } else {
+                json.optString("photoUrl").isBlank()
+            }
         )
 
         fun listFromJson(raw: String?): List<MemberReport> {

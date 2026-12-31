@@ -10,6 +10,7 @@ import com.example.widget.KramatWidgetUpdater
 
 /**
  * Shared execution logic for background sync (DATA JADWAL & DATA CHAT),
+ * antrean unggahan semi-online (bukti transfer & report anggota),
  * per-account notifications, alarm rescheduling, and home-screen widget refresh.
  * Invoked by [BackgroundSyncWorker] (WorkManager).
  */
@@ -32,12 +33,28 @@ object BackgroundSyncRunner {
             val repo = OfflineTagihKuRepository(dao)
             val activeAccount = repo.getActiveAccountDomainOnce()
             if (activeAccount == null) {
-                ReminderScheduler.cancelBackgroundSync(appCtx)
+                // Antrean unggahan tetap dikirim walau tidak ada akun aktif
+                // (mis. petugas baru saja keluar akun), agar data yang sudah
+                // diinput tidak tertahan di HP.
+                val deleteOutcome = repo.pushPendingDeletes()
+                val rembugMemberOutcome = repo.pushPendingRembugMembers()
+                val uploadOutcome = PendingUploadSync.uploadPending(appCtx, repo)
+                val queueShouldRetry = deleteOutcome.shouldRetry ||
+                    rembugMemberOutcome.shouldRetry || uploadOutcome.shouldRetry
+                if (!queueShouldRetry) {
+                    ReminderScheduler.cancelBackgroundSync(appCtx)
+                }
                 KramatWidgetUpdater.requestUpdate(appCtx)
                 return SyncOutcome(
-                    summary = "Tidak ada akun aktif",
+                    summary = if (uploadOutcome.uploadedTotal + deleteOutcome.pushed +
+                        rembugMemberOutcome.pushed > 0
+                    ) {
+                        "${uploadOutcome.uploadedTotal + deleteOutcome.pushed + rembugMemberOutcome.pushed} data antrean terkirim otomatis"
+                    } else {
+                        "Tidak ada akun aktif"
+                    },
                     hasActiveAccount = false,
-                    shouldRetry = false
+                    shouldRetry = queueShouldRetry
                 )
             }
 
@@ -45,7 +62,12 @@ object BackgroundSyncRunner {
             val accountName = activeAccount.displayName.trim()
             var notifSentCount = 0
 
-            // 1. Sync DATA JADWAL (best-effort online pull)
+            // 1. Antrean semi-online dulu: penghapusan + perubahan rembug/anggota
+            //    yang diinput saat sinyal sulit, sebelum menarik data online.
+            val deleteOutcome = repo.pushPendingDeletes()
+            val rembugMemberOutcome = repo.pushPendingRembugMembers()
+
+            // 2. Sync DATA JADWAL (best-effort online pull)
             val jadwalResult = repo.syncJadwalOnly(fallbackPetugas = accountName)
             val allBills = repo.getAllBillsDomainOnce()
 
@@ -72,7 +94,7 @@ object BackgroundSyncRunner {
                 }
             }
 
-            // 2. Keep scheduled alarms strictly per account (Admin additionally gets 30-min advance alarms)
+            // 3. Keep scheduled alarms strictly per account (Admin additionally gets 30-min advance alarms)
             val myBills = allBills.filter {
                 it.createdBy.trim().equals(accountName, ignoreCase = true)
             }
@@ -90,7 +112,7 @@ object BackgroundSyncRunner {
                 overdueCount = myOverdue
             )
 
-            // 3. Sync DATA CHAT & notify only unread messages for this active account
+            // 4. Sync DATA CHAT & notify only unread messages for this active account
             val chatResult = repo.syncChatMessages()
             if (chatResult.isSuccess) {
                 val messages = repo.getAllChatMessagesDomainOnce()
@@ -122,11 +144,28 @@ object BackgroundSyncRunner {
                 }
             }
 
-            // 4. Refresh Home Screen App Widget with latest counts & nearest rembug
+            // 5. Antrean unggahan semi-online: bukti transfer & report anggota
+            //    yang diinput saat sinyal sulit terkirim sendiri di sini.
+            val uploadOutcome = PendingUploadSync.uploadPending(appCtx, repo)
+
+            // 6. Refresh Home Screen App Widget with latest counts & nearest rembug
             KramatWidgetUpdater.requestUpdate(appCtx)
 
             val bothFailed = jadwalResult.isFailure && chatResult.isFailure
+            val queuePushed = uploadOutcome.uploadedTotal +
+                deleteOutcome.pushed + rembugMemberOutcome.pushed
+            val queueRemaining = uploadOutcome.remainingPending +
+                deleteOutcome.remaining + rembugMemberOutcome.remaining
             val summary = when {
+                queuePushed > 0 ->
+                    "$queuePushed data antrean terkirim otomatis" +
+                        if (queueRemaining > 0) {
+                            " • $queueRemaining masih menunggu sinyal"
+                        } else {
+                            ""
+                        }
+                queueRemaining > 0 ->
+                    "$queueRemaining data menunggu sinyal, akan terkirim otomatis"
                 !ReminderScheduler.hasNotificationPermission(appCtx) -> "Izin notifikasi belum aktif"
                 bothFailed -> "Gagal terhubung ke server"
                 notifSentCount > 0 -> "$notifSentCount notifikasi dikirim"
@@ -143,7 +182,8 @@ object BackgroundSyncRunner {
             SyncOutcome(
                 summary = summary,
                 hasActiveAccount = true,
-                shouldRetry = bothFailed
+                shouldRetry = bothFailed || uploadOutcome.shouldRetry ||
+                    deleteOutcome.shouldRetry || rembugMemberOutcome.shouldRetry
             )
         } catch (_: Exception) {
             AppPrefsStore.update(appCtx) { current ->

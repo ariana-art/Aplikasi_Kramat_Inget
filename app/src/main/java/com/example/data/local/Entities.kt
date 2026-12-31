@@ -31,7 +31,12 @@ data class RembugEntity(
     val leaderName: String,
     val notes: String,
     val reminderEnabled: Boolean,
-    val updatedAtMillis: Long
+    val updatedAtMillis: Long,
+    /** Antrean semi-online: perubahan lokal belum terkonfirmasi terkirim ke DATA REMBUG. */
+    val syncPending: Boolean = false,
+    /** Kunci lama (desa/nama) sebelum rename yang belum tersinkron, untuk upsert tanpa dobel. */
+    val pendingOldVillage: String = "",
+    val pendingOldName: String = ""
 )
 
 @Entity(tableName = "members")
@@ -45,7 +50,13 @@ data class MemberEntity(
     val rembugName: String,
     val address: String,
     val notes: String,
-    val updatedAtMillis: Long
+    val updatedAtMillis: Long,
+    /** Antrean semi-online: perubahan lokal belum terkonfirmasi terkirim ke DATA REMBUG. */
+    val syncPending: Boolean = false,
+    /** Kunci lama sebelum rename/pindah rembug yang belum tersinkron. */
+    val pendingOldVillage: String = "",
+    val pendingOldRembug: String = "",
+    val pendingOldName: String = ""
 )
 
 @Entity(tableName = "bills")
@@ -145,4 +156,19 @@ data class TransferProofEntity(
     val syncPending: Boolean = true,
     val createdAtMillis: Long = 0L,
     val updatedAtMillis: Long = 0L
+)
+
+/**
+ * Antrean penghapusan semi-online (tombstone).
+ * Data yang dihapus saat sinyal sulit dicatat di sini agar penghapusan online
+ * tetap terkirim otomatis saat jaringan kembali, dan data tidak muncul lagi
+ * dari hasil tarik spreadsheet berikutnya.
+ * [type]: BILL, REMBUG, MEMBER, atau CHAT. [payloadJson] berisi kunci data.
+ */
+@Entity(tableName = "pending_deletes")
+data class PendingDeleteEntity(
+    @PrimaryKey val id: String,
+    val type: String,
+    val payloadJson: String,
+    val createdAtMillis: Long
 )

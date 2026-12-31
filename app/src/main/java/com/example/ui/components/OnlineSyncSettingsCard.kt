@@ -171,7 +171,7 @@ fun OnlineSyncSettingsCard(
                     }
                     if (pendingSyncCount > 0) {
                         Text(
-                            text = "$pendingSyncCount jadwal lokal menunggu dikirim ke DATA JADWAL.",
+                            text = "$pendingSyncCount data menunggu sinyal — akan terkirim otomatis saat jaringan tersedia.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -217,11 +217,11 @@ fun OnlineSyncSettingsCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Sinkron Otomatis Saat Buka Aplikasi",
+                        text = "Sinkron Otomatis (Semi-Online)",
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                     )
                     Text(
-                        text = "Tarik update tim terbaru secara otomatis",
+                        text = "Data tersimpan dulu di HP, terkirim sendiri saat sinyal membaik",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

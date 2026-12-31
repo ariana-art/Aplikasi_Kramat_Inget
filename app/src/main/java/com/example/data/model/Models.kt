@@ -211,7 +211,9 @@ data class Rembug(
     val leaderName: String,
     val notes: String,
     val reminderEnabled: Boolean = false,
-    val updatedAtMillis: Long = 0L
+    val updatedAtMillis: Long = 0L,
+    /** true = perubahan lokal menunggu terkirim otomatis ke DATA REMBUG. */
+    val syncPending: Boolean = false
 )
 
 data class Member(
@@ -224,7 +226,9 @@ data class Member(
     val rembugName: String,
     val address: String,
     val notes: String,
-    val updatedAtMillis: Long = 0L
+    val updatedAtMillis: Long = 0L,
+    /** true = perubahan lokal menunggu terkirim otomatis ke DATA REMBUG. */
+    val syncPending: Boolean = false
 )
 
 data class Bill(
