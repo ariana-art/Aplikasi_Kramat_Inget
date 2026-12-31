@@ -17,6 +17,14 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.27.0",
+            date = "31 Des 2026",
+            title = "Ucapan hari besar di beranda",
+            items = listOf(
+                "Sapaan di beranda kini mengikuti hari besar Indonesia: Selamat Tahun Baru, Natal, Idul Fitri, Idul Adha, Nyepi, Waisak, Imlek, Paskah, Kemerdekaan, dan lainnya — termasuk malam pergantian tahun."
+            )
+        ),
+        ChangelogEntry(
             version = "2.26.0",
             date = "31 Des 2026",
             title = "Tema watermark & pratinjau lebih jelas",

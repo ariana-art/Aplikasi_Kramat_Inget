@@ -1275,7 +1275,10 @@ fun SubScreenTopBar3D(
 }
 
 private fun resolveIndonesianGreeting(): String {
-    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    val now = Calendar.getInstance()
+    // Hari besar Indonesia didahulukan: Tahun Baru, Natal, Idul Fitri, dll.
+    com.example.ui.util.HolidayGreeting.greetingFor(now)?.let { return it }
+    val hour = now.get(Calendar.HOUR_OF_DAY)
     val base = when (hour) {
         in 4..10 -> "Selamat Pagi"
         in 11..14 -> "Selamat Siang"
