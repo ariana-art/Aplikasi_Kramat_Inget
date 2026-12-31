@@ -34,6 +34,9 @@ interface TagihKuDao {
     @Query("SELECT * FROM rembug WHERE id = :id LIMIT 1")
     suspend fun getRembugById(id: String): RembugEntity?
 
+    @Query("SELECT * FROM rembug WHERE syncPending = 1 ORDER BY updatedAtMillis ASC")
+    suspend fun getPendingRembugOnce(): List<RembugEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRembug(rembug: RembugEntity)
 
@@ -45,6 +48,12 @@ interface TagihKuDao {
 
     @Query("UPDATE rembug SET reminderEnabled = 0, updatedAtMillis = :now")
     suspend fun resetAllRembugRemindersOff(now: Long)
+
+    @Query(
+        "UPDATE rembug SET syncPending = 0, pendingOldVillage = '', pendingOldName = '' " +
+            "WHERE id = :id AND updatedAtMillis = :updatedAtMillis"
+    )
+    suspend fun clearRembugSyncPending(id: String, updatedAtMillis: Long)
 
     @Query("DELETE FROM rembug WHERE id = :id")
     suspend fun deleteRembugById(id: String)
@@ -62,11 +71,21 @@ interface TagihKuDao {
     @Query("SELECT * FROM members WHERE id = :id LIMIT 1")
     suspend fun getMemberById(id: String): MemberEntity?
 
+    @Query("SELECT * FROM members WHERE syncPending = 1 ORDER BY updatedAtMillis ASC")
+    suspend fun getPendingMembersOnce(): List<MemberEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMember(member: MemberEntity)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMembers(members: List<MemberEntity>)
+
+    @Query(
+        "UPDATE members SET syncPending = 0, pendingOldVillage = '', " +
+            "pendingOldRembug = '', pendingOldName = '' " +
+            "WHERE id = :id AND updatedAtMillis = :updatedAtMillis"
+    )
+    suspend fun clearMemberSyncPending(id: String, updatedAtMillis: Long)
 
     @Query("DELETE FROM members WHERE id = :id")
     suspend fun deleteMemberById(id: String)
@@ -175,4 +194,17 @@ interface TagihKuDao {
 
     @Query("DELETE FROM transfer_proofs WHERE id = :id")
     suspend fun deleteTransferProofById(id: String)
+
+    // --- Antrean Penghapusan Semi-Online ---
+    @Query("SELECT * FROM pending_deletes ORDER BY createdAtMillis ASC")
+    fun observePendingDeletes(): Flow<List<PendingDeleteEntity>>
+
+    @Query("SELECT * FROM pending_deletes ORDER BY createdAtMillis ASC")
+    suspend fun getAllPendingDeletesOnce(): List<PendingDeleteEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPendingDelete(item: PendingDeleteEntity)
+
+    @Query("DELETE FROM pending_deletes WHERE id = :id")
+    suspend fun deletePendingDeleteById(id: String)
 }

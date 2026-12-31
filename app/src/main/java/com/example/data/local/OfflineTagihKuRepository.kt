@@ -55,6 +55,10 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         const val DEFAULT_ADMIN_ID = "acc_admin_master"
         const val DEFAULT_ADMIN_USERNAME = "admin"
         private const val DEFAULT_ADMIN_PIN = "12345"
+        const val PENDING_DELETE_BILL = "BILL"
+        const val PENDING_DELETE_REMBUG = "REMBUG"
+        const val PENDING_DELETE_MEMBER = "MEMBER"
+        const val PENDING_DELETE_CHAT = "CHAT"
     }
 
     val accountsFlow: Flow<List<LocalAccount>> =
@@ -80,6 +84,10 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
 
     val activityLogsFlow: Flow<List<ActivityLog>> =
         dao.observeActivityLogs().map { list -> list.map { it.toDomain() } }
+
+    /** Jumlah penghapusan yang menunggu terkirim otomatis (antrean semi-online). */
+    val pendingDeleteCountFlow: Flow<Int> =
+        dao.observePendingDeletes().map { it.size }
 
     /**
      * Ensures the dedicated PIN-protected Admin account (PIN 12345) exists
@@ -299,13 +307,22 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         location: String,
         leaderName: String,
         notes: String,
-        reminderEnabled: Boolean
+        reminderEnabled: Boolean,
+        oldVillage: String = "",
+        oldName: String = ""
     ): Result<Rembug> = runCatching {
         val cleanName = name.trim()
         require(cleanName.isNotEmpty()) { "Nama rembug wajib diisi." }
         val cleanVillage = village.trim().take(80)
         val id = existingId?.takeIf { it.isNotBlank() }
             ?: sanitizeDocId("rmb_${cleanVillage}_${cleanName}", "rmb")
+        val existing = dao.getRembugById(id)
+        // Kunci lama paling awal yang belum tersinkron dipertahankan agar
+        // rename beruntun saat offline tetap meng-upsert baris yang sama.
+        val pendingOldVillage = existing?.pendingOldVillage?.takeIf { it.isNotBlank() }
+            ?: oldVillage.trim()
+        val pendingOldName = existing?.pendingOldName?.takeIf { it.isNotBlank() }
+            ?: oldName.trim()
         val entity = RembugEntity(
             id = id,
             code = code.trim().ifBlank { "RMB-${(10..99).random()}" }.take(30),
@@ -317,7 +334,10 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
             leaderName = leaderName.trim().take(80),
             notes = notes.trim().take(400),
             reminderEnabled = reminderEnabled,
-            updatedAtMillis = System.currentTimeMillis()
+            updatedAtMillis = System.currentTimeMillis(),
+            syncPending = true,
+            pendingOldVillage = pendingOldVillage,
+            pendingOldName = pendingOldName
         )
         dao.upsertRembug(entity)
         entity.toDomain()
@@ -332,6 +352,16 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
     }
 
     suspend fun deleteRembug(rembugId: String) {
+        dao.getRembugById(rembugId)?.let { existing ->
+            queuePendingDelete(
+                type = PENDING_DELETE_REMBUG,
+                key = rembugId,
+                payload = org.json.JSONObject().apply {
+                    put("village", existing.village)
+                    put("name", existing.name)
+                }
+            )
+        }
         dao.deleteRembugById(rembugId)
     }
 
@@ -345,7 +375,10 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         rembugId: String,
         rembugName: String,
         address: String,
-        notes: String
+        notes: String,
+        oldVillage: String = "",
+        oldRembug: String = "",
+        oldName: String = ""
     ): Result<Member> = runCatching {
         val cleanName = fullName.trim()
         require(cleanName.isNotEmpty()) { "Nama anggota wajib diisi." }
@@ -353,6 +386,13 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         val cleanVillage = village.trim().take(80)
         val id = existingId?.takeIf { it.isNotBlank() }
             ?: sanitizeDocId("mbr_${cleanVillage}_${rembugName}_${cleanName}", "mbr")
+        val existing = dao.getMemberById(id)
+        val pendingOldVillage = existing?.pendingOldVillage?.takeIf { it.isNotBlank() }
+            ?: oldVillage.trim()
+        val pendingOldRembug = existing?.pendingOldRembug?.takeIf { it.isNotBlank() }
+            ?: oldRembug.trim()
+        val pendingOldName = existing?.pendingOldName?.takeIf { it.isNotBlank() }
+            ?: oldName.trim()
         val entity = MemberEntity(
             id = id,
             memberCode = cleanCode,
@@ -363,13 +403,28 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
             rembugName = rembugName.trim().take(100),
             address = address.trim().take(250),
             notes = notes.trim().take(400),
-            updatedAtMillis = System.currentTimeMillis()
+            updatedAtMillis = System.currentTimeMillis(),
+            syncPending = true,
+            pendingOldVillage = pendingOldVillage,
+            pendingOldRembug = pendingOldRembug,
+            pendingOldName = pendingOldName
         )
         dao.upsertMember(entity)
         entity.toDomain()
     }
 
     suspend fun deleteMember(memberId: String) {
+        dao.getMemberById(memberId)?.let { existing ->
+            queuePendingDelete(
+                type = PENDING_DELETE_MEMBER,
+                key = memberId,
+                payload = org.json.JSONObject().apply {
+                    put("village", existing.village)
+                    put("rembugName", existing.rembugName)
+                    put("fullName", existing.fullName)
+                }
+            )
+        }
         dao.deleteMemberById(memberId)
     }
 
@@ -532,6 +587,11 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
     }
 
     suspend fun deleteBill(billId: String) {
+        queuePendingDelete(
+            type = PENDING_DELETE_BILL,
+            key = billId,
+            payload = org.json.JSONObject().apply { put("billId", billId) }
+        )
         dao.deleteBillById(billId)
     }
 
@@ -584,11 +644,15 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
     suspend fun tryDeleteBillOnline(billId: String): Result<String>? {
         val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
         val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
-        return GoogleSheetsOnlineSync.pushDeleteSchedule(
+        val res = GoogleSheetsOnlineSync.pushDeleteSchedule(
             appsScriptUrl = scriptUrl,
             spreadsheetId = config.spreadsheetId,
             billId = billId
         )
+        if (res.isSuccess) {
+            dao.deletePendingDeleteById(pendingDeleteId(PENDING_DELETE_BILL, billId))
+        }
+        return res
     }
 
     suspend fun tryPushRembugOnline(
@@ -598,23 +662,31 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
     ): Result<String>? {
         val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
         val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
-        return GoogleSheetsOnlineSync.pushUpsertRembug(
+        val res = GoogleSheetsOnlineSync.pushUpsertRembug(
             appsScriptUrl = scriptUrl,
             spreadsheetId = config.spreadsheetId,
             rembug = rembug,
             oldVillage = oldVillage,
             oldName = oldName
         )
+        if (res.isSuccess) {
+            dao.clearRembugSyncPending(rembug.id, rembug.updatedAtMillis)
+        }
+        return res
     }
 
     suspend fun tryDeleteRembugOnline(rembug: Rembug): Result<String>? {
         val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
         val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
-        return GoogleSheetsOnlineSync.pushDeleteRembug(
+        val res = GoogleSheetsOnlineSync.pushDeleteRembug(
             appsScriptUrl = scriptUrl,
             spreadsheetId = config.spreadsheetId,
             rembug = rembug
         )
+        if (res.isSuccess) {
+            dao.deletePendingDeleteById(pendingDeleteId(PENDING_DELETE_REMBUG, rembug.id))
+        }
+        return res
     }
 
     suspend fun tryPushMemberOnline(
@@ -625,7 +697,7 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
     ): Result<String>? {
         val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
         val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
-        return GoogleSheetsOnlineSync.pushUpsertMember(
+        val res = GoogleSheetsOnlineSync.pushUpsertMember(
             appsScriptUrl = scriptUrl,
             spreadsheetId = config.spreadsheetId,
             member = member,
@@ -633,15 +705,157 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
             oldRembug = oldRembug,
             oldName = oldName
         )
+        if (res.isSuccess) {
+            dao.clearMemberSyncPending(member.id, member.updatedAtMillis)
+        }
+        return res
     }
 
     suspend fun tryDeleteMemberOnline(member: Member): Result<String>? {
         val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
         val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
-        return GoogleSheetsOnlineSync.pushDeleteMember(
+        val res = GoogleSheetsOnlineSync.pushDeleteMember(
             appsScriptUrl = scriptUrl,
             spreadsheetId = config.spreadsheetId,
             member = member
+        )
+        if (res.isSuccess) {
+            dao.deletePendingDeleteById(pendingDeleteId(PENDING_DELETE_MEMBER, member.id))
+        }
+        return res
+    }
+
+    // --- Antrean Semi-Online (rembug, anggota & penghapusan) ---
+
+    data class PendingPushOutcome(
+        val pushed: Int = 0,
+        val failed: Int = 0,
+        val remaining: Int = 0
+    ) {
+        val shouldRetry: Boolean get() = failed > 0
+    }
+
+    private fun pendingDeleteId(type: String, key: String): String = "$type:$key"
+
+    private suspend fun queuePendingDelete(
+        type: String,
+        key: String,
+        payload: org.json.JSONObject
+    ) {
+        dao.upsertPendingDelete(
+            PendingDeleteEntity(
+                id = pendingDeleteId(type, key),
+                type = type,
+                payloadJson = payload.toString(),
+                createdAtMillis = System.currentTimeMillis()
+            )
+        )
+    }
+
+    /**
+     * Kirim perubahan rembug & anggota yang menunggu sinyal ke DATA REMBUG.
+     * Dipanggil proses latar sebelum menarik data online, agar perubahan lokal
+     * tidak tertimpa hasil tarik spreadsheet.
+     */
+    suspend fun pushPendingRembugMembers(): PendingPushOutcome = withContext(Dispatchers.IO) {
+        var pushed = 0
+        var failed = 0
+
+        val pendingRembug = dao.getPendingRembugOnce()
+        for (entity in pendingRembug) {
+            val res = tryPushRembugOnline(
+                rembug = entity.toDomain(),
+                oldVillage = entity.pendingOldVillage,
+                oldName = entity.pendingOldName
+            )
+            if (res?.isSuccess == true) pushed++ else failed++
+        }
+
+        val pendingMembers = dao.getPendingMembersOnce()
+        for (entity in pendingMembers) {
+            val res = tryPushMemberOnline(
+                member = entity.toDomain(),
+                oldVillage = entity.pendingOldVillage,
+                oldRembug = entity.pendingOldRembug,
+                oldName = entity.pendingOldName
+            )
+            if (res?.isSuccess == true) pushed++ else failed++
+        }
+
+        val remaining = dao.getPendingRembugOnce().size +
+            dao.getPendingMembersOnce().size
+        PendingPushOutcome(pushed = pushed, failed = failed, remaining = remaining)
+    }
+
+    /**
+     * Kirim antrean penghapusan (jadwal, rembug, anggota, chat) yang dilakukan
+     * saat sinyal sulit. Berhasil = tombstone dihapus dari antrean.
+     */
+    suspend fun pushPendingDeletes(): PendingPushOutcome = withContext(Dispatchers.IO) {
+        val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
+        val scriptUrl = config.appsScriptUrl.trim()
+            .ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
+        var pushed = 0
+        var failed = 0
+
+        for (item in dao.getAllPendingDeletesOnce()) {
+            val payload = runCatching { org.json.JSONObject(item.payloadJson) }
+                .getOrElse { org.json.JSONObject() }
+            val res: Result<String>? = when (item.type) {
+                PENDING_DELETE_BILL -> GoogleSheetsOnlineSync.pushDeleteSchedule(
+                    appsScriptUrl = scriptUrl,
+                    spreadsheetId = config.spreadsheetId,
+                    billId = payload.optString("billId")
+                )
+                PENDING_DELETE_REMBUG -> GoogleSheetsOnlineSync.pushDeleteRembug(
+                    appsScriptUrl = scriptUrl,
+                    spreadsheetId = config.spreadsheetId,
+                    rembug = Rembug(
+                        id = item.id.substringAfter(':'),
+                        code = "",
+                        name = payload.optString("name"),
+                        village = payload.optString("village"),
+                        meetingDay = "",
+                        meetingTime = "",
+                        location = "",
+                        leaderName = "",
+                        notes = ""
+                    )
+                )
+                PENDING_DELETE_MEMBER -> GoogleSheetsOnlineSync.pushDeleteMember(
+                    appsScriptUrl = scriptUrl,
+                    spreadsheetId = config.spreadsheetId,
+                    member = Member(
+                        id = item.id.substringAfter(':'),
+                        memberCode = "",
+                        fullName = payload.optString("fullName"),
+                        phone = "",
+                        village = payload.optString("village"),
+                        rembugId = "",
+                        rembugName = payload.optString("rembugName"),
+                        address = "",
+                        notes = ""
+                    )
+                )
+                PENDING_DELETE_CHAT -> GoogleSheetsOnlineSync.pushDeleteChatMessage(
+                    appsScriptUrl = scriptUrl,
+                    spreadsheetId = config.spreadsheetId,
+                    messageId = payload.optString("messageId")
+                )
+                else -> Result.success("Tipe antrean tidak dikenal, dilewati.")
+            }
+            if (res?.isSuccess == true) {
+                dao.deletePendingDeleteById(item.id)
+                pushed++
+            } else {
+                failed++
+            }
+        }
+
+        PendingPushOutcome(
+            pushed = pushed,
+            failed = failed,
+            remaining = dao.getAllPendingDeletesOnce().size
         )
     }
 
@@ -693,8 +907,11 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         val spreadsheetId = GoogleSheetsOnlineSync.extractSpreadsheetId(config.spreadsheetId)
         val now = System.currentTimeMillis()
 
-        // 1. Push any pending local schedules first using configured or default Apps Script URL
+        // 1. Push antrean semi-online dulu (penghapusan, rembug, anggota, jadwal)
+        //    agar hasil tarik spreadsheet tidak menimpa/menghidupkan data lokal.
         var pushedCount = 0
+        pushedCount += pushPendingDeletes().pushed
+        pushedCount += pushPendingRembugMembers().pushed
         val effectiveScriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
         if (effectiveScriptUrl.isNotBlank()) {
             val pendingBills = dao.getAllBillsOnce().filter { it.syncPending }.map { it.toDomain() }
@@ -770,7 +987,7 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         }
 
         val parts = mutableListOf<String>()
-        if (pushedCount > 0) parts.add("$pushedCount jadwal dikirim")
+        if (pushedCount > 0) parts.add("$pushedCount data antrean dikirim")
         if (syncedJadwal > 0) parts.add("$syncedJadwal jadwal tim ditarik")
         if (addedRembug > 0) parts.add("$addedRembug rembug baru")
         if (deletedRembug > 0) parts.add("$deletedRembug rembug dihapus")
@@ -864,8 +1081,9 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
                     addedRembug++
                 } else {
                     rembugId = found.id
-                    if (row.rembugDay.isNotBlank() || row.rembugTime.isNotBlank() ||
-                        row.rembugLocation.isNotBlank() || row.rembugLeader.isNotBlank()
+                    // Perubahan lokal yang menunggu sinyal tidak ditimpa data spreadsheet.
+                    if (!found.syncPending && (row.rembugDay.isNotBlank() || row.rembugTime.isNotBlank() ||
+                        row.rembugLocation.isNotBlank() || row.rembugLeader.isNotBlank())
                     ) {
                         val updated = found.copy(
                             meetingDay = row.rembugDay.ifBlank { found.meetingDay },
@@ -887,6 +1105,10 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
             val mKey = "${cleanVillage.lowercase()}|${cleanRembugName.lowercase()}|${safeName.lowercase()}"
             seenMemberKeys.add(mKey)
             val existingMember = existingMembers[mKey]
+            // Perubahan lokal yang menunggu sinyal tidak ditimpa data spreadsheet.
+            if (existingMember?.syncPending == true) {
+                continue
+            }
             val safeCode = row.memberCode.trim().ifBlank { existingMember?.memberCode ?: "AGT-001" }
             val memberId = existingMember?.id ?: sanitizeDocId("mbr_${cleanVillage}_${cleanRembugName}_${safeName}", "mbr")
             if (existingMember == null) addedMembers++
@@ -916,6 +1138,7 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         var deletedRembug = 0
         if (seenRembugKeys.isNotEmpty()) {
             val rembugIdsToDelete = existingRembugList
+                .filter { !it.syncPending }
                 .filter { "${it.village.trim().lowercase()}|${it.name.trim().lowercase()}" !in seenRembugKeys }
                 .map { it.id }
             rembugIdsToDelete.chunked(500).forEach { dao.deleteRembugByIds(it) }
@@ -925,6 +1148,7 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         var deletedMembers = 0
         if (seenMemberKeys.isNotEmpty()) {
             val memberIdsToDelete = existingMemberList
+                .filter { !it.syncPending }
                 .filter {
                     "${it.village.trim().lowercase()}|${it.rembugName.trim().lowercase()}|${it.fullName.trim().lowercase()}" !in seenMemberKeys
                 }
@@ -1177,6 +1401,9 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
     }
 
     suspend fun syncJadwalOnly(fallbackPetugas: String = ""): Result<Pair<Int, Int>> = withContext(Dispatchers.IO) {
+        // Penghapusan yang menunggu sinyal dikirim dulu agar jadwal yang sudah
+        // dihapus di HP tidak muncul lagi dari hasil tarik DATA JADWAL.
+        pushPendingDeletes()
         val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
         val spreadsheetId = GoogleSheetsOnlineSync.extractSpreadsheetId(config.spreadsheetId)
         val effectiveScriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
@@ -1216,7 +1443,12 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
     ): Pair<Int, Int> {
         val existingList = dao.getAllBillsOnce()
         val existingById = existingList.associateBy { it.id }
-        val remoteIds = jadwalRows.map { it.id }.toSet()
+        val pendingDeleteBillIds = dao.getAllPendingDeletesOnce()
+            .filter { it.type == PENDING_DELETE_BILL }
+            .map { it.id.substringAfter(':') }
+            .toSet()
+        val visibleRows = jadwalRows.filter { it.id !in pendingDeleteBillIds }
+        val remoteIds = visibleRows.map { it.id }.toSet()
 
         // Delete local non-pending bills that were deleted in DATA JADWAL by another account/admin
         val staleSyncedIds = existingList
@@ -1227,7 +1459,7 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         }
 
         val toUpsert = mutableListOf<BillEntity>()
-        for (row in jadwalRows) {
+        for (row in visibleRows) {
             val existing = existingById[row.id]
             // Keep newer local edits that are still waiting to be pushed
             if (existing != null && existing.syncPending && existing.updatedAtMillis > row.updatedAtMillis) {
@@ -1316,6 +1548,7 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
     }
 
     suspend fun syncChatMessages(): Result<Int> = withContext(Dispatchers.IO) {
+        pushPendingDeletes()
         val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
         val spreadsheetId = GoogleSheetsOnlineSync.extractSpreadsheetId(config.spreadsheetId)
         val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
@@ -1336,7 +1569,12 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
         // 2. Pull remote DATA CHAT messages
         val pullRes = GoogleSheetsOnlineSync.pullChatMessages(spreadsheetId, scriptUrl)
         pullRes.fold(
-            onSuccess = { remoteMessages ->
+            onSuccess = { allRemoteMessages ->
+                val pendingDeleteChatIds = dao.getAllPendingDeletesOnce()
+                    .filter { it.type == PENDING_DELETE_CHAT }
+                    .map { it.id.substringAfter(':') }
+                    .toSet()
+                val remoteMessages = allRemoteMessages.filter { it.id !in pendingDeleteChatIds }
                 val remoteIds = remoteMessages.map { it.id }.toSet()
                 val currentLocal = dao.getAllChatMessagesOnce()
                 val staleSyncedIds = currentLocal
@@ -1359,15 +1597,26 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
     }
 
     suspend fun deleteChatMessage(message: TeamChatMessage): Result<String> = withContext(Dispatchers.IO) {
+        if (!message.syncPending) {
+            queuePendingDelete(
+                type = PENDING_DELETE_CHAT,
+                key = message.id,
+                payload = org.json.JSONObject().apply { put("messageId", message.id) }
+            )
+        }
         dao.deleteChatMessageById(message.id)
         if (message.syncPending) return@withContext Result.success("Pesan dibatalkan.")
         val config = dao.getSyncConfigOnce() ?: SyncConfigEntity()
         val scriptUrl = config.appsScriptUrl.trim().ifBlank { GoogleSheetsOnlineSync.DEFAULT_APPS_SCRIPT_URL }
-        GoogleSheetsOnlineSync.pushDeleteChatMessage(
+        val res = GoogleSheetsOnlineSync.pushDeleteChatMessage(
             appsScriptUrl = scriptUrl,
             spreadsheetId = config.spreadsheetId,
             messageId = message.id
         )
+        if (res.isSuccess) {
+            dao.deletePendingDeleteById(pendingDeleteId(PENDING_DELETE_CHAT, message.id))
+        }
+        res
     }
 
     private suspend fun recordSyncLog(
@@ -1419,6 +1668,11 @@ class OfflineTagihKuRepository(private val dao: TagihKuDao) {
 
     suspend fun deleteTransferProof(id: String) = withContext(Dispatchers.IO) {
         dao.deleteTransferProofById(id)
+    }
+
+    /** Konfigurasi sinkronisasi online saat ini (untuk proses latar/antrean unggahan). */
+    suspend fun getSyncConfigOnceDomain(): SyncConfig = withContext(Dispatchers.IO) {
+        dao.getSyncConfigOnce()?.toDomain() ?: SyncConfig()
     }
 
     suspend fun getActiveAccountDomainOnce(): LocalAccount? = withContext(Dispatchers.IO) {
@@ -1482,25 +1736,27 @@ private fun LocalAccountEntity.toDomain() = LocalAccount(
 private fun RembugEntity.toDomain() = Rembug(
     id = id, code = code, name = name, village = village, meetingDay = meetingDay,
     meetingTime = meetingTime, location = location, leaderName = leaderName,
-    notes = notes, reminderEnabled = reminderEnabled, updatedAtMillis = updatedAtMillis
+    notes = notes, reminderEnabled = reminderEnabled, updatedAtMillis = updatedAtMillis,
+    syncPending = syncPending
 )
 
 private fun Rembug.toEntity(now: Long) = RembugEntity(
     id = id, code = code, name = name, village = village, meetingDay = meetingDay,
     meetingTime = meetingTime, location = location, leaderName = leaderName,
-    notes = notes, reminderEnabled = reminderEnabled, updatedAtMillis = now
+    notes = notes, reminderEnabled = reminderEnabled, updatedAtMillis = now,
+    syncPending = syncPending
 )
 
 private fun MemberEntity.toDomain() = Member(
     id = id, memberCode = memberCode, fullName = fullName, phone = phone,
     village = village, rembugId = rembugId, rembugName = rembugName, address = address,
-    notes = notes, updatedAtMillis = updatedAtMillis
+    notes = notes, updatedAtMillis = updatedAtMillis, syncPending = syncPending
 )
 
 private fun Member.toEntity(now: Long) = MemberEntity(
     id = id, memberCode = memberCode, fullName = fullName, phone = phone,
     village = village, rembugId = rembugId, rembugName = rembugName, address = address,
-    notes = notes, updatedAtMillis = now
+    notes = notes, updatedAtMillis = now, syncPending = syncPending
 )
 
 private fun BillEntity.toDomain() = Bill(

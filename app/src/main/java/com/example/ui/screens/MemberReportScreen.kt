@@ -3,7 +3,6 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -102,6 +101,8 @@ import com.example.data.model.formatShortDate
 import com.example.data.model.startOfDayMillis
 import com.example.data.prefs.AppPrefsStore
 import com.example.data.spreadsheet.GoogleSheetsOnlineSync
+import com.example.notifications.BackgroundSyncWorker
+import com.example.notifications.PendingUploadSync
 import com.example.data.spreadsheet.RemoteMemberReport
 import com.example.ui.components.Card3D
 import com.example.ui.components.WatermarkSettingsContent
@@ -963,11 +964,11 @@ fun MemberReportScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Kirim foto ke Google Drive",
+                            text = "Kirim foto ke Google Drive (otomatis saat sinyal tersedia)",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            text = "Masuk folder yang sama dengan Bukti Transfer",
+                            text = "Tersimpan dulu di HP bila sinyal sulit, lalu terkirim sendiri",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1041,7 +1042,10 @@ fun MemberReportScreen(
                                                 address = address,
                                                 capturedAtMillis = System.currentTimeMillis(),
                                                 note = note.trim(),
-                                                createdBy = activeAccount.displayName
+                                                createdBy = activeAccount.displayName,
+                                                // Semi-online: masuk antrean unggah otomatis
+                                                // bila opsi kirim aktif; lokal saja bila tidak.
+                                                syncPending = uploadNow
                                             )
                                         }
                                     } catch (_: Throwable) {
@@ -1072,32 +1076,17 @@ fun MemberReportScreen(
                                 }
 
                                 if (uploadNow) {
-                                    val base64 = withContext(Dispatchers.IO) {
-                                        encodeFileBase64(File(saved.photoPath))
-                                    }
-                                    if (base64.isNullOrBlank()) {
-                                        onMessage("Report tersimpan di HP. Foto gagal dibaca untuk upload.")
-                                    } else {
-                                        GoogleSheetsOnlineSync
-                                            .uploadMemberReport(appsScriptUrl, saved, base64)
-                                            .onSuccess { url ->
-                                                MemberReportStore.markUploaded(
-                                                    context,
-                                                    saved.id,
-                                                    url,
-                                                    System.currentTimeMillis()
-                                                )
-                                                onMessage("Report tersimpan & foto terkirim ke Google Drive.")
-                                            }
-                                            .onFailure { error ->
-                                                onMessage(
-                                                    "Report tersimpan di HP, upload gagal: " +
-                                                        (error.message ?: "tidak diketahui")
-                                                )
-                                            }
-                                    }
+                                    // Antrean unggah otomatis: WorkManager menunggu
+                                    // jaringan, jadi report terkirim sendiri saat
+                                    // sinyal membaik — walau aplikasi ditutup.
+                                    BackgroundSyncWorker.enqueueImmediateSync(context)
+                                    BackgroundSyncWorker.schedulePeriodicSync(context)
+                                    onMessage(
+                                        "Report tersimpan di HP dan masuk antrean kirim. " +
+                                            "Foto akan terkirim otomatis saat sinyal tersedia."
+                                    )
                                 } else {
-                                    onMessage("Report tersimpan di HP.")
+                                    onMessage("Report tersimpan di HP (lokal saja).")
                                 }
 
                                 isSaving = false
@@ -1334,10 +1323,11 @@ fun MemberReportScreen(
                                 }
                             )
                             Text(
-                                text = if (report.photoUrl.isNotBlank()) {
-                                    "Tersimpan di Google Drive"
-                                } else {
-                                    "Belum terkirim ke Google Drive"
+                                text = when {
+                                    report.photoUrl.isNotBlank() -> "Tersimpan di Google Drive"
+                                    report.syncPending ->
+                                        "Menunggu sinyal — akan terkirim otomatis"
+                                    else -> "Tersimpan lokal saja"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 modifier = Modifier.weight(1f)
@@ -1349,9 +1339,8 @@ fun MemberReportScreen(
                             } else {
                                 TextButton(onClick = {
                                     scope.launch {
-                                        val base64 = withContext(Dispatchers.IO) {
-                                            encodeFileBase64(File(report.photoPath))
-                                        }
+                                        val base64 =
+                                            PendingUploadSync.encodePhotoBase64(report.photoPath)
                                         if (base64.isNullOrBlank()) {
                                             onMessage("Foto tidak bisa dibaca.")
                                             return@launch
@@ -1367,12 +1356,20 @@ fun MemberReportScreen(
                                                 )
                                                 previewReport = report.copy(
                                                     photoUrl = url,
-                                                    uploadedAtMillis = System.currentTimeMillis()
+                                                    uploadedAtMillis = System.currentTimeMillis(),
+                                                    syncPending = false
                                                 )
                                                 onMessage("Foto terkirim ke Google Drive.")
                                             }
                                             .onFailure {
-                                                onMessage("Upload gagal: ${it.message ?: "tidak diketahui"}")
+                                                // Gagal manual: masukkan ke antrean otomatis.
+                                                MemberReportStore.markPending(context, report.id)
+                                                BackgroundSyncWorker.enqueueImmediateSync(context)
+                                                BackgroundSyncWorker.schedulePeriodicSync(context)
+                                                onMessage(
+                                                    "Belum terkirim (${it.message ?: "sinyal belum tersedia"}). " +
+                                                        "Report masuk antrean dan akan terkirim otomatis saat sinyal membaik."
+                                                )
                                             }
                                     }
                                 }) { Text("Unggah") }
@@ -2422,13 +2419,6 @@ private fun copyIntoCapture(context: Context, uri: android.net.Uri): File? = run
     } ?: return null
     if (!target.exists() || target.length() <= 0L) null else target
 }.getOrNull()
-
-private fun encodeFileBase64(file: File): String? = try {
-    if (!file.exists() || file.length() <= 0L) null
-    else Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
-} catch (_: Throwable) {
-    null
-}
 
 private fun utcPickerToLocalDay(utcMillis: Long): Long {
     val calendar = Calendar.getInstance()

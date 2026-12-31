@@ -12,6 +12,7 @@ Aplikasi Android offline untuk petugas dalam mencatat dan mengingatkan **Tagihan
   4. Tanggal dan Jam
 - **Tab Histori Tagih** — mencatat riwayat tagihan dan kunjungan yang sudah selesai.
 - **Opsi Notifikasi Lengkap** — gaya **Singkat**, **Lengkap** (tombol cepat Selesai & Tunda), dan **Full Layar** (alarm layar penuh), pilihan suara (**Bawaan**, **Alarm**, **Nada Dering**, **Pilih di HP**, atau **Hening**), getar, layar kunci, serta durasi tunda (snooze).
+- **Semi-Online (Antrean Kirim Otomatis)** — semua input (jadwal, chat, rembug, anggota, bukti transfer, report foto, termasuk penghapusan) tersimpan dulu di HP saat sinyal sulit, lalu terkirim sendiri begitu jaringan membaik, tanpa tombol sinkronisasi manual dan walau aplikasi ditutup. Statusnya tampil sebagai "Menunggu sinyal".
 - **Sinkronisasi Manual & Backup** — dukung impor/ekspor CSV & file backup `.json` untuk berbagi database antar HP Admin dan HP petugas.
 - **Widget Transparan Interaktif** — ringkasan sisa tagihan (Rupiah), jumlah jatuh tempo hari ini & lewat tempo, daftar pengingat akun aktif yang bisa di-scroll, jadwal Rembug terdekat, serta ikon aksi cepat (Tambah Pengingat, Chat Tim, Rembug, Buka Aplikasi) yang bisa langsung diketuk tanpa membuka aplikasi lebih dulu.
 - **Tampilan Baru Gaya Fintech (v2)** — warna utama hijau emerald, kartu putih bersih, ikon bulat lembut, dan **bottom navigation** (Beranda, Pengingat, Histori, Rembug/Anggota, Akun/Data) agar perpindahan menu lebih cepat.
