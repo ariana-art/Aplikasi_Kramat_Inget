@@ -325,6 +325,7 @@ object AppPrefsStore {
     private const val KEY_WM_THEME = "wm_theme"
     private const val KEY_PHOTO_SIZE_PRESET = "photo_size_preset"
     private const val KEY_VISUAL_V231 = "visual_mockup_v231_applied"
+    private const val KEY_VISUAL_V236 = "visual_referensi_v236_applied"
 
     private val _state = MutableStateFlow(AppPrefs())
     val state: StateFlow<AppPrefs> = _state.asStateFlow()
@@ -394,7 +395,22 @@ object AppPrefsStore {
                     homeCardStyle = HomeCardStyle.EMERALD
                 )
             } else prefs
-            _state.value = finalPrefs
+            // Migrasi visual v2.36.0 (sekali jalan): gaya referensi
+            // terang pastel. Pengguna bisa mengganti lagi di Setelan.
+            val finalPrefs2 = if (!sp.getBoolean(KEY_VISUAL_V236, false)) {
+                sp.edit()
+                    .putBoolean(KEY_VISUAL_V236, true)
+                    .putString(KEY_THEME_MODE, ThemeMode.LIGHT.name)
+                    .putString(KEY_THEME_PALETTE, AppThemePalette.MINT_TEAL.name)
+                    .putString(KEY_FONT_OPTION, AppFontOption.PLUS_JAKARTA.name)
+                    .apply()
+                finalPrefs.copy(
+                    themeMode = ThemeMode.LIGHT,
+                    themePalette = AppThemePalette.MINT_TEAL,
+                    fontOption = AppFontOption.PLUS_JAKARTA
+                )
+            } else finalPrefs
+            _state.value = finalPrefs2
             loaded = true
         }
         return _state.value
