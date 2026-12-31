@@ -185,6 +185,13 @@ fun MembersScreen(
             }
     }
 
+    // Anggota yang punya data tagih/histori (dari semua petugas, tersinkron)
+    val membersWithData = remember(bills) {
+        bills.flatMap { listOf(it.memberId, it.memberName.lowercase()) }.filter { it.isNotBlank() }.toSet()
+    }
+    fun hasData(mbr: Member): Boolean =
+        mbr.id in membersWithData || mbr.fullName.lowercase() in membersWithData
+
     val filtered = remember(members, searchQuery, filterBySelection, selectedVillage, selectedRembug) {
         val q = searchQuery.trim().lowercase()
         members.filter { mbr ->
@@ -578,6 +585,12 @@ fun MembersScreen(
                                     Text("${villageMembers.map { it.rembugName }.distinct().size} rembug • ${villageMembers.size} anggota",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val villageData = villageMembers.count { hasData(it) }
+                                    if (villageData > 0) Text(
+                                        "● $villageData anggota ada datanya",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = androidx.compose.ui.graphics.Color(0xFFD97706)
+                                    )
                                 }
                                 Icon(if (villageOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                     contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -611,6 +624,12 @@ fun MembersScreen(
                                             Text(rembug, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                                             Text("${rembugMembers.size} anggota", style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            val rembugData = rembugMembers.count { hasData(it) }
+                                            if (rembugData > 0) Text(
+                                                "● $rembugData anggota ada datanya",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                color = androidx.compose.ui.graphics.Color(0xFFD97706)
+                                            )
                                         }
                                         Icon(if (rembugOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                                             contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -820,7 +839,7 @@ fun MembersScreen(
                     }
                 }
                 Text(
-                    text = "RIWAYAT TAGIH & KUNJUNGAN",
+                    text = "RIWAYAT TAGIH & KUNJUNGAN (SEMUA PETUGAS)",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp
                     ),
@@ -863,6 +882,13 @@ fun MembersScreen(
                                         if (bill.createdBy.isNotBlank()) " • oleh ${bill.createdBy}" else "",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val keterangan = listOf(bill.notes, bill.promiseNote)
+                                    .filter { it.isNotBlank() }.distinct().joinToString(" • ")
+                                if (keterangan.isNotBlank()) Text(
+                                    text = "Keterangan: $keterangan",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
