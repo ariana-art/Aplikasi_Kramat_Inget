@@ -105,6 +105,13 @@ import com.example.notifications.BackgroundSyncWorker
 import com.example.notifications.PendingUploadSync
 import com.example.data.spreadsheet.RemoteMemberReport
 import com.example.ui.components.Card3D
+import com.example.ui.components.RecapFilterChips
+import com.example.ui.components.RecapSearchField
+import com.example.ui.components.RecapSegmentedTabs
+import com.example.ui.components.RecapStat
+import com.example.ui.components.RecapSummaryCard
+import com.example.ui.components.SyncStatusChip
+import com.example.ui.components.SyncStatusKind
 import com.example.ui.components.WatermarkSettingsContent
 import com.example.ui.components.buildDateGroups
 import com.example.ui.components.dateGroupedItems
@@ -214,6 +221,11 @@ fun MemberReportScreen(
     var printDateModeName by rememberSaveable { mutableStateOf(ReportDateMode.SEMUA.name) }
     var printFromDate by rememberSaveable { mutableStateOf<Long?>(null) }
     var includeOtherPetugasInPrint by rememberSaveable { mutableStateOf(true) }
+    // Redesign rekap: tab Saya/Tim/Semua, pencarian, filter status & desa.
+    var recapTab by rememberSaveable { mutableStateOf(0) } // 0=Saya, 1=Tim, 2=Semua
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var statusFilter by rememberSaveable { mutableStateOf("Semua status") }
+    var villageFilter by rememberSaveable { mutableStateOf("Semua desa") }
     var isGeneratingPdf by remember { mutableStateOf(false) }
     var pdfOptions by remember { mutableStateOf(MemberReportPdfExporter.Options()) }
 
@@ -233,18 +245,84 @@ fun MemberReportScreen(
 
     LaunchedEffect(Unit) { loadRemoteReports() }
 
-    val otherPetugasReports = remember(remoteReports, reports) {
+    // Daftar lengkap petugas lain untuk cetak & layar kosong
+    // (tidak terpengaruh pencarian/filter layar).
+    val allOtherPetugasReports = remember(remoteReports, reports) {
         remoteReports.filterNot { remote -> reports.any { it.id == remote.id } }
     }
+    val otherPetugasReports = remember(
+        remoteReports, reports, searchQuery, villageFilter, statusFilter
+    ) {
+        val query = searchQuery.trim().lowercase()
+        remoteReports
+            .filterNot { remote -> reports.any { it.id == remote.id } }
+            .filter { remote ->
+                // Report spreadsheet selalu sudah terkirim.
+                statusFilter != "Menunggu sinyal" && statusFilter != "Lokal saja" &&
+                    (villageFilter == "Semua desa" ||
+                        remote.desa.equals(villageFilter, ignoreCase = true)) &&
+                    (query.isBlank() || listOf(
+                        remote.anggota, remote.rembug, remote.desa, remote.petugas
+                    ).any { it.lowercase().contains(query) })
+            }
+    }
 
-    val filteredReports = remember(reports, filterFromDate) {
-        MemberReportPdfExporter.filterReports(reports, filterFromDate)
+    val villageOptions = remember(reports, remoteReports) {
+        listOf("Semua desa") + (reports.map { it.village } + remoteReports.map { it.desa })
+            .map { it.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+    }
+
+    val filteredReports = remember(
+        reports, filterFromDate, searchQuery, statusFilter, villageFilter
+    ) {
+        val query = searchQuery.trim().lowercase()
+        MemberReportPdfExporter.filterReports(reports, filterFromDate).filter { report ->
+            (villageFilter == "Semua desa" ||
+                report.village.equals(villageFilter, ignoreCase = true)) &&
+                (query.isBlank() || listOf(
+                    report.memberName, report.rembugName, report.village,
+                    report.createdBy, report.memberCode
+                ).any { it.lowercase().contains(query) }) &&
+                when (statusFilter) {
+                    "Terkirim" -> report.photoUrl.isNotBlank()
+                    "Menunggu sinyal" -> report.photoUrl.isBlank() && report.syncPending
+                    "Lokal saja" -> report.photoUrl.isBlank() && !report.syncPending
+                    else -> true
+                }
+        }
+    }
+
+    // Ringkasan rekap anggota: capaian hari ini & 7 hari, total, antrean.
+    val recapStats = remember(reports) {
+        val today = startOfDayMillis(System.currentTimeMillis())
+        val weekStart = today - 6L * 24L * 60L * 60L * 1000L
+        listOf(
+            RecapStat(
+                "Report hari ini",
+                reports.count { startOfDayMillis(it.capturedAtMillis) == today }.toString()
+            ),
+            RecapStat(
+                "7 hari terakhir",
+                reports.count { startOfDayMillis(it.capturedAtMillis) >= weekStart }.toString()
+            ),
+            RecapStat("Total report", reports.size.toString()),
+            RecapStat(
+                "Menunggu sinyal",
+                reports.count { it.photoUrl.isBlank() && it.syncPending }.toString()
+            )
+        )
     }
 
     // Semua daftar dikelompokkan per tanggal lebih dulu, jadi nama anggota
     // baru terlihat setelah tanggalnya dibuka.
     val localGroups = remember(filteredReports) {
-        buildDateGroups(filteredReports) { it.capturedAtMillis }
+        buildDateGroups(
+            filteredReports,
+            subtitleSelector = { rows ->
+                val waiting = rows.count { it.photoUrl.isBlank() && it.syncPending }
+                if (waiting > 0) "$waiting menunggu sinyal" else "Semua terkirim"
+            }
+        ) { it.capturedAtMillis }
     }
     val remoteGroups = remember(otherPetugasReports) {
         buildDateGroups(otherPetugasReports) { remoteDayMillis(it.waktu) }
@@ -359,7 +437,7 @@ fun MemberReportScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        if (reports.isEmpty() && otherPetugasReports.isEmpty() && remoteError == null) {
+        if (reports.isEmpty() && allOtherPetugasReports.isEmpty() && remoteError == null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -396,6 +474,45 @@ fun MemberReportScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                item {
+                    RecapSummaryCard(
+                        title = "Ringkasan Report Anggota",
+                        stats = recapStats
+                    )
+                }
+                item {
+                    RecapSegmentedTabs(
+                        options = listOf("Saya", "Tim", "Semua"),
+                        selectedIndex = recapTab,
+                        onSelect = { recapTab = it }
+                    )
+                }
+                item {
+                    RecapSearchField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = "Cari anggota, rembug, desa, petugas..."
+                    )
+                }
+                item {
+                    RecapFilterChips(
+                        options = listOf(
+                            "Semua status", "Terkirim", "Menunggu sinyal", "Lokal saja"
+                        ),
+                        selected = statusFilter,
+                        onSelect = { statusFilter = it }
+                    )
+                }
+                if (villageOptions.size > 2) {
+                    item {
+                        RecapFilterChips(
+                            options = villageOptions,
+                            selected = villageFilter,
+                            onSelect = { villageFilter = it }
+                        )
+                    }
+                }
+
                 // ---- Toolbar: setelan watermark, filter tanggal, cetak PDF ----
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -473,7 +590,7 @@ fun MemberReportScreen(
                     }
                 }
 
-                if (filteredReports.isEmpty()) {
+                if (recapTab != 1 && filteredReports.isEmpty()) {
                     item {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
@@ -506,6 +623,7 @@ fun MemberReportScreen(
                     }
                 }
 
+                if (recapTab != 1) {
                 dateGroupedItems(
                     groups = localGroups,
                     expandedDays = expandedLocals,
@@ -517,8 +635,10 @@ fun MemberReportScreen(
                 ) { report ->
                     ReportRow(report = report, onClick = { previewReport = report })
                 }
+                }
 
                 // ---- Report dari spreadsheet (semua petugas) ----
+                if (recapTab != 0) {
                 item {
                     Row(
                         modifier = Modifier
@@ -574,6 +694,7 @@ fun MemberReportScreen(
                         remote = remote,
                         onOpenPhoto = { previewRemoteReport = remote }
                     )
+                }
                 }
             }
         }
@@ -1560,8 +1681,8 @@ fun MemberReportScreen(
         val filteredLocalReports = remember(reports, activeFromDate) {
             MemberReportPdfExporter.filterReports(reports, activeFromDate)
         }
-        val remoteAsLocal = remember(otherPetugasReports) {
-            otherPetugasReports.map(::remoteReportToMemberReport)
+        val remoteAsLocal = remember(allOtherPetugasReports) {
+            allOtherPetugasReports.map(::remoteReportToMemberReport)
         }
         val filteredRemoteReports = remember(remoteAsLocal, activeFromDate) {
             MemberReportPdfExporter.filterReports(remoteAsLocal, activeFromDate)
@@ -2104,12 +2225,16 @@ private fun RemoteReportRow(
                     )
                 }
             }
-            Icon(
-                imageVector = Icons.Filled.OpenInNew,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.size(16.dp)
-            )
+            Column(horizontalAlignment = Alignment.End) {
+                SyncStatusChip(kind = SyncStatusKind.TERKIRIM)
+                Spacer(modifier = Modifier.height(4.dp))
+                Icon(
+                    imageVector = Icons.Filled.OpenInNew,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
@@ -2137,8 +2262,8 @@ private fun ReportRow(report: MemberReport, onClick: () -> Unit) {
                 contentScale = ContentScale.Crop,
                 targetSizePx = 192,
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(14.dp))
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -2157,24 +2282,35 @@ private fun ReportRow(report: MemberReport, onClick: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = formatDateTime(report.capturedAtMillis),
+                    text = listOfNotNull(
+                        formatDateTime(report.capturedAtMillis),
+                        report.createdBy.takeIf { it.isNotBlank() }
+                            ?.let { "Petugas: $it" }
+                    ).joinToString(" • "),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (report.note.isNotBlank()) {
+                    Text(
+                        text = report.note,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.height(5.dp))
+                SyncStatusChip(
+                    kind = when {
+                        report.photoUrl.isNotBlank() -> SyncStatusKind.TERKIRIM
+                        report.syncPending -> SyncStatusKind.MENUNGGU_SINYAL
+                        else -> SyncStatusKind.LOKAL_SAJA
+                    }
                 )
             }
-            Icon(
-                imageVector = if (report.photoUrl.isNotBlank()) Icons.Filled.CloudDone
-                else Icons.Filled.LocationOn,
-                contentDescription = null,
-                tint = if (report.photoUrl.isNotBlank()) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                },
-                modifier = Modifier.size(18.dp)
-            )
         }
     }
 }
