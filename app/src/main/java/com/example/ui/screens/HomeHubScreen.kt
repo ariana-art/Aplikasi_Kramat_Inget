@@ -388,7 +388,7 @@ fun HomeHubScreen(
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "Yang paling sering dipakai, di depan",
+                            text = "Semua menu, tinggal ketuk",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -442,79 +442,42 @@ fun HomeHubScreen(
                             animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
                         )
                 ) {
-                    val primaryIds = listOf(
-                        "jadwal", "bukti", "report", "rembug"
-                    )
-                    val primaryItems = remember(menuItems) {
-                        val picked = primaryIds.mapNotNull { key ->
-                            menuItems.firstOrNull {
-                                it.id.contains(key) || it.label.lowercase().contains(key)
-                            }
-                        }.distinctBy { it.id }
-                        (picked + menuItems.filterNot { it in picked }).take(4)
-                    }
-                    val otherItems = remember(menuItems, primaryItems) {
-                        menuItems.filterNot { it in primaryItems }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                        primaryItems.chunked(2).forEach { rowItems ->
+                    // Semua menu tampil sebagai ikon bulat medium (4 kolom),
+                    // label + data hidup di bawahnya, badge kuning di sudut.
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        menuItems.chunked(4).forEach { rowItems ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(11.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 rowItems.forEach { item ->
-                                    HomeIconTile3D(
-                                        item = item,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                repeat(2 - rowItems.size) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                        if (otherItems.isNotEmpty()) {
-                            // Menu lain sebagai chip ringkas yang membungkus
-                            // ke baris berikutnya (tidak terpotong di kanan).
-                            @OptIn(ExperimentalLayoutApi::class)
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                otherItems.forEach { item ->
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant
-                                                .copy(alpha = 0.6f)
-                                        ),
+                                    val accent = item.accentColor
+                                    Column(
                                         modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(20.dp))
                                             .clickable(onClick = item.onClick)
                                             .testTag(item.testTag)
+                                            .padding(vertical = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.padding(
-                                                horizontal = 13.dp, vertical = 9.dp
-                                            ),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = minimalistIconFor(item),
-                                                contentDescription = item.label,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(17.dp)
-                                            )
-                                            Text(
-                                                text = item.label,
-                                                style = MaterialTheme.typography.labelMedium
-                                                    .copy(fontWeight = FontWeight.SemiBold),
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1
-                                            )
+                                        Box(contentAlignment = Alignment.TopEnd) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = accent.copy(alpha = 0.16f),
+                                                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                                                modifier = Modifier.size(64.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = minimalistIconFor(item),
+                                                        contentDescription = item.label,
+                                                        tint = accent,
+                                                        modifier = Modifier.size(28.dp)
+                                                    )
+                                                }
+                                            }
                                             if (item.badgeCount > 0) {
                                                 Badge(
                                                     containerColor = Color(0xFFFACC15),
@@ -529,7 +492,26 @@ fun HomeHubScreen(
                                                 }
                                             }
                                         }
+                                        Text(
+                                            text = item.label,
+                                            style = MaterialTheme.typography.labelMedium
+                                                .copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            maxLines = 2,
+                                            lineHeight = 15.sp
+                                        )
+                                        if (item.subtitle.isNotBlank()) Text(
+                                            text = item.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = accent,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            maxLines = 1
+                                        )
                                     }
+                                }
+                                repeat(4 - rowItems.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
                         }
