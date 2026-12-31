@@ -442,6 +442,7 @@ fun HomeHubScreen(
                             animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
                         )
                 ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // 2 menu kotak besar khusus: Foto Rekap Anggota & Tambah Pengingat
                     val bigItems = listOfNotNull(
                         menuItems.firstOrNull { it.id.contains("member_report") },
@@ -590,6 +591,7 @@ fun HomeHubScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }
