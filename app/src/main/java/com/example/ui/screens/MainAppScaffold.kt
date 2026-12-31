@@ -903,6 +903,15 @@ fun MainAppScaffold(
                     onClick = { viewModel.selectGeneralTab(GeneralTab.ACCOUNT) }
                 ),
                 HomeMenuIcon(
+                    id = "gen_members",
+                    label = "Anggota",
+                    subtitle = "${scopedMembers.size} anggota • histori",
+                    icon = Icons.Filled.Groups,
+                    accentColor = Color(0xFF4F46E5),
+                    testTag = "nav_members",
+                    onClick = { viewModel.selectGeneralTab(GeneralTab.MEMBERS) }
+                ),
+                HomeMenuIcon(
                     id = "gen_calculator",
                     label = "Kalkulator",
                     subtitle = "Angsuran pinjaman",
@@ -957,6 +966,7 @@ fun MainAppScaffold(
         !isAdmin && generalTab == GeneralTab.HISTORY -> "Jadwal" to "Riwayat selesai & lunas"
         !isAdmin && generalTab == GeneralTab.REMBUG -> "Data Rembug" to "${scopedRembug.size} kelompok rembug"
         !isAdmin && generalTab == GeneralTab.ACCOUNT -> "Akun & Pengaturan" to activeAccount.displayName
+        !isAdmin && generalTab == GeneralTab.MEMBERS -> "Anggota" to "${scopedMembers.size} anggota • ketuk untuk histori"
         else -> null
     }
 
@@ -1569,6 +1579,42 @@ fun MainAppScaffold(
                             },
                             externalSearchQuery = rembugSearch,
                             onExternalSearchQueryChange = viewModel::setRembugSearchQuery
+                        )
+                        GeneralTab.MEMBERS -> MembersScreen(
+                            rembugList = scopedRembug,
+                            members = scopedMembers,
+                            bills = scopedBills,
+                            searchQuery = memberSearch,
+                            isBusy = isBusy,
+                            onSearchQueryChange = viewModel::setMemberSearchQuery,
+                            onQuickAddMember = { fullName, village, rembug, onSaved ->
+                                viewModel.saveMember(
+                                    memberCode = "",
+                                    fullName = fullName,
+                                    phone = "",
+                                    village = village,
+                                    rembugId = rembug.id,
+                                    rembugName = rembug.name,
+                                    address = "",
+                                    notes = "",
+                                    onSaved = onSaved
+                                )
+                            },
+                            onAddMemberClick = {
+                                updateMemberFormTarget(null, null)
+                                showMemberForm = true
+                            },
+                            onEditMemberClick = { mbr ->
+                                updateMemberFormTarget(mbr, null)
+                                showMemberForm = true
+                            },
+                            onDeleteMember = { mbr ->
+                                viewModel.deleteMember(mbr)
+                            },
+                            onCreateBillForMember = { mbr ->
+                                updateBillFormTarget(null, mbr)
+                                showBillForm = true
+                            }
                         )
                         GeneralTab.CHAT -> TeamChatScreen(
                             account = activeAccount,
