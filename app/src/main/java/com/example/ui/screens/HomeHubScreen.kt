@@ -383,7 +383,7 @@ fun HomeHubScreen(
                 ) {
                     Column {
                         Text(
-                            text = "Mau ngapain dulu?",
+                            text = "Akses Cepat",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                             color = MaterialTheme.colorScheme.onBackground
                         )
@@ -442,75 +442,91 @@ fun HomeHubScreen(
                             animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
                         )
                 ) {
-                    // Semua menu tampil sebagai ikon bulat medium (4 kolom),
-                    // label + data hidup di bawahnya, badge kuning di sudut.
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        menuItems.chunked(4).forEach { rowItems ->
+                    // Gaya referensi: Akses Cepat 3 kolom, kartu pastel,
+                    // ikon lingkaran terisi, label + keterangan + chevron.
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        menuItems.chunked(3).forEach { rowItems ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 rowItems.forEach { item ->
                                     val accent = item.accentColor
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = accent.copy(alpha = 0.13f),
+                                        modifier = Modifier.weight(1f).height(138.dp)
                                             .clip(RoundedCornerShape(20.dp))
                                             .clickable(onClick = item.onClick)
                                             .testTag(item.testTag)
-                                            .padding(vertical = 4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Box(contentAlignment = Alignment.TopEnd) {
-                                            Surface(
-                                                shape = RoundedCornerShape(999.dp),
-                                                color = accent.copy(alpha = 0.16f),
-                                                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
-                                                modifier = Modifier.size(64.dp)
+                                        Column(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.Top
                                             ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        imageVector = minimalistIconFor(item),
-                                                        contentDescription = item.label,
-                                                        tint = accent,
-                                                        modifier = Modifier.size(28.dp)
-                                                    )
+                                                Surface(
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    color = accent,
+                                                    modifier = Modifier.size(44.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            imageVector = minimalistIconFor(item),
+                                                            contentDescription = item.label,
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(22.dp)
+                                                        )
+                                                    }
+                                                }
+                                                if (item.badgeCount > 0) {
+                                                    Badge(
+                                                        containerColor = Color(0xFFFACC15),
+                                                        contentColor = Color(0xFF422006)
+                                                    ) {
+                                                        Text(
+                                                            text = if (item.badgeCount > 99) "99+"
+                                                            else item.badgeCount.toString(),
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 10.sp
+                                                        )
+                                                    }
                                                 }
                                             }
-                                            if (item.badgeCount > 0) {
-                                                Badge(
-                                                    containerColor = Color(0xFFFACC15),
-                                                    contentColor = Color(0xFF422006)
-                                                ) {
-                                                    Text(
-                                                        text = if (item.badgeCount > 99) "99+"
-                                                        else item.badgeCount.toString(),
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 10.sp
-                                                    )
-                                                }
+                                            Spacer(modifier = Modifier.weight(1f))
+                                            Text(
+                                                text = item.label,
+                                                style = MaterialTheme.typography.titleSmall
+                                                    .copy(fontWeight = FontWeight.ExtraBold),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = item.subtitle,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Filled.ChevronRight,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
                                             }
                                         }
-                                        Text(
-                                            text = item.label,
-                                            style = MaterialTheme.typography.labelMedium
-                                                .copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                            maxLines = 2,
-                                            lineHeight = 15.sp
-                                        )
-                                        if (item.subtitle.isNotBlank()) Text(
-                                            text = item.subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = accent,
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                            maxLines = 1
-                                        )
                                     }
                                 }
-                                repeat(4 - rowItems.size) {
+                                repeat(3 - rowItems.size) {
                                     Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
