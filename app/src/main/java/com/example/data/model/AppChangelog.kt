@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.32.0",
+            date = "1 Jan 2027",
+            title = "Layar dalam persis mockup",
+            items = listOf(
+                "Jadwal dikelompokkan Lewat Tempo / Jatuh Tempo Hari Ini / Berikutnya.",
+                "Form Report Anggota: indikator langkah 1-6 dan chip Hasil Kunjungan (Janji bayar, Sudah bayar, Tidak di rumah, Titip keluarga).",
+                "Profil anggota dan setelan berkelompok dari versi sebelumnya tetap dipertahankan."
+            )
+        ),
+        ChangelogEntry(
             version = "2.31.0",
             date = "1 Jan 2027",
             title = "Tampilan persis mockup Hijau Kramat",
