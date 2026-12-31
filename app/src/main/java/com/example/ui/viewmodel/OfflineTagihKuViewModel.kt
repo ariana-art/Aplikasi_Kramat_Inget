@@ -34,7 +34,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class AdminTab { HOME, BILLS, HISTORY, REMBUG, MEMBERS, DATABASE }
-enum class GeneralTab { HOME, REMINDER, HISTORY, REMBUG, CHAT, ACCOUNT }
+enum class GeneralTab { HOME, REMINDER, HISTORY, REMBUG, CHAT, ACCOUNT, MEMBERS }
 
 enum class BillFilter(val label: String) {
     ALL("Semua"),

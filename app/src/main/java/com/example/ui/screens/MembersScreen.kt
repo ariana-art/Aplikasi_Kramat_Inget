@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -569,45 +570,234 @@ fun MembersScreen(
     }
 
     profileMember?.let { mbr ->
+        val context = androidx.compose.ui.platform.LocalContext.current
         val memberBills = bills.filter {
             it.memberId == mbr.id || it.memberName.equals(mbr.fullName, ignoreCase = true)
-        }
+        }.sortedByDescending { it.dueDateMillis }
         val active = memberBills.filter { it.effectiveStatus() != BillStatus.PAID }
-        val overdue = memberBills.count { it.effectiveStatus() == BillStatus.OVERDUE }
+        val overdueBills = memberBills.filter { it.effectiveStatus() == BillStatus.OVERDUE }
         val paid = memberBills.count { it.effectiveStatus() == BillStatus.PAID }
-        AlertDialog(
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
             onDismissRequest = { profileMember = null },
-            title = { Text(mbr.fullName) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val meta = listOf(mbr.village, mbr.rembugName).filter { it.isNotBlank() }.joinToString(" • ")
-                    if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodyMedium)
-                    if (mbr.phone.isNotBlank()) Text("WA: ${mbr.phone}", style = MaterialTheme.typography.bodyMedium)
+            sheetState = sheetState,
+            containerColor = glassSheetContainerColor(),
+            scrimColor = glassSheetScrimColor()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Kepala profil hijau persis mockup
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = androidx.compose.ui.graphics.Color(0xFF14532D),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = androidx.compose.ui.graphics.Color(0xFFFACC15),
+                            modifier = Modifier.size(56.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = mbr.fullName.trim().take(1).uppercase().ifBlank { "A" },
+                                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = androidx.compose.ui.graphics.Color(0xFF422006)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = mbr.fullName,
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = androidx.compose.ui.graphics.Color.White
+                            )
+                            val meta = listOf(mbr.village, mbr.rembugName)
+                                .filter { it.isNotBlank() }.joinToString(" • ")
+                            if (meta.isNotBlank()) Text(
+                                text = meta,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = androidx.compose.ui.graphics.Color(0xFFDCFCE7)
+                            )
+                            if (mbr.phone.isNotBlank()) Text(
+                                text = "WA: ${mbr.phone}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = androidx.compose.ui.graphics.Color(0xFFDCFCE7)
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val digits = mbr.phone.filter { it.isDigit() }
+                            val waNumber = if (digits.startsWith("0")) "62" + digits.drop(1) else digits
+                            runCatching {
+                                context.startActivity(
+                                    android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse("https://wa.me/$waNumber")
+                                    )
+                                )
+                            }
+                        },
+                        enabled = mbr.phone.isNotBlank(),
+                        modifier = Modifier.weight(1f).testTag("member_profile_wa")
+                    ) { Text("WA Anggota") }
+                    OutlinedButton(
+                        onClick = { profileMember = null; onCreateBillForMember(mbr) },
+                        modifier = Modifier.weight(1f).testTag("member_profile_add_bill")
+                    ) { Text("Buat Pengingat") }
+                    OutlinedButton(
+                        onClick = { profileMember = null; onEditMemberClick(mbr) },
+                        modifier = Modifier.weight(0.7f)
+                    ) { Text("Edit") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    listOf(
+                        "${memberBills.size}x" to "TOTAL JADWAL",
+                        "${paid}x" to "SELESAI",
+                        "${overdueBills.size}" to "LEWAT TEMPO"
+                    ).forEach { (value, label) ->
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = value,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = if (label == "LEWAT TEMPO" && overdueBills.isNotEmpty())
+                                        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                if (active.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            1.dp,
+                            if (overdueBills.isNotEmpty()) MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Tagihan aktif (${active.size})",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                )
+                                if (overdueBills.isNotEmpty()) Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = androidx.compose.ui.graphics.Color(0xFFFEE2E2)
+                                ) {
+                                    Text(
+                                        text = "${overdueBills.size} lewat tempo",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = androidx.compose.ui.graphics.Color(0xFF991B1B),
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = formatRupiah(active.sumOf { it.amount }),
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            active.firstOrNull()?.let { next ->
+                                Text(
+                                    text = "Berikutnya: ${next.title} • " +
+                                        com.example.data.model.formatShortDate(next.dueDateMillis) +
+                                        if (next.promiseCount > 0) " • janji ke-${next.promiseCount}" else "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = "RIWAYAT TAGIH & KUNJUNGAN",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp
+                    ),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (memberBills.isEmpty()) {
                     Text(
-                        "Tagihan aktif: ${active.size}" +
-                            if (active.isNotEmpty()) " • ${formatRupiah(active.sumOf { it.amount })}" else "",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    if (overdue > 0) Text(
-                        "Lewat tempo: $overdue",
+                        text = "Belum ada histori tagih/kunjungan untuk anggota ini.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text("Selesai/lunas: $paid", style = MaterialTheme.typography.bodyMedium)
-                }
-            },
-            confirmButton = {
-                Button(onClick = { profileMember = null; onCreateBillForMember(mbr) }) {
-                    Text("Buat Pengingat")
-                }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { profileMember = null; onEditMemberClick(mbr) }) { Text("Edit") }
-                    TextButton(onClick = { profileMember = null }) { Text("Tutup") }
+                } else {
+                    memberBills.take(20).forEach { bill ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = when (bill.effectiveStatus()) {
+                                    BillStatus.PAID -> androidx.compose.ui.graphics.Color(0xFF22C55E)
+                                    BillStatus.OVERDUE -> androidx.compose.ui.graphics.Color(0xFFEF4444)
+                                    else -> androidx.compose.ui.graphics.Color(0xFFFACC15)
+                                },
+                                modifier = Modifier.padding(top = 5.dp).size(10.dp)
+                            ) {}
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = bill.title.ifBlank { bill.memberName } +
+                                        if (bill.amount > 0) " • ${formatRupiah(bill.amount)}" else "",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                                )
+                                Text(
+                                    text = com.example.data.model.formatShortDate(bill.dueDateMillis) +
+                                        " • " + when (bill.effectiveStatus()) {
+                                            BillStatus.PAID -> "Selesai/lunas"
+                                            BillStatus.OVERDUE -> "Lewat tempo"
+                                            else -> "Aktif"
+                                        } +
+                                        if (bill.createdBy.isNotBlank()) " • oleh ${bill.createdBy}" else "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 
     memberPendingDelete?.let { mbr ->

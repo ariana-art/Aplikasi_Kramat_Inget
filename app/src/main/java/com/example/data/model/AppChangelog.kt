@@ -17,6 +17,15 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.33.0",
+            date = "1 Jan 2027",
+            title = "Menu Anggota & profil histori",
+            items = listOf(
+                "Menu Anggota kini muncul juga untuk petugas di beranda.",
+                "Ketuk anggota untuk membuka profil lengkap persis mockup: kepala hijau, tombol WA Anggota / Buat Pengingat / Edit, statistik jadwal-selesai-lewat tempo, kartu tagihan aktif, dan riwayat tagih & kunjungan per anggota."
+            )
+        ),
+        ChangelogEntry(
             version = "2.32.0",
             date = "1 Jan 2027",
             title = "Layar dalam persis mockup",
