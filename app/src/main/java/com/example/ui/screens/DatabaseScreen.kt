@@ -192,6 +192,18 @@ fun DatabaseScreen(
             )
         }
 
+        item {
+            Text(
+                text = "TAMPILAN",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                    letterSpacing = androidx.compose.ui.unit.TextUnit(1.2f, androidx.compose.ui.unit.TextUnitType.Sp)
+                ),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+            )
+        }
+
         // Fresh Color Theme Picker
         item {
             ThemePickerCard()
@@ -200,6 +212,18 @@ fun DatabaseScreen(
         // Admin-only: background kartu sapaan Beranda
         item {
             com.example.ui.components.HomeCardStyleCard()
+        }
+
+        item {
+            Text(
+                text = "FOTO & WATERMARK",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                    letterSpacing = androidx.compose.ui.unit.TextUnit(1.2f, androidx.compose.ui.unit.TextUnitType.Sp)
+                ),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+            )
         }
 
         // Admin-only: watermark foto Report Anggota
@@ -215,6 +239,18 @@ fun DatabaseScreen(
         // Admin-only broadcast message to all accounts
         item {
             com.example.ui.components.AdminBroadcastSettingsCard()
+        }
+
+        item {
+            Text(
+                text = "DATA & SINKRONISASI",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                    letterSpacing = androidx.compose.ui.unit.TextUnit(1.2f, androidx.compose.ui.unit.TextUnitType.Sp)
+                ),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+            )
         }
 
         // Online Google Sheets Team Sync Card
@@ -247,6 +283,18 @@ fun DatabaseScreen(
                 fcmTopicsText = fcmTopicsText,
                 onRefreshFcm = onRefreshFcm,
                 onCopyFcmToken = onCopyFcmToken
+            )
+        }
+
+        item {
+            Text(
+                text = "AKUN & KEAMANAN",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                    letterSpacing = androidx.compose.ui.unit.TextUnit(1.2f, androidx.compose.ui.unit.TextUnitType.Sp)
+                ),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
             )
         }
 

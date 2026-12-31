@@ -146,6 +146,7 @@ fun MembersScreen(
     var quickAddError by remember { mutableStateOf<String?>(null) }
     var filterBySelection by remember { mutableStateOf(true) }
     var memberPendingDelete by remember { mutableStateOf<Member?>(null) }
+    var profileMember by remember { mutableStateOf<Member?>(null) }
 
     val submitQuickAdd: () -> Unit = {
         val trimmedName = newMemberName.trim()
@@ -529,6 +530,7 @@ fun MembersScreen(
                         activeBillCount = stats.first,
                         activeTotalAmount = stats.second,
                         onEdit = { onEditMemberClick(mbr) },
+                        onProfile = { profileMember = mbr },
                         onDelete = { memberPendingDelete = mbr },
                         onAddBill = { onCreateBillForMember(mbr) }
                     )
@@ -547,6 +549,7 @@ fun MembersScreen(
                         activeBillCount = stats.first,
                         activeTotalAmount = stats.second,
                         onEdit = { onEditMemberClick(mbr) },
+                        onProfile = { profileMember = mbr },
                         onDelete = { memberPendingDelete = mbr },
                         onAddBill = { onCreateBillForMember(mbr) }
                     )
@@ -563,6 +566,48 @@ fun MembersScreen(
                 }
             }
         }
+    }
+
+    profileMember?.let { mbr ->
+        val memberBills = bills.filter {
+            it.memberId == mbr.id || it.memberName.equals(mbr.fullName, ignoreCase = true)
+        }
+        val active = memberBills.filter { it.effectiveStatus() != BillStatus.PAID }
+        val overdue = memberBills.count { it.effectiveStatus() == BillStatus.OVERDUE }
+        val paid = memberBills.count { it.effectiveStatus() == BillStatus.PAID }
+        AlertDialog(
+            onDismissRequest = { profileMember = null },
+            title = { Text(mbr.fullName) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val meta = listOf(mbr.village, mbr.rembugName).filter { it.isNotBlank() }.joinToString(" • ")
+                    if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodyMedium)
+                    if (mbr.phone.isNotBlank()) Text("WA: ${mbr.phone}", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Tagihan aktif: ${active.size}" +
+                            if (active.isNotEmpty()) " • ${formatRupiah(active.sumOf { it.amount })}" else "",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (overdue > 0) Text(
+                        "Lewat tempo: $overdue",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text("Selesai/lunas: $paid", style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            confirmButton = {
+                Button(onClick = { profileMember = null; onCreateBillForMember(mbr) }) {
+                    Text("Buat Pengingat")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { profileMember = null; onEditMemberClick(mbr) }) { Text("Edit") }
+                    TextButton(onClick = { profileMember = null }) { Text("Tutup") }
+                }
+            }
+        )
     }
 
     memberPendingDelete?.let { mbr ->
@@ -597,7 +642,8 @@ private fun MemberItemCard(
     activeTotalAmount: Long,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onAddBill: () -> Unit
+    onAddBill: () -> Unit,
+    onProfile: () -> Unit = onEdit
 ) {
     Card3D(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -605,7 +651,7 @@ private fun MemberItemCard(
         borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
         elevation = 8.dp,
         lipDepth = 3.dp,
-        onClick = onEdit,
+        onClick = onProfile,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
