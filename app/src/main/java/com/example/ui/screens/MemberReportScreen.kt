@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -65,6 +66,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -198,7 +201,10 @@ fun MemberReportScreen(
     var promiseDateMillis by rememberSaveable {
         mutableStateOf(startOfDayMillis(System.currentTimeMillis()) + 24 * 60 * 60 * 1000L)
     }
+    var promiseHour by rememberSaveable { mutableStateOf(8) }
+    var promiseMinute by rememberSaveable { mutableStateOf(0) }
     var showPromiseDatePicker by remember { mutableStateOf(false) }
+    var showPromiseTimePicker by remember { mutableStateOf(false) }
 
     // Lokasi otomatis
     var latitude by remember { mutableStateOf<Double?>(null) }
@@ -990,21 +996,58 @@ fun MemberReportScreen(
                                     }
                                 }
 
-                                OutlinedButton(
-                                    onClick = { showPromiseDatePicker = true },
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("report_promise_date")
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Icon(
-                                        Icons.Filled.CalendarMonth,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.size(8.dp))
-                                    Text("Tanggal janji: ${formatShortDate(promiseDateMillis)}")
+                                    OutlinedButton(
+                                        onClick = { showPromiseDatePicker = true },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .weight(1.25f)
+                                            .testTag("report_promise_date")
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.CalendarMonth,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.size(8.dp))
+                                        Text(
+                                            "Tanggal: ${formatShortDate(promiseDateMillis)}",
+                                            maxLines = 1
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showPromiseTimePicker = true },
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier
+                                            .weight(0.75f)
+                                            .testTag("report_promise_time")
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Schedule,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.size(8.dp))
+                                        Text(
+                                            com.example.data.model.formatTimeHM(
+                                                promiseHour, promiseMinute
+                                            ),
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
+                                Text(
+                                    text = "Jadwal tagih dibuat pada " +
+                                        "${formatShortDate(promiseDateMillis)} pukul " +
+                                        com.example.data.model.formatTimeHM(
+                                            promiseHour, promiseMinute
+                                        ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -1119,7 +1162,11 @@ fun MemberReportScreen(
                             if (isSaving) return@Button
                             isSaving = true
                             val photoPath = pendingPhotoPath
-                            val promiseDate = if (promiseEnabled) promiseDateMillis else 0L
+                            val promiseDate = if (promiseEnabled) {
+                                // Gabungkan tanggal + jam janji yang dipilih petugas.
+                                startOfDayMillis(promiseDateMillis) +
+                                    (promiseHour * 60L + promiseMinute) * 60L * 1000L
+                            } else 0L
                             val promisePurpose = runCatching {
                                 BillPurpose.valueOf(promisePurposeName)
                             }.getOrDefault(BillPurpose.TAGIHAN)
@@ -1340,6 +1387,38 @@ fun MemberReportScreen(
                     }) { Text("Pilih") }
                 }
             ) { DatePicker(state = state) }
+        }
+
+        if (showPromiseTimePicker) {
+            val timeState = rememberTimePickerState(
+                initialHour = promiseHour,
+                initialMinute = promiseMinute,
+                is24Hour = true
+            )
+            AlertDialog(
+                onDismissRequest = { showPromiseTimePicker = false },
+                title = { Text("Pilih Jam Janji") },
+                text = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        TimePicker(state = timeState)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        promiseHour = timeState.hour
+                        promiseMinute = timeState.minute
+                        showPromiseTimePicker = false
+                    }) { Text("Pilih") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showPromiseTimePicker = false }) {
+                        Text("Batal")
+                    }
+                }
+            )
         }
     }
 
