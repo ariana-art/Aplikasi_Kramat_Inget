@@ -277,6 +277,7 @@ data class AppPrefs(
     val wmPosition: String = "BAWAH",
     /** Perbesaran watermark: 0,6 = kecil, 1,0 = normal, 1,8 = sangat besar. */
     val wmScale: Float = 1f,
+    val wmTheme: String = "KLASIK",
     // --- Ukuran foto yang disimpan (berlaku untuk foto report & bukti transfer) ---
     val photoSizePreset: PhotoSizePreset = PhotoSizePreset.SEDANG
 )
@@ -321,6 +322,7 @@ object AppPrefsStore {
     private const val KEY_WM_FOOTER_TEXT = "wm_footer_text"
     private const val KEY_WM_POSITION = "wm_position"
     private const val KEY_WM_SCALE = "wm_scale"
+    private const val KEY_WM_THEME = "wm_theme"
     private const val KEY_PHOTO_SIZE_PRESET = "photo_size_preset"
 
     private val _state = MutableStateFlow(AppPrefs())
@@ -372,6 +374,7 @@ object AppPrefsStore {
                 wmFooterText = sp.getString(KEY_WM_FOOTER_TEXT, "Kramat Inget").orEmpty(),
                 wmPosition = sp.getString(KEY_WM_POSITION, "BAWAH").orEmpty().ifBlank { "BAWAH" },
                 wmScale = sp.getFloat(KEY_WM_SCALE, 1f).coerceIn(0.6f, 1.8f),
+                wmTheme = sp.getString(KEY_WM_THEME, "KLASIK").orEmpty().ifBlank { "KLASIK" },
                 photoSizePreset = PhotoSizePreset.fromRaw(sp.getString(KEY_PHOTO_SIZE_PRESET, null))
             )
             _state.value = prefs
@@ -431,6 +434,7 @@ object AppPrefsStore {
             .putString(KEY_WM_FOOTER_TEXT, normalized.wmFooterText)
             .putString(KEY_WM_POSITION, normalized.wmPosition)
             .putFloat(KEY_WM_SCALE, normalized.wmScale)
+            .putString(KEY_WM_THEME, normalized.wmTheme)
             .putString(KEY_PHOTO_SIZE_PRESET, normalized.photoSizePreset.name)
             .apply()
         _state.value = normalized

@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.26.0",
+            date = "31 Des 2026",
+            title = "Tema watermark & pratinjau lebih jelas",
+            items = listOf(
+                "Pratinjau watermark kini tampil penuh dan jelas (tidak lagi terpotong), dengan foto contoh seperti pemandangan asli.",
+                "Tema watermark baru: Klasik, Hijau Kramat, Terang, Emas, dan Minimal — pilih di Setelan Watermark, pratinjau langsung berubah.",
+                "Opsi Pakai logo aplikasi untuk menjadikan logo Kramat Inget sebagai logo watermark tanpa pilih file."
+            )
+        ),
+        ChangelogEntry(
             version = "2.25.0",
             date = "31 Des 2026",
             title = "Jam janji pada report anggota",

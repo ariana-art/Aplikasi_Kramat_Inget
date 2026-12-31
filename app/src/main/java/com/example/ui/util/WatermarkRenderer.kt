@@ -54,6 +54,46 @@ object WatermarkRenderer {
         }
     }
 
+    /** Tema warna watermark. */
+    enum class Theme(
+        val label: String,
+        val accent: Int,
+        val labelColor: Int,
+        val bodyColor: Int,
+        val nameColor: Int,
+        val mutedColor: Int,
+        /** Warna pita/kartu (dengan alpha); 0 = tanpa latar (minimal). */
+        val bandColor: Int,
+        val cardColor: Int
+    ) {
+        KLASIK(
+            "Klasik", 0xFF34D399.toInt(), 0xFFB9F6D0.toInt(), Color.WHITE,
+            Color.WHITE, 0xFFE5E7EB.toInt(), 0xD9000000.toInt(), 0xB8000000.toInt()
+        ),
+        HIJAU_KRAMAT(
+            "Hijau Kramat", 0xFFFACC15.toInt(), 0xFFBBF7D0.toInt(), Color.WHITE,
+            Color.WHITE, 0xFFDCFCE7.toInt(), 0xE614532D.toInt(), 0xD914532D.toInt()
+        ),
+        TERANG(
+            "Terang", 0xFF15803D.toInt(), 0xFF166534.toInt(), 0xFF1F2937.toInt(),
+            0xFF111827.toInt(), 0xFF4B5563.toInt(), 0xE6FFFFFF.toInt(), 0xE6FFFFFF.toInt()
+        ),
+        EMAS(
+            "Emas", 0xFFFACC15.toInt(), 0xFFFDE68A.toInt(), 0xFFFFFBEB.toInt(),
+            Color.WHITE, 0xFFFDE68A.toInt(), 0xE62A1A05.toInt(), 0xD92A1A05.toInt()
+        ),
+        MINIMAL(
+            "Minimal", 0xFF4ADE80.toInt(), 0xFFBBF7D0.toInt(), Color.WHITE,
+            Color.WHITE, 0xFFE5E7EB.toInt(), 0, 0
+        );
+
+        companion object {
+            fun fromRaw(raw: String?): Theme =
+                entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+                    ?: KLASIK
+        }
+    }
+
     data class Config(
         val showLogo: Boolean = true,
         val logoPath: String = "",
@@ -65,6 +105,7 @@ object WatermarkRenderer {
         val showFooter: Boolean = true,
         val footerText: String = "Kramat Inget",
         val position: Position = Position.BAWAH,
+        val theme: Theme = Theme.KLASIK,
         /** Perbesaran watermark: 0,6 = kecil, 1,0 = normal, 1,8 = sangat besar. */
         val scale: Float = 1f
     )
@@ -208,33 +249,37 @@ object WatermarkRenderer {
         val availableWidth = if (compact) cardWidth - padding * 2f else width - side * 2f
         val bodyWidth = (availableWidth - labelWidth).coerceAtLeast(base * 4f)
 
+        val theme = config.theme
+        val shadow = if (theme == Theme.MINIMAL) base * 0.12f else 0f
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            color = theme.bodyColor
+            if (shadow > 0f) setShadowLayer(shadow, 0f, shadow * 0.6f, Color.BLACK)
             textSize = lineSize
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         }
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFB9F6D0.toInt()
+            color = theme.labelColor
             textSize = lineSize
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ACCENT_COLOR
+            color = theme.accent
             textSize = titleSize
             typeface = Typeface.DEFAULT_BOLD
         }
         val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            color = theme.nameColor
+            if (shadow > 0f) setShadowLayer(shadow, 0f, shadow * 0.6f, Color.BLACK)
             textSize = nameSize
             typeface = Typeface.DEFAULT_BOLD
         }
         val rembugPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFE5E7EB.toInt()
+            color = theme.mutedColor
             textSize = base * 0.95f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
         }
         val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFE5E7EB.toInt()
+            color = theme.mutedColor
             textSize = base * 0.85f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         }
@@ -345,10 +390,12 @@ object WatermarkRenderer {
             val bandHeight = (layout.contentHeight + padding * 2f).coerceAtMost(height * 0.74f)
             val bandTop = if (position.isTop) 0f else height - bandHeight
             val bandBottom = bandTop + bandHeight
+            val band = config.theme.bandColor
+            val bandSoft = (band and 0x00FFFFFF) or 0x66000000
             val colors = if (position.isTop) {
-                intArrayOf(0xD9000000.toInt(), 0x66000000, Color.TRANSPARENT)
+                intArrayOf(band, bandSoft, Color.TRANSPARENT)
             } else {
-                intArrayOf(Color.TRANSPARENT, 0x66000000, 0xD9000000.toInt())
+                intArrayOf(Color.TRANSPARENT, bandSoft, band)
             }
             val stops = if (position.isTop) {
                 floatArrayOf(0f, 0.68f, 1f)
@@ -392,7 +439,7 @@ object WatermarkRenderer {
             val cardRect = RectF(left, top, left + cardWidth, top + cardHeight)
             canvas.drawRoundRect(
                 cardRect, radius, radius,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xB8000000.toInt() }
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = config.theme.cardColor }
             )
             canvas.drawRoundRect(
                 cardRect, radius, radius,
@@ -451,7 +498,7 @@ object WatermarkRenderer {
             RectF(left, y, left + titleSize * 0.3f, y + titleSize * 0.9f),
             titleSize * 0.15f,
             titleSize * 0.15f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ACCENT_COLOR }
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = config.theme.accent }
         )
         canvas.drawText(
             "REPORT ANGGOTA",
@@ -601,13 +648,13 @@ object WatermarkRenderer {
      * "Foto" contoh untuk pratinjau setelan watermark, supaya pengguna bisa
      * melihat hasil akhir (posisi, ukuran, logo) sebelum memotret.
      */
-    fun samplePhoto(width: Int = 720, height: Int = 960): Bitmap {
+    fun samplePhoto(width: Int = 960, height: Int = 720): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, width.toFloat(), height.toFloat(),
-                intArrayOf(0xFF2F4F46.toInt(), 0xFF6B8F84.toInt(), 0xFF1F2E2A.toInt()),
+                intArrayOf(0xFF7FB3D5.toInt(), 0xFFA9CCE3.toInt(), 0xFF5D8A66.toInt()),
                 null,
                 Shader.TileMode.CLAMP
             )
@@ -615,10 +662,23 @@ object WatermarkRenderer {
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
 
         // Bentuk sederhana sebagai pengganti objek foto.
-        val shape = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF }
-        canvas.drawCircle(width * 0.68f, height * 0.32f, width * 0.26f, shape)
-        val block = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x22000000 }
-        canvas.drawRect(0f, height * 0.62f, width.toFloat(), height.toFloat(), block)
+        // Matahari + perbukitan sederhana agar pratinjau terasa seperti foto asli.
+        val sun = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFF3B0.toInt() }
+        canvas.drawCircle(width * 0.80f, height * 0.20f, width * 0.07f, sun)
+        val hillFar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF6FA287.toInt() }
+        canvas.drawCircle(width * 0.18f, height * 0.95f, width * 0.55f, hillFar)
+        val hillNear = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF4E7A5A.toInt() }
+        canvas.drawCircle(width * 0.85f, height * 1.05f, width * 0.60f, hillNear)
+        val house = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF5EFE0.toInt() }
+        canvas.drawRect(width * 0.40f, height * 0.42f, width * 0.58f, height * 0.62f, house)
+        val roof = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFB3543F.toInt() }
+        val roofPath = android.graphics.Path().apply {
+            moveTo(width * 0.37f, height * 0.42f)
+            lineTo(width * 0.49f, height * 0.30f)
+            lineTo(width * 0.61f, height * 0.42f)
+            close()
+        }
+        canvas.drawPath(roofPath, roof)
         return bitmap
     }
 }

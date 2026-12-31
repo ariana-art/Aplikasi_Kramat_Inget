@@ -7,12 +7,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -156,9 +159,33 @@ fun WatermarkSettingsContent(
             scale = prefs.wmScale,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(190.dp)
+                .aspectRatio(4f / 3f)
                 .testTag("wm_preview")
         )
+
+        // --- Tema watermark ---
+        Text(
+            text = "Tema watermark",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            WatermarkRenderer.Theme.entries.forEach { theme ->
+                WmChip(
+                    label = theme.label,
+                    selected = WatermarkRenderer.Theme.fromRaw(prefs.wmTheme) == theme,
+                    onClick = {
+                        AppPrefsStore.update(context) { it.copy(wmTheme = theme.name) }
+                    },
+                    modifier = Modifier.testTag("wm_theme_${theme.name}")
+                )
+            }
+        }
 
         // --- Ukuran watermark ---
         Text(
@@ -380,6 +407,20 @@ fun WatermarkSettingsContent(
             ) { Text(if (prefs.wmLogoPath.isBlank()) "Pilih" else "Ganti") }
         }
 
+        OutlinedButton(
+            onClick = {
+                val saved = copyAppLogoToInternal(context)
+                if (saved != null) {
+                    AppPrefsStore.update(context) {
+                        it.copy(wmLogoPath = saved.absolutePath, wmShowLogo = true)
+                    }
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("wm_use_app_logo")
+        ) { Text("Pakai logo aplikasi") }
+
         // --- Keterangan yang ditampilkan ---
         Text(
             text = "Keterangan yang ditampilkan",
@@ -488,7 +529,7 @@ fun WatermarkPreview(
 
     // Foto contoh cukup dibuat sekali; watermark dirender ulang saat setelan berubah.
     // Render dilakukan di background supaya slider tetap lancar.
-    val sample = remember { WatermarkRenderer.samplePhoto(width = 720, height = 960) }
+    val sample = remember { WatermarkRenderer.samplePhoto(width = 960, height = 720) }
     var preview by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
 
     LaunchedEffect(
@@ -502,6 +543,7 @@ fun WatermarkPreview(
         prefs.wmShowFooter,
         prefs.wmFooterText,
         prefs.wmShowLogo,
+        prefs.wmTheme,
         logoPath,
         showLogo,
         scale
@@ -540,7 +582,7 @@ fun WatermarkPreview(
             Image(
                 bitmap = current,
                 contentDescription = "Pratinjau watermark",
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
@@ -634,5 +676,24 @@ private fun copyLogoToInternal(context: Context, uri: Uri): File? = runCatching 
     context.contentResolver.openInputStream(uri)?.use { input ->
         target.outputStream().use { output -> input.copyTo(output) }
     } ?: return null
+    target
+}.getOrNull()
+
+/** Salin logo/ikon aplikasi ini menjadi file logo watermark. */
+private fun copyAppLogoToInternal(context: Context): File? = runCatching {
+    val drawable = context.packageManager.getApplicationIcon(context.packageName)
+    val size = 512
+    val bitmap = android.graphics.Bitmap.createBitmap(
+        size, size, android.graphics.Bitmap.Config.ARGB_8888
+    )
+    val canvas = android.graphics.Canvas(bitmap)
+    drawable.setBounds(0, 0, size, size)
+    drawable.draw(canvas)
+    val dir = File(context.filesDir, "watermark_logo").apply { mkdirs() }
+    val target = File(dir, "logo_aplikasi.png")
+    target.outputStream().use { output ->
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)
+    }
+    bitmap.recycle()
     target
 }.getOrNull()
