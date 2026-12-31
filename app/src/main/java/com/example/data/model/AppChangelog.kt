@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.28.0",
+            date = "1 Jan 2027",
+            title = "Desain baru tahap 1: beranda & navigasi",
+            items = listOf(
+                "Kartu menu beranda kini berisi data hidup: jumlah lewat tempo, nominal transfer masuk hari ini, dan jumlah report hari ini.",
+                "Chip menu lain membungkus ke baris berikutnya, tidak terpotong di kanan.",
+                "Navigasi bawah baru: Beranda, Jadwal, Rembug, Chat/Anggota, Akun/Data. Histori tetap bisa dibuka dari chip di beranda."
+            )
+        ),
+        ChangelogEntry(
             version = "2.27.0",
             date = "31 Des 2026",
             title = "Ucapan hari besar di beranda",

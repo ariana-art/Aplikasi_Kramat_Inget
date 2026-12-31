@@ -707,6 +707,25 @@ fun MainAppScaffold(
         memberReports.count { PendingUploadSync.isPendingReport(it) }
     }
     val activeBillCount = remember(allBills) { allBills.count { it.effectiveStatus() != BillStatus.PAID } }
+    // Data hidup untuk kartu menu beranda.
+    val overdueBillCount = remember(allBills) { allBills.count { it.effectiveStatus() == BillStatus.OVERDUE } }
+    val todayStartMillis = remember {
+        java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+    val proofTodayAmount = remember(transferProofs, todayStartMillis) {
+        transferProofs.filter { it.transferDateMillis >= todayStartMillis }.sumOf { it.amount }
+    }
+    val reportTodayCount = remember(memberReports, todayStartMillis) {
+        memberReports.count { it.capturedAtMillis >= todayStartMillis }
+    }
+    fun compactRupiah(value: Long): String = when {
+        value >= 1_000_000 -> "Rp" + String.format(java.util.Locale("id","ID"), "%.1f jt", value / 1_000_000.0).replace('.', ',')
+        value >= 1_000 -> "Rp" + (value / 1_000) + " rb"
+        else -> "Rp$value"
+    }
     val paidBillCount = remember(allBills) { allBills.count { it.effectiveStatus() == BillStatus.PAID } }
     val homeMenuItems = remember(
         isAdmin,
@@ -718,14 +737,17 @@ fun MainAppScaffold(
         unreadChatCount,
         pendingSyncCount,
         pendingProofCount,
-        pendingReportCount
+        pendingReportCount,
+        overdueBillCount,
+        proofTodayAmount,
+        reportTodayCount
     ) {
         if (isAdmin) {
             listOf(
                 HomeMenuIcon(
                     id = "admin_bills",
-                    label = "Pengingat",
-                    subtitle = "$activeBillCount aktif",
+                    label = "Jadwal",
+                    subtitle = if (overdueBillCount > 0) "$overdueBillCount lewat tempo • $activeBillCount aktif" else "$activeBillCount aktif",
                     icon = Icons.Filled.NotificationsActive,
                     accentColor = Color(0xFF0D9488),
                     badgeCount = activeBillCount,
@@ -792,8 +814,11 @@ fun MainAppScaffold(
                 HomeMenuIcon(
                     id = "admin_transfer_proof",
                     label = "Bukti Transfer",
-                    subtitle = if (pendingProofCount > 0) "$pendingProofCount antre kirim"
-                    else "Rekap transfer anggota",
+                    subtitle = when {
+                        pendingProofCount > 0 -> "$pendingProofCount antre kirim"
+                        proofTodayAmount > 0 -> "${compactRupiah(proofTodayAmount)} masuk hari ini"
+                        else -> "Rekap transfer anggota"
+                    },
                     icon = Icons.Filled.AccountBalanceWallet,
                     accentColor = Color(0xFF0E9F6E),
                     badgeCount = pendingProofCount,
@@ -803,8 +828,11 @@ fun MainAppScaffold(
                 HomeMenuIcon(
                     id = "admin_member_report",
                     label = "Report Anggota",
-                    subtitle = if (pendingReportCount > 0) "$pendingReportCount antre kirim"
-                    else "Foto + watermark",
+                    subtitle = when {
+                        pendingReportCount > 0 -> "$pendingReportCount antre kirim"
+                        reportTodayCount > 0 -> "$reportTodayCount report hari ini"
+                        else -> "Foto + watermark"
+                    },
                     icon = Icons.Filled.PhotoCamera,
                     accentColor = Color(0xFFDB2777),
                     badgeCount = pendingReportCount,
@@ -819,8 +847,8 @@ fun MainAppScaffold(
             listOf(
                 HomeMenuIcon(
                     id = "gen_reminder",
-                    label = "Pengingat",
-                    subtitle = "$activeBillCount aktif",
+                    label = "Jadwal",
+                    subtitle = if (overdueBillCount > 0) "$overdueBillCount lewat tempo • $activeBillCount aktif" else "$activeBillCount aktif",
                     icon = Icons.Filled.NotificationsActive,
                     accentColor = Color(0xFF0D9488),
                     badgeCount = activeBillCount,
@@ -886,8 +914,11 @@ fun MainAppScaffold(
                 HomeMenuIcon(
                     id = "gen_transfer_proof",
                     label = "Bukti Transfer",
-                    subtitle = if (pendingProofCount > 0) "$pendingProofCount antre kirim"
-                    else "Rekap transfer anggota",
+                    subtitle = when {
+                        pendingProofCount > 0 -> "$pendingProofCount antre kirim"
+                        proofTodayAmount > 0 -> "${compactRupiah(proofTodayAmount)} masuk hari ini"
+                        else -> "Rekap transfer anggota"
+                    },
                     icon = Icons.Filled.AccountBalanceWallet,
                     accentColor = Color(0xFF0E9F6E),
                     badgeCount = pendingProofCount,
@@ -897,8 +928,11 @@ fun MainAppScaffold(
                 HomeMenuIcon(
                     id = "gen_member_report",
                     label = "Report Anggota",
-                    subtitle = if (pendingReportCount > 0) "$pendingReportCount antre kirim"
-                    else "Foto + watermark",
+                    subtitle = when {
+                        pendingReportCount > 0 -> "$pendingReportCount antre kirim"
+                        reportTodayCount > 0 -> "$reportTodayCount report hari ini"
+                        else -> "Foto + watermark"
+                    },
                     icon = Icons.Filled.PhotoCamera,
                     accentColor = Color(0xFFDB2777),
                     badgeCount = pendingReportCount,
@@ -937,11 +971,11 @@ fun MainAppScaffold(
                         BottomNavItem("Beranda", Icons.Filled.Home, adminTab == AdminTab.HOME) {
                             viewModel.selectAdminTab(AdminTab.HOME)
                         }
-                        BottomNavItem("Pengingat", Icons.Filled.NotificationsActive, adminTab == AdminTab.BILLS) {
+                        BottomNavItem("Jadwal", Icons.Filled.NotificationsActive, adminTab == AdminTab.BILLS) {
                             viewModel.selectAdminTab(AdminTab.BILLS)
                         }
-                        BottomNavItem("Histori", Icons.Filled.History, adminTab == AdminTab.HISTORY) {
-                            viewModel.selectAdminTab(AdminTab.HISTORY)
+                        BottomNavItem("Rembug", Icons.Filled.Groups, adminTab == AdminTab.REMBUG) {
+                            viewModel.selectAdminTab(AdminTab.REMBUG)
                         }
                         BottomNavItem("Anggota", Icons.Filled.Groups, adminTab == AdminTab.MEMBERS) {
                             viewModel.selectAdminTab(AdminTab.MEMBERS)
@@ -953,14 +987,14 @@ fun MainAppScaffold(
                         BottomNavItem("Beranda", Icons.Filled.Home, generalTab == GeneralTab.HOME) {
                             viewModel.selectGeneralTab(GeneralTab.HOME)
                         }
-                        BottomNavItem("Pengingat", Icons.Filled.NotificationsActive, generalTab == GeneralTab.REMINDER) {
+                        BottomNavItem("Jadwal", Icons.Filled.NotificationsActive, generalTab == GeneralTab.REMINDER) {
                             viewModel.selectGeneralTab(GeneralTab.REMINDER)
-                        }
-                        BottomNavItem("Histori", Icons.Filled.History, generalTab == GeneralTab.HISTORY) {
-                            viewModel.selectGeneralTab(GeneralTab.HISTORY)
                         }
                         BottomNavItem("Rembug", Icons.Filled.Groups, generalTab == GeneralTab.REMBUG) {
                             viewModel.selectGeneralTab(GeneralTab.REMBUG)
+                        }
+                        BottomNavItem("Chat", Icons.AutoMirrored.Filled.Chat, generalTab == GeneralTab.CHAT) {
+                            viewModel.selectGeneralTab(GeneralTab.CHAT)
                         }
                         BottomNavItem("Akun", Icons.Filled.Person, generalTab == GeneralTab.ACCOUNT) {
                             viewModel.selectGeneralTab(GeneralTab.ACCOUNT)
