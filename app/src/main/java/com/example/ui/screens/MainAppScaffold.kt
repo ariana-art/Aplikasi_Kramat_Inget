@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -699,6 +700,12 @@ fun MainAppScaffold(
         )
     }
 
+    val pendingProofCount = remember(transferProofs) {
+        transferProofs.count { PendingUploadSync.isPendingProof(it) }
+    }
+    val pendingReportCount = remember(memberReports) {
+        memberReports.count { PendingUploadSync.isPendingReport(it) }
+    }
     val activeBillCount = remember(allBills) { allBills.count { it.effectiveStatus() != BillStatus.PAID } }
     val paidBillCount = remember(allBills) { allBills.count { it.effectiveStatus() == BillStatus.PAID } }
     val homeMenuItems = remember(
@@ -709,7 +716,9 @@ fun MainAppScaffold(
         scopedRembug.size,
         allMembers.size,
         unreadChatCount,
-        pendingSyncCount
+        pendingSyncCount,
+        pendingProofCount,
+        pendingReportCount
     ) {
         if (isAdmin) {
             listOf(
@@ -783,18 +792,22 @@ fun MainAppScaffold(
                 HomeMenuIcon(
                     id = "admin_transfer_proof",
                     label = "Bukti Transfer",
-                    subtitle = "Rekap transfer anggota",
+                    subtitle = if (pendingProofCount > 0) "$pendingProofCount antre kirim"
+                    else "Rekap transfer anggota",
                     icon = Icons.Filled.AccountBalanceWallet,
                     accentColor = Color(0xFF0E9F6E),
+                    badgeCount = pendingProofCount,
                     testTag = "nav_transfer_proof",
                     onClick = { showAdminChat = false; showTransferProof = true }
                 ),
                 HomeMenuIcon(
                     id = "admin_member_report",
                     label = "Report Anggota",
-                    subtitle = "Foto + watermark",
+                    subtitle = if (pendingReportCount > 0) "$pendingReportCount antre kirim"
+                    else "Foto + watermark",
                     icon = Icons.Filled.PhotoCamera,
                     accentColor = Color(0xFFDB2777),
+                    badgeCount = pendingReportCount,
                     testTag = "nav_member_report",
                     onClick = {
                         showAdminChat = false
@@ -873,18 +886,22 @@ fun MainAppScaffold(
                 HomeMenuIcon(
                     id = "gen_transfer_proof",
                     label = "Bukti Transfer",
-                    subtitle = "Rekap transfer anggota",
+                    subtitle = if (pendingProofCount > 0) "$pendingProofCount antre kirim"
+                    else "Rekap transfer anggota",
                     icon = Icons.Filled.AccountBalanceWallet,
                     accentColor = Color(0xFF0E9F6E),
+                    badgeCount = pendingProofCount,
                     testTag = "nav_transfer_proof",
                     onClick = { showTransferProof = true }
                 ),
                 HomeMenuIcon(
                     id = "gen_member_report",
                     label = "Report Anggota",
-                    subtitle = "Foto + watermark",
+                    subtitle = if (pendingReportCount > 0) "$pendingReportCount antre kirim"
+                    else "Foto + watermark",
                     icon = Icons.Filled.PhotoCamera,
                     accentColor = Color(0xFFDB2777),
+                    badgeCount = pendingReportCount,
                     testTag = "nav_member_report",
                     onClick = { showMemberReport = true }
                 )
@@ -914,7 +931,7 @@ fun MainAppScaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            if (!showCalculator && !showAdminChat && !showTransferProof && !showMemberReport && !isOnHome) {
+            if (!showCalculator && !showAdminChat && !showTransferProof && !showMemberReport) {
                 FloatingGlassNavBar(modifier = Modifier.testTag("main_bottom_nav")) {
                     if (isAdmin) {
                         BottomNavItem("Beranda", Icons.Filled.Home, adminTab == AdminTab.HOME) {
@@ -960,7 +977,24 @@ fun MainAppScaffold(
             )
             if (isAdmin && !showAdminChat && !showCalculator && !showTransferProof && !showMemberReport) {
                 when (adminTab) {
-                    AdminTab.HOME, AdminTab.BILLS -> ExtendedFloatingActionButton(
+                    AdminTab.HOME -> FloatingActionButton(
+                        onClick = { updateBillFormTarget(null, null); showBillForm = true },
+                        shape = RoundedCornerShape(
+                            topStart = 20.dp, topEnd = 20.dp,
+                            bottomEnd = 20.dp, bottomStart = 7.dp
+                        ),
+                        elevation = fabElevation,
+                        containerColor = Color(0xFFFACC15),
+                        contentColor = Color(0xFF422006),
+                        modifier = Modifier.testTag("fab_add_bill")
+                    ) {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = "Tambah pengingat",
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    AdminTab.BILLS -> ExtendedFloatingActionButton(
                         onClick = { updateBillFormTarget(null, null); showBillForm = true },
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                         text = { Text("Pengingat") },
@@ -996,7 +1030,25 @@ fun MainAppScaffold(
                     )
                     else -> Unit
                 }
-            } else if (!isAdmin && !showCalculator && !showTransferProof && !showMemberReport && (generalTab == GeneralTab.HOME || generalTab == GeneralTab.REMINDER)) {
+            } else if (!isAdmin && !showCalculator && !showTransferProof && !showMemberReport && generalTab == GeneralTab.HOME) {
+                FloatingActionButton(
+                    onClick = { updateBillFormTarget(null, null); showBillForm = true },
+                    shape = RoundedCornerShape(
+                        topStart = 20.dp, topEnd = 20.dp,
+                        bottomEnd = 20.dp, bottomStart = 7.dp
+                    ),
+                    elevation = fabElevation,
+                    containerColor = Color(0xFFFACC15),
+                    contentColor = Color(0xFF422006),
+                    modifier = Modifier.testTag("fab_add_reminder_general")
+                ) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = "Tambah pengingat",
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            } else if (!isAdmin && !showCalculator && !showTransferProof && !showMemberReport && generalTab == GeneralTab.REMINDER) {
                 ExtendedFloatingActionButton(
                     onClick = { updateBillFormTarget(null, null); showBillForm = true },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -1137,7 +1189,8 @@ fun MainAppScaffold(
                                 viewModel.selectAdminTab(AdminTab.MEMBERS)
                             },
                             onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
-                            homeCardStyle = appPrefs.homeCardStyle
+                            homeCardStyle = appPrefs.homeCardStyle,
+                            pendingSyncCount = pendingSyncCount
                         )
                         AdminTab.BILLS -> BillsScreen(
                             bills = allBills,
@@ -1402,7 +1455,8 @@ fun MainAppScaffold(
                                 updateBillFormTarget(null, mbr)
                                 showBillForm = true
                             },
-                            onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) }
+                            onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
+                            pendingSyncCount = pendingSyncCount
                         )
                         GeneralTab.REMINDER -> GeneralReminderHomeScreen(
                             account = activeAccount,
