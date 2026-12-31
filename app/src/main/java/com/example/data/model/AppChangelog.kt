@@ -17,6 +17,18 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.24.0",
+            date = "31 Des 2026",
+            title = "Beranda baru: lebih hidup, ikon minimalis",
+            items = listOf(
+                "Kartu sapaan kini menampilkan status sinkronisasi (data menunggu sinyal) dan progres kerjaan hari ini lengkap dengan target nominal.",
+                "Kartu Rembug terdekat dengan kalender kecil dan hitung mundur hari pertemuan.",
+                "Menu utama 2x2 untuk fitur tersering dipakai dengan badge antrean kirim; menu lain menjadi chip ringkas.",
+                "Ikon beranda diganti garis minimalis satu warna, tanpa lingkaran berwarna.",
+                "Jadwal dikelompokkan Lewat Tempo / Hari Ini / Berikutnya, navigasi bawah tampil juga di beranda, dan tombol tambah kuning tidak lagi menutupi kartu."
+            )
+        ),
+        ChangelogEntry(
             version = "2.23.0",
             date = "31 Des 2026",
             title = "Tampilan rekap baru: ringkasan, tab Saya/Tim, pencarian & filter",

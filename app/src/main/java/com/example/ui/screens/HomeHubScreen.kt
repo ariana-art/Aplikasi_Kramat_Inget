@@ -8,8 +8,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +45,16 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,6 +92,8 @@ import com.example.data.model.Bill
 import com.example.data.model.BillStatus
 import com.example.data.model.Member
 import com.example.data.model.Rembug
+import com.example.data.model.formatRupiah
+import com.example.data.model.startOfDayMillis
 import com.example.ui.components.Card3D
 import com.example.ui.components.ChatUnreadBadge3D
 import com.example.ui.components.GlobalSearchBillRow
@@ -131,6 +146,7 @@ fun HomeHubScreen(
     onMemberClick: (Member) -> Unit = {},
     onDialMember: (String) -> Unit = {},
     homeCardStyle: com.example.data.prefs.HomeCardStyle = com.example.data.prefs.HomeCardStyle.AUTO,
+    pendingSyncCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val greeting = remember { resolveIndonesianGreeting() }
@@ -138,7 +154,20 @@ fun HomeHubScreen(
         displayName.trim().substringBefore(' ').ifBlank { if (isAdmin) "Admin" else "Petugas" }
     }
     val summary = remember(bills) { computeDashboardSummary(bills) }
-    val previewBills = remember(summary.urgentBills) { summary.urgentBills.take(3) }
+    val previewBills = remember(summary.urgentBills) { summary.urgentBills.take(4) }
+    // Progres kerjaan hari ini untuk kartu sapaan.
+    val todayProgress = remember(bills) {
+        val todayStart = startOfDayMillis(System.currentTimeMillis())
+        val tomorrowStart = todayStart + 24L * 60L * 60L * 1000L
+        val dueToday = bills.filter { it.dueDateMillis in todayStart until tomorrowStart }
+        val doneToday = dueToday.count { it.effectiveStatus() == BillStatus.PAID }
+        val targetAmount = bills
+            .filter {
+                it.effectiveStatus() != BillStatus.PAID && it.dueDateMillis < tomorrowStart
+            }
+            .sumOf { it.amount }
+        Triple(doneToday, dueToday.size, targetAmount)
+    }
 
     var globalQuery by rememberSaveable { mutableStateOf("") }
     var globalScope by rememberSaveable { mutableStateOf(GlobalSearchScope.ALL) }
@@ -177,8 +206,10 @@ fun HomeHubScreen(
                 overdueCount = summary.overdueCount,
                 todayCount = summary.todayCount,
                 activeCount = summary.totalCount - summary.paidCount,
-                rembugList = rembugList,
-                onRembugClick = onRembugClick,
+                pendingSyncCount = pendingSyncCount,
+                doneToday = todayProgress.first,
+                totalToday = todayProgress.second,
+                targetAmount = todayProgress.third,
                 cardStyle = homeCardStyle,
                 onOpenThemePicker = onOpenThemePicker,
                 onSwitchAccountClick = onSwitchAccountClick,
@@ -212,6 +243,16 @@ fun HomeHubScreen(
                 placeholder = "Cari global: anggota, rembug, atau tagihan...",
                 modifier = Modifier.testTag("home_global_search_input")
             )
+        }
+
+        if (!isSearching) {
+            item {
+                NearestRembugCard(
+                    rembugList = rembugList,
+                    members = members,
+                    onRembugClick = onRembugClick
+                )
+            }
         }
 
         if (isSearching) {
@@ -339,12 +380,12 @@ fun HomeHubScreen(
                 ) {
                     Column {
                         Text(
-                            text = "Menu Utama",
+                            text = "Mau ngapain dulu?",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
-                            text = "Pilih ikon untuk membuka fitur",
+                            text = "Yang paling sering dipakai, di depan",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -398,27 +439,92 @@ fun HomeHubScreen(
                             animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
                         )
                 ) {
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val columns = when {
-                            maxWidth >= 700.dp -> 4
-                            maxWidth < 330.dp -> 2
-                            else -> 3
+                    val primaryIds = listOf(
+                        "pengingat", "bukti", "report", "rembug"
+                    )
+                    val primaryItems = remember(menuItems) {
+                        val picked = primaryIds.mapNotNull { key ->
+                            menuItems.firstOrNull {
+                                it.id.contains(key) || it.label.lowercase().contains(key)
+                            }
+                        }.distinctBy { it.id }
+                        (picked + menuItems.filterNot { it in picked }).take(4)
+                    }
+                    val otherItems = remember(menuItems, primaryItems) {
+                        menuItems.filterNot { it in primaryItems }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                        primaryItems.chunked(2).forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(11.dp)
+                            ) {
+                                rowItems.forEach { item ->
+                                    HomeIconTile3D(
+                                        item = item,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(2 - rowItems.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
-                        val rows = remember(menuItems, columns) { menuItems.chunked(columns) }
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            rows.forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    rowItems.forEach { item ->
-                                        HomeIconTile3D(
-                                            item = item,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    repeat(columns - rowItems.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
+                        if (otherItems.isNotEmpty()) {
+                            // Menu lain sebagai chip ringkas yang bisa digeser.
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                otherItems.forEach { item ->
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant
+                                                .copy(alpha = 0.6f)
+                                        ),
+                                        modifier = Modifier
+                                            .clickable(onClick = item.onClick)
+                                            .testTag(item.testTag)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(
+                                                horizontal = 13.dp, vertical = 9.dp
+                                            ),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = minimalistIconFor(item),
+                                                contentDescription = item.label,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                            Text(
+                                                text = item.label,
+                                                style = MaterialTheme.typography.labelMedium
+                                                    .copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1
+                                            )
+                                            if (item.badgeCount > 0) {
+                                                Badge(
+                                                    containerColor = Color(0xFFFACC15),
+                                                    contentColor = Color(0xFF422006)
+                                                ) {
+                                                    Text(
+                                                        text = if (item.badgeCount > 99) "99+"
+                                                        else item.badgeCount.toString(),
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 10.sp
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -438,7 +544,7 @@ fun HomeHubScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Jadwal Terdekat",
+                            text = "Yang perlu dikejar",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onBackground
                         )
@@ -450,16 +556,40 @@ fun HomeHubScreen(
                         }
                     }
                 }
-                items(previewBills, key = { it.id }) { bill ->
-                    UrgentBillCard(
-                        bill = bill,
-                        showMarkPaid = bill.effectiveStatus() != BillStatus.PAID,
-                        onClick = { onBillClick(bill) },
-                        onMarkPaid = { onMarkPaidClick(bill) },
-                        onWhatsApp = { onWhatsAppClick(bill) },
-                        onCallClick = onCallClick?.let { cb -> { cb(bill) } },
-                        onPromiseClick = onPromiseClick?.let { cb -> { cb(bill) } }
-                    )
+                // Kelompokkan: lewat tempo dulu, lalu hari ini, lalu berikutnya.
+                val groupedPreview = previewBills.groupBy { bill ->
+                    when {
+                        bill.effectiveStatus() == BillStatus.OVERDUE -> "LEWAT TEMPO — DULUAN YA"
+                        bill.isDueToday() -> "JATUH TEMPO HARI INI"
+                        else -> "BERIKUTNYA"
+                    }
+                }
+                groupedPreview.forEach { (groupLabel, groupBills) ->
+                    item(key = "home_group_$groupLabel") {
+                        Text(
+                            text = groupLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.sp
+                            ),
+                            color = when {
+                                groupLabel.startsWith("LEWAT") -> Color(0xFFFCA5A5)
+                                groupLabel.startsWith("JATUH") -> Color(0xFFFCD34D)
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                    items(groupBills, key = { it.id }) { bill ->
+                        UrgentBillCard(
+                            bill = bill,
+                            showMarkPaid = bill.effectiveStatus() != BillStatus.PAID,
+                            onClick = { onBillClick(bill) },
+                            onMarkPaid = { onMarkPaidClick(bill) },
+                            onWhatsApp = { onWhatsAppClick(bill) },
+                            onCallClick = onCallClick?.let { cb -> { cb(bill) } },
+                            onPromiseClick = onPromiseClick?.let { cb -> { cb(bill) } }
+                        )
+                    }
                 }
             }
         }
@@ -476,8 +606,10 @@ private fun GreetingHeroCard3D(
     overdueCount: Int,
     todayCount: Int,
     activeCount: Int,
-    rembugList: List<Rembug> = emptyList(),
-    onRembugClick: (Rembug) -> Unit = {},
+    pendingSyncCount: Int = 0,
+    doneToday: Int = 0,
+    totalToday: Int = 0,
+    targetAmount: Long = 0L,
     cardStyle: com.example.data.prefs.HomeCardStyle = com.example.data.prefs.HomeCardStyle.AUTO,
     onOpenThemePicker: () -> Unit,
     onSwitchAccountClick: () -> Unit,
@@ -495,18 +627,6 @@ private fun GreetingHeroCard3D(
         )
     }
     val gradient = Brush.linearGradient(colors = gradientColors)
-
-    val nearestRembug = remember(rembugList) {
-        if (rembugList.isEmpty()) null
-        else rembugList
-            .map { rembug ->
-                rembug to com.example.data.model.computeNextRembugMeetingMillis(
-                    rembug.meetingDay,
-                    rembug.meetingTime
-                )
-            }
-            .minByOrNull { it.second }
-    }
 
     Card3D(
         shape = RoundedCornerShape(28.dp),
@@ -662,89 +782,108 @@ private fun GreetingHeroCard3D(
                     }
                 }
 
-                // Info rembug terdekat di dalam kartu (hemat ruang, teks berjalan)
-                nearestRembug?.let { (rembug, nextMillis) ->
-                    val scheduleText = listOfNotNull(
-                        rembug.meetingDay.takeIf { it.isNotBlank() },
-                        rembug.meetingTime.takeIf { it.isNotBlank() }?.let { "pukul $it" }
-                    ).joinToString(" ")
-                    val rembugLine = listOfNotNull(
-                        rembug.name.takeIf { it.isNotBlank() },
-                        rembug.village.takeIf { it.isNotBlank() }?.let { "Desa $it" },
-                        scheduleText.takeIf { it.isNotBlank() },
-                        com.example.data.model.formatShortDate(nextMillis)
-                            .takeIf { it != "-" }
-                            ?.let { "Berikutnya $it" }
-                    ).joinToString("  •  ")
-
+                // Status sinkronisasi semi-online: selalu terlihat di beranda.
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (pendingSyncCount > 0) Color(0xFFFFF7D6)
+                    else Color.White.copy(alpha = 0.20f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (pendingSyncCount > 0) Color(0xFFFDE68A)
+                        else Color.White.copy(alpha = 0.30f)
+                    )
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .clickable { onRembugClick(rembug) }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .testTag("home_rembug_inside_card"),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Groups,
-                            contentDescription = "Rembug terdekat",
-                            tint = Color.White.copy(alpha = 0.9f),
-                            modifier = Modifier.size(16.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (pendingSyncCount > 0) Color(0xFFF59E0B)
+                                    else Color(0xFF4ADE80)
+                                )
                         )
                         Text(
-                            text = "REMBUG: $rembugLine",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
+                            text = if (pendingSyncCount > 0) {
+                                "$pendingSyncCount data menunggu sinyal — aman tersimpan di HP"
+                            } else {
+                                "Semua data sudah tersinkron"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = if (pendingSyncCount > 0) Color(0xFF713F12)
+                            else Color.White,
                             maxLines = 1,
-                            overflow = TextOverflow.Clip,
-                            modifier = Modifier
-                                .weight(1f)
-                                .basicMarquee(iterations = Int.MAX_VALUE)
-                        )
-                        Icon(
-                            imageVector = Icons.Filled.ChevronRight,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.size(16.dp)
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                // Compact glass stat strip inside hero
-                Row(
+                // Kerjaan hari ini: progres + target nominal.
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color.Black.copy(alpha = 0.22f))
+                        .border(
+                            1.dp,
+                            Color.White.copy(alpha = 0.16f),
+                            RoundedCornerShape(20.dp)
+                        )
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    HeroMiniStat(
-                        icon = Icons.Filled.ErrorOutline,
-                        label = "Lewat",
-                        value = overdueCount,
-                        tint = Color(0xFFFECACA),
-                        modifier = Modifier.weight(1f)
+                    Text(
+                        text = "KERJAAN HARI INI",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.sp
+                        ),
+                        color = Color(0xFFBBF7D0)
                     )
-                    HeroStatDivider()
-                    HeroMiniStat(
-                        icon = Icons.Filled.NotificationsActive,
-                        label = "Hari Ini",
-                        value = todayCount,
-                        tint = Color(0xFFFDE68A),
-                        modifier = Modifier.weight(1f)
+                    Text(
+                        text = if (totalToday > 0) {
+                            "$doneToday dari $totalToday kunjungan selesai"
+                        } else {
+                            "Tidak ada jatuh tempo hari ini"
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = Color.White
                     )
-                    HeroStatDivider()
-                    HeroMiniStat(
-                        icon = Icons.Filled.CheckCircle,
-                        label = "Aktif",
-                        value = activeCount,
-                        tint = Color(0xFFBBF7D0),
-                        modifier = Modifier.weight(1f)
+                    val ratio = if (totalToday == 0) 1f
+                    else doneToday.toFloat() / totalToday.toFloat()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(9.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.22f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(ratio.coerceIn(0f, 1f))
+                                .height(9.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xFFFACC15))
+                        )
+                    }
+                    Text(
+                        text = listOf(
+                            if (overdueCount > 0) "$overdueCount lewat tempo" else null,
+                            if (todayCount > 0) "$todayCount jatuh tempo hari ini" else null,
+                            "$activeCount aktif",
+                            if (targetAmount > 0) "target ${formatRupiah(targetAmount)}"
+                            else null
+                        ).filterNotNull().joinToString(" • "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.88f)
                     )
                 }
             }
@@ -799,6 +938,26 @@ private fun HeroStatDivider() {
     )
 }
 
+/** Ikon garis minimalis satu warna untuk menu beranda. */
+private fun minimalistIconFor(item: HomeMenuIcon): ImageVector {
+    val key = (item.id + " " + item.label).lowercase()
+    return when {
+        "pengingat" in key || "reminder" in key || "bills" in key ->
+            Icons.Outlined.Notifications
+        "bukti" in key || "transfer" in key -> Icons.Outlined.ReceiptLong
+        "report" in key -> Icons.Outlined.PhotoCamera
+        "rembug" in key -> Icons.Outlined.Groups
+        "chat" in key -> Icons.Outlined.ChatBubbleOutline
+        "histori" in key || "history" in key -> Icons.Outlined.History
+        "kalkulator" in key || "calculator" in key -> Icons.Outlined.Calculate
+        "akun" in key || "account" in key || "anggota" in key ||
+            "member" in key -> Icons.Outlined.Person
+        "data" in key -> Icons.Outlined.Settings
+        "tambah" in key || "add" in key -> Icons.Filled.Add
+        else -> item.icon
+    }
+}
+
 @Composable
 private fun HomeIconTile3D(
     item: HomeMenuIcon,
@@ -806,78 +965,215 @@ private fun HomeIconTile3D(
 ) {
     val isDark = LocalAppAccents.current.isDark
     val tint = if (isDark) lerp(item.accentColor, Color.White, 0.35f) else item.accentColor
-    val softBackground = tint.copy(alpha = if (isDark) 0.22f else 0.12f)
+    val softBackground = tint.copy(alpha = if (isDark) 0.16f else 0.10f)
 
     Card3D(
-        shape = RoundedCornerShape(22.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-        elevation = 5.dp,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = softBackground,
+        elevation = 4.dp,
         lipDepth = 1.5.dp,
-        borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.55f),
+        borderColor = tint.copy(alpha = 0.35f),
         onClick = item.onClick,
         modifier = modifier.testTag(item.testTag)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 13.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            BadgedBox(
-                badge = {
-                    if (item.badgeCount > 0) {
-                        if (item.useRedBubble) {
-                            ChatUnreadBadge3D(count = item.badgeCount)
-                        } else {
-                            Badge(
-                                containerColor = tint,
-                                contentColor = Color.White
-                            ) {
-                                Text(
-                                    text = if (item.badgeCount > 99) "99+" else item.badgeCount.toString(),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(softBackground)
-                ) {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = item.label,
-                        tint = tint,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
+        Box(modifier = Modifier.fillMaxWidth()) {
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(1.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                Icon(
+                    imageVector = minimalistIconFor(item),
+                    contentDescription = item.label,
+                    tint = tint,
+                    modifier = Modifier.size(27.dp)
+                )
+                Spacer(modifier = Modifier.height(7.dp))
                 Text(
                     text = item.label,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = item.subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (item.badgeCount > 0) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xFFFACC15),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = if (item.badgeCount > 99) "99+"
+                        else item.badgeCount.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = Color(0xFF422006),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Kartu rembug terdekat dengan kalender kertas kecil, seperti mockup beranda.
+ */
+@Composable
+private fun NearestRembugCard(
+    rembugList: List<Rembug>,
+    members: List<Member>,
+    onRembugClick: (Rembug) -> Unit
+) {
+    val nearest = remember(rembugList) {
+        rembugList
+            .map { rembug ->
+                rembug to com.example.data.model.computeNextRembugMeetingMillis(
+                    rembug.meetingDay,
+                    rembug.meetingTime
+                )
+            }
+            .filter { it.second > 0L }
+            .minByOrNull { it.second }
+    } ?: return
+    val (rembug, nextMillis) = nearest
+    val memberCount = remember(members, rembug) {
+        members.count { member ->
+            member.rembugId == rembug.id ||
+                member.rembugName.equals(rembug.name, ignoreCase = true)
+        }
+    }
+    val calendar = remember(nextMillis) {
+        Calendar.getInstance().apply { timeInMillis = nextMillis }
+    }
+    val dayName = when (calendar.get(Calendar.DAY_OF_WEEK)) {
+        Calendar.SUNDAY -> "MINGGU"
+        Calendar.MONDAY -> "SENIN"
+        Calendar.TUESDAY -> "SELASA"
+        Calendar.WEDNESDAY -> "RABU"
+        Calendar.THURSDAY -> "KAMIS"
+        Calendar.FRIDAY -> "JUMAT"
+        else -> "SABTU"
+    }
+    val monthName = arrayOf(
+        "JAN", "FEB", "MAR", "APR", "MEI", "JUN",
+        "JUL", "AGU", "SEP", "OKT", "NOV", "DES"
+    )[calendar.get(Calendar.MONTH)]
+    val daysLeft = ((startOfDayMillis(nextMillis) -
+        startOfDayMillis(System.currentTimeMillis())) /
+        (24L * 60L * 60L * 1000L)).toInt()
+    val daysLabel = when {
+        daysLeft <= 0 -> "hari ini"
+        daysLeft == 1 -> "besok"
+        else -> "$daysLeft hari lagi"
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text(
+            text = "Rembug terdekat",
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontWeight = FontWeight.ExtraBold
+            ),
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Surface(
+            shape = RoundedCornerShape(
+                topStart = 22.dp, topEnd = 22.dp,
+                bottomEnd = 22.dp, bottomStart = 8.dp
+            ),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onRembugClick(rembug) }
+                .testTag("home_nearest_rembug_card")
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(13.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .rotate(-2f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFFFEF9C3))
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = dayName,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.sp
+                        ),
+                        color = Color(0xFF713F12)
+                    )
+                    Text(
+                        text = calendar.get(Calendar.DAY_OF_MONTH).toString(),
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = Color(0xFF713F12)
+                    )
+                    Text(
+                        text = monthName,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.sp
+                        ),
+                        color = Color(0xFF713F12)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = listOfNotNull(
+                            rembug.village.takeIf { it.isNotBlank() }
+                                ?.let { "Desa $it" },
+                            rembug.name.takeIf { it.isNotBlank() }
+                        ).joinToString(" • ").ifBlank { "Rembug" },
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = listOfNotNull(
+                            rembug.meetingTime.takeIf { it.isNotBlank() }
+                                ?.let { "Mulai $it" },
+                            if (memberCount > 0) "$memberCount anggota" else null,
+                            daysLabel
+                        ).joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }
@@ -985,5 +1281,5 @@ private fun resolveIndonesianGreeting(): String {
         in 15..17 -> "Selamat Sore"
         else -> "Selamat Malam"
     }
-    return "$base dunia tipu-tipu"
+    return "$base, semoga sehat selalu"
 }
