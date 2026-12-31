@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -228,17 +229,35 @@ fun BillsScreen(
                 contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp)
             ) {
                 if (searchQuery.isBlank()) {
-                    dateGroupedItems(
-                        groups = billGroups,
-                        expandedDays = expandedDays,
-                        onToggle = { day -> expandedDays[day] = expandedDays[day] != true },
-                        itemKey = { it.id }
-                    ) { bill ->
-                        BillListItemCard(
-                            bill = bill,
-                            onClick = { onBillClick(bill) },
-                            onToggleReminder = { enabled -> onToggleReminder(bill, enabled) }
-                        )
+                    val grouped = filtered.groupBy { bill ->
+                        when {
+                            bill.effectiveStatus() == BillStatus.OVERDUE -> "LEWAT TEMPO — DULUAN YA"
+                            bill.isDueToday() -> "JATUH TEMPO HARI INI"
+                            else -> "BERIKUTNYA"
+                        }
+                    }
+                    grouped.forEach { (groupLabel, groupBills) ->
+                        item(key = "jadwal_group_$groupLabel") {
+                            Text(
+                                text = groupLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 1.sp
+                                ),
+                                color = when {
+                                    groupLabel.startsWith("LEWAT") -> Color(0xFFFCA5A5)
+                                    groupLabel.startsWith("JATUH") -> Color(0xFFFCD34D)
+                                    else -> MaterialTheme.colorScheme.primary
+                                }
+                            )
+                        }
+                        items(groupBills, key = { it.id }) { bill ->
+                            BillListItemCard(
+                                bill = bill,
+                                onClick = { onBillClick(bill) },
+                                onToggleReminder = { enabled -> onToggleReminder(bill, enabled) }
+                            )
+                        }
                     }
                 } else {
                     items(filtered, key = { it.id }) { bill ->

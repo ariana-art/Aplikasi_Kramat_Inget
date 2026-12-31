@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -802,6 +803,46 @@ fun MemberReportScreen(
                     )
                 }
 
+                // Indikator langkah persis mockup: Desa-Rembug-Anggota-Hasil-Janji-Lokasi
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("Desa", "Rembug", "Anggota", "Hasil", "Janji", "Lokasi").forEachIndexed { idx, label ->
+                        val done = when (idx) {
+                            0 -> village.isNotBlank()
+                            1 -> rembugName.isNotBlank()
+                            2 -> memberName.isNotBlank()
+                            else -> false
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (done) Color(0xFF22C55E) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = if (done) "✓" else "${idx + 1}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = if (done) Color(0xFF052E16) else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
                 // Foto: pratinjau sudah ber-watermark sesuai setelan (posisi, ukuran, logo)
                 if (pendingPhotoPath.isNotBlank()) {
                     WatermarkedPhotoPreview(
@@ -914,6 +955,33 @@ fun MemberReportScreen(
 
                 // 4. Keterangan
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ReportStepLabel("4", "Hasil Kunjungan")
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("Janji bayar", "Sudah bayar", "Tidak di rumah", "Titip keluarga").forEach { hasil ->
+                            val selected = note.startsWith(hasil)
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) Color(0xFF14532D) else MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                modifier = Modifier
+                                    .clickable {
+                                        val rest = note.substringAfter(" — ", "").trim()
+                                        note = if (rest.isBlank() || rest == note) hasil else "$hasil — $rest"
+                                    }
+                                    .testTag("report_hasil_${hasil.lowercase().replace(' ', '_')}")
+                            ) {
+                                Text(
+                                    text = hasil,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (selected) Color(0xFFBBF7D0) else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)
+                                )
+                            }
+                        }
+                    }
                     ReportStepLabel("4", "Keterangan")
                     OutlinedTextField(
                         value = note,
