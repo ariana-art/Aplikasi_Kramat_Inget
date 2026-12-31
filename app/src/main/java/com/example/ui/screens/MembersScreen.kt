@@ -149,6 +149,9 @@ fun MembersScreen(
     var filterBySelection by remember { mutableStateOf(true) }
     var memberPendingDelete by remember { mutableStateOf<Member?>(null) }
     var profileMember by remember { mutableStateOf<Member?>(null) }
+    var showQuickAdd by remember { mutableStateOf(false) }
+    var expandedVillage by remember { mutableStateOf<String?>(null) }
+    var expandedRembugKey by remember { mutableStateOf<String?>(null) }
 
     val submitQuickAdd: () -> Unit = {
         val trimmedName = newMemberName.trim()
@@ -235,15 +238,25 @@ fun MembersScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    "Pilih desa & rembug, lalu masukkan nama anggota saja",
+                    "Ketuk desa, lalu rembug, lalu anggota untuk melihat histori",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        // Quick-add card based on existing Desa & Rembug data
-        item(key = "quick_add_card") {
+        // Tambah cepat disembunyikan agar menu fokus Desa-Rembug-Anggota
+        item(key = "quick_add_toggle") {
+            OutlinedButton(
+                onClick = { showQuickAdd = !showQuickAdd },
+                modifier = Modifier.fillMaxWidth().testTag("members_quick_add_toggle")
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(if (showQuickAdd) "Tutup Tambah Anggota Cepat" else "Tambah Anggota Cepat")
+            }
+        }
+        if (showQuickAdd) item(key = "quick_add_card") {
             Card3D(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 shape = RoundedCornerShape(22.dp),
@@ -470,7 +483,7 @@ fun MembersScreen(
                     val scopeLabel = when {
                         filterBySelection && selectedRembug != null -> "${selectedRembug.name} (${filtered.size})"
                         filterBySelection && selectedVillage.isNotBlank() -> "Desa $selectedVillage (${filtered.size})"
-                        else -> "Daftar Anggota (${filtered.size})"
+                        else -> "Desa (${filtered.map { it.village }.distinct().size}) • ${filtered.size} anggota"
                     }
                     Text(
                         scopeLabel,
@@ -538,33 +551,91 @@ fun MembersScreen(
                     )
                 }
             } else {
-                dateGroupedItems(
-                    groups = memberGroups,
-                    expandedDays = expandedMemberDays,
-                    onToggle = { day -> expandedMemberDays[day] = expandedMemberDays[day] != true },
-                    itemKey = { member -> member.id }
-                ) { mbr ->
-                    val stats = billStatsByMember[mbr.id]
-                        ?: billStatsByMember[mbr.fullName.lowercase()] ?: (0 to 0L)
-                    MemberItemCard(
-                        member = mbr,
-                        activeBillCount = stats.first,
-                        activeTotalAmount = stats.second,
-                        onEdit = { onEditMemberClick(mbr) },
-                        onProfile = { profileMember = mbr },
-                        onDelete = { memberPendingDelete = mbr },
-                        onAddBill = { onCreateBillForMember(mbr) }
-                    )
-                }
-            }
-            if (cappedList.size < filtered.size && searchQuery.isBlank()) {
-                item(key = "more_hint") {
-                    Text(
-                        "Menampilkan ${cappedList.size} dari ${filtered.size} anggota. Pilih desa/rembug atau gunakan pencarian untuk melihat sisanya.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
+                // Jelajah hierarki saja: Desa -> Rembug -> Anggota.
+                val byVillage = filtered.groupBy { it.village.ifBlank { "Tanpa Desa" } }
+                    .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+                byVillage.forEach { (village, villageMembers) ->
+                    val villageOpen = expandedVillage == village
+                    item(key = "village_$village") {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = if (villageOpen) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable { expandedVillage = if (villageOpen) null else village }
+                                .testTag("member_village_$village")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(Icons.Filled.LocationCity, contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Desa $village", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                                    Text("${villageMembers.map { it.rembugName }.distinct().size} rembug • ${villageMembers.size} anggota",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Icon(if (villageOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                    contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                    if (villageOpen) {
+                        val byRembug = villageMembers.groupBy { it.rembugName.ifBlank { "Tanpa Rembug" } }
+                            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+                        byRembug.forEach { (rembug, rembugMembers) ->
+                            val rembugKey = "$village|$rembug"
+                            val rembugOpen = expandedRembugKey == rembugKey
+                            item(key = "rembug_$rembugKey") {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (rembugOpen) MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                    modifier = Modifier.fillMaxWidth().padding(start = 18.dp)
+                                        .clickable { expandedRembugKey = if (rembugOpen) null else rembugKey }
+                                        .testTag("member_rembug_$rembugKey")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(Icons.Filled.Groups, contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(rembug, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                                            Text("${rembugMembers.size} anggota", style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Icon(if (rembugOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                            contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                            if (rembugOpen) {
+                                items(rembugMembers.sortedBy { it.fullName.lowercase() }, key = { it.id }) { mbr ->
+                                    val stats = billStatsByMember[mbr.id]
+                                        ?: billStatsByMember[mbr.fullName.lowercase()] ?: (0 to 0L)
+                                    Box(modifier = Modifier.padding(start = 36.dp)) {
+                                        MemberItemCard(
+                                            member = mbr,
+                                            activeBillCount = stats.first,
+                                            activeTotalAmount = stats.second,
+                                            onEdit = { onEditMemberClick(mbr) },
+                                            onProfile = { profileMember = mbr },
+                                            onDelete = { memberPendingDelete = mbr },
+                                            onAddBill = { onCreateBillForMember(mbr) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
