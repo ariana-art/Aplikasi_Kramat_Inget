@@ -249,13 +249,6 @@ fun HomeHubScreen(
         }
 
         if (!isSearching) {
-            item {
-                NearestRembugCard(
-                    rembugList = rembugList,
-                    members = members,
-                    onRembugClick = onRembugClick
-                )
-            }
         }
 
         if (isSearching) {
@@ -458,7 +451,7 @@ fun HomeHubScreen(
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
                                     color = if (isFoto) Color(0xFFDB2777) else Color(0xFF14532D),
-                                    modifier = Modifier.weight(1f).height(118.dp)
+                                    modifier = Modifier.weight(1f).height(136.dp)
                                         .clip(RoundedCornerShape(24.dp))
                                         .clickable(onClick = item.onClick)
                                         .testTag("home_big_" + item.id)
