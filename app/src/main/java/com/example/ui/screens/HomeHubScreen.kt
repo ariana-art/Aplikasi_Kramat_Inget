@@ -442,10 +442,69 @@ fun HomeHubScreen(
                             animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
                         )
                 ) {
+                    // 2 menu kotak besar khusus: Foto Rekap Anggota & Tambah Pengingat
+                    val bigItems = listOfNotNull(
+                        menuItems.firstOrNull { it.id.contains("member_report") },
+                        menuItems.firstOrNull { it.label == "Tambah Pengingat" }
+                    )
+                    if (bigItems.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            bigItems.forEach { item ->
+                                val isFoto = item.id.contains("member_report")
+                                Surface(
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = if (isFoto) Color(0xFFDB2777) else Color(0xFF14532D),
+                                    modifier = Modifier.weight(1f).height(118.dp)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .clickable(onClick = item.onClick)
+                                        .testTag("home_big_" + item.id)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = Color.White.copy(alpha = 0.22f),
+                                            modifier = Modifier.size(46.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = minimalistIconFor(item),
+                                                    contentDescription = item.label,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(24.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.weight(1f))
+                                        Text(
+                                            text = if (isFoto) "Foto Rekap Anggota" else "Tambah Pengingat",
+                                            style = MaterialTheme.typography.titleMedium
+                                                .copy(fontWeight = FontWeight.ExtraBold),
+                                            color = Color.White,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = if (isFoto) "Report foto + watermark" else "Buat jadwal tagih baru",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(2 - bigItems.size) { Spacer(modifier = Modifier.weight(1f)) }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
                     // Gaya referensi: Akses Cepat 3 kolom, kartu pastel,
                     // ikon lingkaran terisi, label + keterangan + chevron.
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        menuItems.chunked(3).forEach { rowItems ->
+                        menuItems.filterNot { it in bigItems }.chunked(3).forEach { rowItems ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)

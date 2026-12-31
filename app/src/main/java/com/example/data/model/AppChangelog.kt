@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.38.0",
+            date = "1 Jan 2027",
+            title = "Histori lengkap & 2 menu besar",
+            items = listOf(
+                "Nama anggota yang ada datanya ditandai titik kuning, dari input semua petugas yang tersinkron.",
+                "Histori anggota kini mencatat semuanya: penagihan, kunjungan/report foto, dan bukti transfer, lengkap dengan nominal, keterangan, dan petugasnya.",
+                "Beranda punya 2 menu kotak besar khusus: Foto Rekap Anggota dan Tambah Pengingat."
+            )
+        ),
+        ChangelogEntry(
             version = "2.37.0",
             date = "1 Jan 2027",
             title = "Tanda ada data & histori lengkap",

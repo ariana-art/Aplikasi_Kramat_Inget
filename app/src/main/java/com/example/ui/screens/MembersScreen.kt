@@ -93,6 +93,8 @@ fun MembersScreen(
     rembugList: List<Rembug>,
     members: List<Member>,
     bills: List<Bill>,
+    reports: List<com.example.data.model.MemberReport> = emptyList(),
+    proofs: List<com.example.data.model.TransferProof> = emptyList(),
     searchQuery: String,
     isBusy: Boolean = false,
     onSearchQueryChange: (String) -> Unit,
@@ -186,8 +188,11 @@ fun MembersScreen(
     }
 
     // Anggota yang punya data tagih/histori (dari semua petugas, tersinkron)
-    val membersWithData = remember(bills) {
-        bills.flatMap { listOf(it.memberId, it.memberName.lowercase()) }.filter { it.isNotBlank() }.toSet()
+    val membersWithData = remember(bills, reports, proofs) {
+        (bills.flatMap { listOf(it.memberId, it.memberName.lowercase()) } +
+            reports.map { it.memberName.lowercase() } +
+            proofs.flatMap { listOf(it.memberId, it.memberName.lowercase()) })
+            .filter { it.isNotBlank() }.toSet()
     }
     fun hasData(mbr: Member): Boolean =
         mbr.id in membersWithData || mbr.fullName.lowercase() in membersWithData
@@ -554,7 +559,8 @@ fun MembersScreen(
                         onEdit = { onEditMemberClick(mbr) },
                         onProfile = { profileMember = mbr },
                         onDelete = { memberPendingDelete = mbr },
-                        onAddBill = { onCreateBillForMember(mbr) }
+                        onAddBill = { onCreateBillForMember(mbr) },
+                        hasData = hasData(mbr)
                     )
                 }
             } else {
@@ -648,7 +654,8 @@ fun MembersScreen(
                                             onEdit = { onEditMemberClick(mbr) },
                                             onProfile = { profileMember = mbr },
                                             onDelete = { memberPendingDelete = mbr },
-                                            onAddBill = { onCreateBillForMember(mbr) }
+                                            onAddBill = { onCreateBillForMember(mbr) },
+                                            hasData = hasData(mbr)
                                         )
                                     }
                                 }
@@ -839,54 +846,88 @@ fun MembersScreen(
                     }
                 }
                 Text(
-                    text = "RIWAYAT TAGIH & KUNJUNGAN (SEMUA PETUGAS)",
+                    text = "HISTORI LENGKAP: TAGIH • KUNJUNGAN • TRANSFER (SEMUA PETUGAS)",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp
                     ),
                     color = MaterialTheme.colorScheme.primary
                 )
-                if (memberBills.isEmpty()) {
+                val memberReports = reports.filter {
+                    it.memberName.equals(mbr.fullName, ignoreCase = true)
+                }
+                val memberProofs = proofs.filter {
+                    it.memberId == mbr.id || it.memberName.equals(mbr.fullName, ignoreCase = true)
+                }
+                data class Histori(val time: Long, val title: String, val detail: String, val keterangan: String, val color: androidx.compose.ui.graphics.Color)
+                val histori = (
+                    memberBills.map { bill ->
+                        Histori(
+                            bill.dueDateMillis,
+                            "Penagihan: " + bill.title.ifBlank { bill.memberName } +
+                                if (bill.amount > 0) " • ${formatRupiah(bill.amount)}" else "",
+                            com.example.data.model.formatShortDate(bill.dueDateMillis) + " • " +
+                                when (bill.effectiveStatus()) {
+                                    BillStatus.PAID -> "Selesai/lunas"
+                                    BillStatus.OVERDUE -> "Lewat tempo"
+                                    else -> "Aktif"
+                                } + if (bill.createdBy.isNotBlank()) " • oleh ${bill.createdBy}" else "",
+                            listOf(bill.notes, bill.promiseNote).filter { it.isNotBlank() }.distinct().joinToString(" • "),
+                            when (bill.effectiveStatus()) {
+                                BillStatus.PAID -> androidx.compose.ui.graphics.Color(0xFF22C55E)
+                                BillStatus.OVERDUE -> androidx.compose.ui.graphics.Color(0xFFEF4444)
+                                else -> androidx.compose.ui.graphics.Color(0xFFFACC15)
+                            }
+                        )
+                    } + memberReports.map { r ->
+                        Histori(
+                            r.capturedAtMillis,
+                            "Kunjungan / Report foto",
+                            com.example.data.model.formatShortDate(r.capturedAtMillis) +
+                                if (r.createdBy.isNotBlank()) " • oleh ${r.createdBy}" else "" +
+                                if (r.address.isNotBlank()) " • ${r.address}" else "",
+                            r.note,
+                            androidx.compose.ui.graphics.Color(0xFFEC4899)
+                        )
+                    } + memberProofs.map { t ->
+                        Histori(
+                            t.transferDateMillis,
+                            "Bukti transfer" + if (t.amount > 0) " • ${formatRupiah(t.amount)}" else "",
+                            com.example.data.model.formatShortDate(t.transferDateMillis) +
+                                if (t.createdBy.isNotBlank()) " • oleh ${t.createdBy}" else "",
+                            t.notes,
+                            androidx.compose.ui.graphics.Color(0xFF0EA5E9)
+                        )
+                    }
+                ).sortedByDescending { it.time }
+                if (histori.isEmpty()) {
                     Text(
-                        text = "Belum ada histori tagih/kunjungan untuk anggota ini.",
+                        text = "Belum ada histori penagihan, kunjungan, atau transfer untuk anggota ini.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    memberBills.take(20).forEach { bill ->
+                    histori.take(40).forEach { h ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = when (bill.effectiveStatus()) {
-                                    BillStatus.PAID -> androidx.compose.ui.graphics.Color(0xFF22C55E)
-                                    BillStatus.OVERDUE -> androidx.compose.ui.graphics.Color(0xFFEF4444)
-                                    else -> androidx.compose.ui.graphics.Color(0xFFFACC15)
-                                },
+                                color = h.color,
                                 modifier = Modifier.padding(top = 5.dp).size(10.dp)
                             ) {}
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = bill.title.ifBlank { bill.memberName } +
-                                        if (bill.amount > 0) " • ${formatRupiah(bill.amount)}" else "",
+                                    text = h.title,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                                 )
                                 Text(
-                                    text = com.example.data.model.formatShortDate(bill.dueDateMillis) +
-                                        " • " + when (bill.effectiveStatus()) {
-                                            BillStatus.PAID -> "Selesai/lunas"
-                                            BillStatus.OVERDUE -> "Lewat tempo"
-                                            else -> "Aktif"
-                                        } +
-                                        if (bill.createdBy.isNotBlank()) " • oleh ${bill.createdBy}" else "",
+                                    text = h.detail,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                val keterangan = listOf(bill.notes, bill.promiseNote)
-                                    .filter { it.isNotBlank() }.distinct().joinToString(" • ")
-                                if (keterangan.isNotBlank()) Text(
-                                    text = "Keterangan: $keterangan",
+                                if (h.keterangan.isNotBlank()) Text(
+                                    text = "Keterangan: ${h.keterangan}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -931,7 +972,8 @@ private fun MemberItemCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onAddBill: () -> Unit,
-    onProfile: () -> Unit = onEdit
+    onProfile: () -> Unit = onEdit,
+    hasData: Boolean = false
 ) {
     Card3D(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
@@ -948,10 +990,17 @@ private fun MemberItemCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        member.fullName,
-                        style = MaterialTheme.typography.titleMedium,
+                        if (hasData) "● ${member.fullName}" else member.fullName,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = if (hasData) FontWeight.ExtraBold else FontWeight.Normal
+                        ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                    if (hasData) Text(
+                        "Ada data histori (semua petugas)",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = androidx.compose.ui.graphics.Color(0xFFD97706)
                     )
                     val meta = listOf(member.village, member.rembugName).filter { it.isNotBlank() }.joinToString(" • ")
                     if (meta.isNotBlank()) {
