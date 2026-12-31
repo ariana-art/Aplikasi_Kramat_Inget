@@ -55,6 +55,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import com.example.ui.components.RecapFilterChips
+import com.example.ui.components.RecapSearchField
+import com.example.ui.components.RecapSegmentedTabs
+import com.example.ui.components.RecapStat
+import com.example.ui.components.RecapSummaryCard
+import com.example.ui.components.SyncStatusChip
+import com.example.ui.components.SyncStatusKind
 import com.example.ui.components.buildDateGroups
 import com.example.ui.components.dateGroupedItems
 import com.example.ui.components.rememberExpandedDays
@@ -142,6 +149,10 @@ fun TransferProofScreen(
     var includeOtherPetugasInPdf by rememberSaveable { mutableStateOf(true) }
     var isGeneratingPdf by remember { mutableStateOf(false) }
     var selectedProofId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Redesign rekap: tab Saya/Tim/Semua, pencarian, dan filter status kirim.
+    var recapTab by rememberSaveable { mutableStateOf(0) } // 0=Saya, 1=Tim, 2=Semua
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var statusFilter by rememberSaveable { mutableStateOf("Semua status") }
     var pdfOptions by remember {
         mutableStateOf(TransferProofPdfExporter.Options())
     }
@@ -150,14 +161,29 @@ fun TransferProofScreen(
         message?.let { viewModel.clearMessage() }
     }
 
-    val filteredProofs = remember(proofs, filterDate) {
+    val filteredProofs = remember(proofs, filterDate, searchQuery, statusFilter) {
         val day = filterDate
-        if (day == null) proofs
-        else proofs.filter { startOfDayMillis(it.transactionDateMillis) == startOfDayMillis(day) }
+        val query = searchQuery.trim().lowercase()
+        proofs.filter { proof ->
+            (day == null ||
+                startOfDayMillis(proof.transactionDateMillis) == startOfDayMillis(day)) &&
+                (query.isBlank() || listOf(
+                    proof.memberName, proof.rembugName, proof.village,
+                    proof.createdBy, proof.memberCode
+                ).any { it.lowercase().contains(query) }) &&
+                when (statusFilter) {
+                    "Terkirim" -> proof.isUploaded
+                    "Menunggu sinyal" -> !proof.isUploaded && proof.syncPending
+                    "Lokal saja" -> !proof.isUploaded && !proof.syncPending
+                    else -> true
+                }
+        }
     }
 
     val pageSize = 20
-    var visibleCount by rememberSaveable(filterDate) { mutableStateOf(pageSize) }
+    var visibleCount by rememberSaveable(filterDate, searchQuery, statusFilter) {
+        mutableStateOf(pageSize)
+    }
     val pagedProofs = remember(filteredProofs, visibleCount) {
         filteredProofs.take(visibleCount)
     }
@@ -188,17 +214,59 @@ fun TransferProofScreen(
 
     LaunchedEffect(Unit) { loadRemote() }
 
-    val otherPetugasProofs = remember(remoteProofs, proofs) {
+    // Daftar lengkap petugas lain untuk PDF (tidak terpengaruh pencarian layar).
+    val allOtherPetugasProofs = remember(remoteProofs, proofs) {
         remoteProofs.filterNot { remote -> proofs.any { it.id == remote.id } }
+    }
+    val otherPetugasProofs = remember(remoteProofs, proofs, searchQuery, filterDate) {
+        val query = searchQuery.trim().lowercase()
+        val day = filterDate
+        remoteProofs
+            .filterNot { remote -> proofs.any { it.id == remote.id } }
+            .filter { remote ->
+                (query.isBlank() || listOf(
+                    remote.anggota, remote.rembug, remote.desa,
+                    remote.petugas, remote.kodeAnggota
+                ).any { it.lowercase().contains(query) }) &&
+                    (day == null ||
+                        startOfDayMillis(proofDayMillis(remote.tanggalTransaksi)) ==
+                        startOfDayMillis(day))
+            }
+    }
+
+    // Ringkasan rekap: nominal hari ini & 7 hari terakhir, jumlah bukti,
+    // dan antrean yang masih menunggu sinyal.
+    val recapStats = remember(proofs) {
+        val today = startOfDayMillis(System.currentTimeMillis())
+        val weekStart = today - 6L * 24L * 60L * 60L * 1000L
+        val todayTotal = proofs
+            .filter { startOfDayMillis(it.transactionDateMillis) == today }
+            .sumOf { it.amount }
+        val weekTotal = proofs
+            .filter { startOfDayMillis(it.transactionDateMillis) >= weekStart }
+            .sumOf { it.amount }
+        val waiting = proofs.count { !it.isUploaded && it.syncPending }
+        listOf(
+            RecapStat("Nominal hari ini", formatRupiah(todayTotal)),
+            RecapStat("7 hari terakhir", formatRupiah(weekTotal)),
+            RecapStat("Total bukti", proofs.size.toString()),
+            RecapStat("Menunggu sinyal", waiting.toString())
+        )
     }
 
     // Daftar bukti transfer dikelompokkan per tanggal transaksi lebih dulu,
     // jadi nama anggota tidak langsung terlihat saat layar dibuka.
     val proofGroups = remember(pagedProofs) {
-        buildDateGroups(pagedProofs) { it.transactionDateMillis }
+        buildDateGroups(
+            pagedProofs,
+            subtitleSelector = { rows -> formatRupiah(rows.sumOf { it.amount }) }
+        ) { it.transactionDateMillis }
     }
     val remoteProofGroups = remember(otherPetugasProofs) {
-        buildDateGroups(otherPetugasProofs) { proofDayMillis(it.tanggalTransaksi) }
+        buildDateGroups(
+            otherPetugasProofs,
+            subtitleSelector = { rows -> formatRupiah(rows.sumOf { it.nominal }) }
+        ) { proofDayMillis(it.tanggalTransaksi) }
     }
     val expandedLocalDays = rememberExpandedDays()
     val expandedRemoteDays = rememberExpandedDays()
@@ -209,6 +277,37 @@ fun TransferProofScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            RecapSummaryCard(
+                title = "Ringkasan Bukti Transfer",
+                stats = recapStats
+            )
+        }
+
+        item {
+            RecapSegmentedTabs(
+                options = listOf("Saya", "Tim", "Semua"),
+                selectedIndex = recapTab,
+                onSelect = { recapTab = it }
+            )
+        }
+
+        item {
+            RecapSearchField(
+                query = searchQuery,
+                onQueryChange = { searchQuery = it },
+                placeholder = "Cari anggota, rembug, desa, petugas..."
+            )
+        }
+
+        item {
+            RecapFilterChips(
+                options = listOf("Semua status", "Terkirim", "Menunggu sinyal", "Lokal saja"),
+                selected = statusFilter,
+                onSelect = { statusFilter = it }
+            )
+        }
+
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -222,17 +321,12 @@ fun TransferProofScreen(
                 ) {
                     Icon(Icons.Filled.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(6.dp))
-                    Text(if (filterDate == null) "Semua" else formatShortDate(filterDate!!))
+                    Text(
+                        if (filterDate == null) "Semua tanggal" else formatShortDate(filterDate!!),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
                 OutlinedButton(
                     onClick = { showPdfDialog = true },
                     shape = RoundedCornerShape(14.dp),
@@ -242,11 +336,6 @@ fun TransferProofScreen(
                     Spacer(modifier = Modifier.size(6.dp))
                     Text("PDF / Cetak")
                 }
-                Text(
-                    text = "${filteredProofs.size} data",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
 
@@ -256,7 +345,7 @@ fun TransferProofScreen(
             }
         }
 
-        if (filteredProofs.isEmpty()) {
+        if (recapTab != 1 && filteredProofs.isEmpty()) {
             item {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -280,10 +369,12 @@ fun TransferProofScreen(
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                         )
                         Text(
-                            text = if (filterDate == null) {
-                                "Ketuk “Tambah Bukti” untuk mencatat transfer anggota."
-                            } else {
-                                "Tidak ada bukti transfer pada tanggal ini."
+                            text = when {
+                                searchQuery.isNotBlank() || statusFilter != "Semua status" ->
+                                    "Tidak ada bukti yang cocok dengan pencarian/filter."
+                                filterDate == null ->
+                                    "Ketuk “Tambah Bukti” untuk mencatat transfer anggota."
+                                else -> "Tidak ada bukti transfer pada tanggal ini."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -293,6 +384,7 @@ fun TransferProofScreen(
             }
         }
 
+        if (recapTab != 1) {
         dateGroupedItems(
             groups = proofGroups,
             expandedDays = expandedLocalDays,
@@ -308,8 +400,9 @@ fun TransferProofScreen(
                 onDelete = { viewModel.deleteProof(proof) }
             )
         }
+        }
 
-        if (filteredProofs.size > visibleCount) {
+        if (recapTab != 1 && filteredProofs.size > visibleCount) {
             item {
                 OutlinedButton(
                     onClick = { visibleCount += pageSize },
@@ -322,6 +415,7 @@ fun TransferProofScreen(
         }
 
         // ---- Rekap semua petugas (dari spreadsheet) ----
+        if (recapTab != 0) {
         item {
             Row(
                 modifier = Modifier
@@ -377,6 +471,7 @@ fun TransferProofScreen(
                     DriveImageCompat.openExternalUrl(context, remote.fotoUrl)
                 }
             )
+        }
         }
 
         item { Spacer(modifier = Modifier.height(8.dp)) }
@@ -448,8 +543,8 @@ fun TransferProofScreen(
         LaunchedEffect(showPdfDialog) {
             loadRemote()
         }
-        val remoteAsLocal = remember(otherPetugasProofs) {
-            otherPetugasProofs.map(::remoteProofToTransferProof)
+        val remoteAsLocal = remember(allOtherPetugasProofs) {
+            allOtherPetugasProofs.map(::remoteProofToTransferProof)
         }
         val filteredRemoteProofs = remember(remoteAsLocal, filterDate) {
             val day = filterDate
@@ -776,7 +871,8 @@ private fun TransferProofRow(
                     Text(
                         text = listOfNotNull(
                             proof.rembugName.takeIf { it.isNotBlank() },
-                            proof.village.takeIf { it.isNotBlank() }?.let { "Desa $it" }
+                            proof.village.takeIf { it.isNotBlank() }?.let { "Desa $it" },
+                            proof.createdBy.takeIf { it.isNotBlank() }?.let { "Petugas: $it" }
                         ).joinToString(" • ").ifBlank { "-" },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -818,29 +914,13 @@ private fun TransferProofRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (proof.isUploaded) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
+                SyncStatusChip(
+                    kind = when {
+                        proof.isUploaded -> SyncStatusKind.TERKIRIM
+                        proof.syncPending -> SyncStatusKind.MENUNGGU_SINYAL
+                        else -> SyncStatusKind.LOKAL_SAJA
                     }
-                ) {
-                    Text(
-                        text = when {
-                            proof.isUploaded -> "Terkirim"
-                            proof.syncPending -> "Menunggu sinyal"
-                            else -> "Lokal saja"
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (proof.isUploaded) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
+                )
                 Spacer(modifier = Modifier.weight(1f))
                 TextButton(onClick = onOpenDetail) {
                     Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1471,6 +1551,7 @@ private fun RemoteProofRow(
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.primary
                 )
+                SyncStatusChip(kind = SyncStatusKind.TERKIRIM)
                 Icon(
                     imageVector = Icons.Filled.OpenInNew,
                     contentDescription = null,

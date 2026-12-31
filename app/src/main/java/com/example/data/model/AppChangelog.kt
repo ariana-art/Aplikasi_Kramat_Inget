@@ -17,6 +17,18 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.23.0",
+            date = "31 Des 2026",
+            title = "Tampilan rekap baru: ringkasan, tab Saya/Tim, pencarian & filter",
+            items = listOf(
+                "Rekap Bukti Transfer dan Report Anggota kini dibuka dengan kartu ringkasan: capaian hari ini, 7 hari terakhir, total data, dan jumlah yang menunggu sinyal.",
+                "Tab Saya / Tim / Semua memisahkan data sendiri dan upload petugas lain tanpa daftar tanggal dobel.",
+                "Pencarian nama anggota/rembug/desa/petugas dan filter status (Terkirim, Menunggu sinyal, Lokal saja); report anggota juga bisa difilter per desa.",
+                "Judul tanggal menampilkan subtotal nominal bukti transfer dan keterangan antrean report hari itu.",
+                "Chip status sinkronisasi yang jelas di setiap baris data, lengkap dengan nama petugas."
+            )
+        ),
+        ChangelogEntry(
             version = "2.22.0",
             date = "31 Des 2026",
             title = "Semi-online: antrean kirim otomatis saat sinyal membaik",

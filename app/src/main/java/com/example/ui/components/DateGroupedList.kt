@@ -39,7 +39,9 @@ import java.util.Calendar
 data class DateGroup<T>(
     val dayMillis: Long,
     val label: String,
-    val items: List<T>
+    val items: List<T>,
+    /** Keterangan tambahan di bawah label, misalnya subtotal nominal hari itu. */
+    val subtitle: String? = null
 )
 
 /**
@@ -51,6 +53,7 @@ data class DateGroup<T>(
 fun <T> buildDateGroups(
     items: List<T>,
     newestFirst: Boolean = true,
+    subtitleSelector: ((List<T>) -> String?)? = null,
     dateSelector: (T) -> Long
 ): List<DateGroup<T>> {
     val sorted = if (newestFirst) {
@@ -63,7 +66,8 @@ fun <T> buildDateGroups(
             dayMillis = day,
             label = dayLabel(day),
             items = if (newestFirst) rows.sortedByDescending(dateSelector)
-            else rows.sortedBy(dateSelector)
+            else rows.sortedBy(dateSelector),
+            subtitle = subtitleSelector?.invoke(rows)?.takeIf { it.isNotBlank() }
         )
     }
 }
@@ -145,7 +149,8 @@ fun DateGroupHeader(
                 Text(
                     text = listOf(
                         weekday.takeIf { it.isNotBlank() },
-                        "${group.items.size} data"
+                        "${group.items.size} data",
+                        group.subtitle
                     ).filterNotNull().joinToString(" • "),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (expanded) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
