@@ -949,12 +949,12 @@ fun MainAppScaffold(
         showTransferProof -> "Rekap Bukti Transfer" to "Bukti transfer anggota & rekap per tanggal"
         showMemberReport -> "Report Anggota" to "Foto anggota + watermark lokasi & waktu"
         isAdmin && !showAdminChat && adminTab == AdminTab.BILLS -> "Pengingat" to "Daftar tagihan & kunjungan"
-        isAdmin && !showAdminChat && adminTab == AdminTab.HISTORY -> "Histori Tagih" to "Riwayat selesai & lunas"
+        isAdmin && !showAdminChat && adminTab == AdminTab.HISTORY -> "Jadwal" to "Riwayat selesai & lunas"
         isAdmin && !showAdminChat && adminTab == AdminTab.REMBUG -> "Data Rembug" to "${allRembug.size} kelompok rembug"
         isAdmin && !showAdminChat && adminTab == AdminTab.MEMBERS -> "Data Anggota" to "${allMembers.size} anggota terdaftar"
         isAdmin && !showAdminChat && adminTab == AdminTab.DATABASE -> "Data & Sinkron" to "Kelola database & backup"
-        !isAdmin && generalTab == GeneralTab.REMINDER -> "Pengingat" to "Tagihan & kunjungan tim"
-        !isAdmin && generalTab == GeneralTab.HISTORY -> "Histori Tagih" to "Riwayat selesai & lunas"
+        !isAdmin && generalTab == GeneralTab.REMINDER -> "Jadwal" to "Tagihan & kunjungan tim"
+        !isAdmin && generalTab == GeneralTab.HISTORY -> "Jadwal" to "Riwayat selesai & lunas"
         !isAdmin && generalTab == GeneralTab.REMBUG -> "Data Rembug" to "${scopedRembug.size} kelompok rembug"
         !isAdmin && generalTab == GeneralTab.ACCOUNT -> "Akun & Pengaturan" to activeAccount.displayName
         else -> null
@@ -1226,7 +1226,10 @@ fun MainAppScaffold(
                             homeCardStyle = appPrefs.homeCardStyle,
                             pendingSyncCount = pendingSyncCount
                         )
-                        AdminTab.BILLS -> BillsScreen(
+                        AdminTab.BILLS -> Column(Modifier.fillMaxSize()) {
+                            JadwalSegmented(selesai = false) { viewModel.selectAdminTab(AdminTab.HISTORY) }
+                            Box(Modifier.weight(1f)) {
+                            BillsScreen(
                             bills = allBills,
                             selectedFilter = billFilter,
                             selectedSource = billSourceFilter,
@@ -1249,8 +1252,13 @@ fun MainAppScaffold(
                             },
                             isSyncing = isJadwalSyncing || isSyncing,
                             onRefreshClick = { viewModel.refreshJadwalLive(silentIfFail = false) }
-                        )
-                        AdminTab.HISTORY -> HistoriTagihScreen(
+                            )
+                            }
+                        }
+                        AdminTab.HISTORY -> Column(Modifier.fillMaxSize()) {
+                            JadwalSegmented(selesai = true) { viewModel.selectAdminTab(AdminTab.BILLS) }
+                            Box(Modifier.weight(1f)) {
+                            HistoriTagihScreen(
                             bills = allBills,
                             selectedFilter = historyFilter,
                             searchQuery = historySearch,
@@ -1260,7 +1268,9 @@ fun MainAppScaffold(
                             onReopenClick = { bill ->
                                 viewModel.reopenBill(bill) {}
                             }
-                        )
+                            )
+                            }
+                        }
                         AdminTab.REMBUG -> RembugScreen(
                             rembugList = allRembug,
                             members = allMembers,
@@ -1492,7 +1502,10 @@ fun MainAppScaffold(
                             onDialMember = { phone -> ReminderScheduler.dialMember(context, phone) },
                             pendingSyncCount = pendingSyncCount
                         )
-                        GeneralTab.REMINDER -> GeneralReminderHomeScreen(
+                        GeneralTab.REMINDER -> Column(Modifier.fillMaxSize()) {
+                            JadwalSegmented(selesai = false) { viewModel.selectGeneralTab(GeneralTab.HISTORY) }
+                            Box(Modifier.weight(1f)) {
+                            GeneralReminderHomeScreen(
                             account = activeAccount,
                             bills = allBills,
                             rembugList = scopedRembug,
@@ -1518,8 +1531,13 @@ fun MainAppScaffold(
                             onPromiseClick = { bill -> promiseTargetBill = bill },
                             onOpenThemePicker = { showThemeDialog = true },
                             onSwitchAccountClick = { viewModel.switchAccount() }
-                        )
-                        GeneralTab.HISTORY -> HistoriTagihScreen(
+                            )
+                            }
+                        }
+                        GeneralTab.HISTORY -> Column(Modifier.fillMaxSize()) {
+                            JadwalSegmented(selesai = true) { viewModel.selectGeneralTab(GeneralTab.REMINDER) }
+                            Box(Modifier.weight(1f)) {
+                            HistoriTagihScreen(
                             bills = allBills,
                             selectedFilter = historyFilter,
                             searchQuery = historySearch,
@@ -1527,7 +1545,9 @@ fun MainAppScaffold(
                             onSearchQueryChange = viewModel::setHistorySearchQuery,
                             onBillClick = { detailBillId = it.id },
                             onReopenClick = { bill -> viewModel.reopenBill(bill) {} }
-                        )
+                            )
+                            }
+                        }
                         GeneralTab.REMBUG -> RembugScreen(
                             rembugList = scopedRembug,
                             members = scopedMembers,
@@ -1922,5 +1942,41 @@ private fun RowScope.BottomNavItem(
             color = contentColor,
             maxLines = 1
         )
+    }
+}
+/** Tab Aktif/Selesai di layar Jadwal (menggabungkan Pengingat + Histori). */
+@Composable
+private fun JadwalSegmented(selesai: Boolean, onSwitch: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        listOf(false to "Aktif", true to "Selesai").forEach { (isSelesai, label) ->
+            val selected = selesai == isSelesai
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (selected) Color(0xFFFACC15) else Color.Transparent)
+                    .clickable(enabled = !selected) { onSwitch() }
+                    .padding(vertical = 9.dp)
+                    .testTag(if (isSelesai) "jadwal_tab_selesai" else "jadwal_tab_aktif"),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                    ),
+                    color = if (selected) Color(0xFF422006) else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
