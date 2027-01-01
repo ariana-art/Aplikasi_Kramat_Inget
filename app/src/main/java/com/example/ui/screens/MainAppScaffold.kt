@@ -1029,9 +1029,6 @@ fun MainAppScaffold(
                                 }
                             }
                         }
-                        BottomNavItem("Rembug", Icons.Filled.Groups, adminTab == AdminTab.REMBUG) {
-                            showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; showAdminChat = false; viewModel.selectAdminTab(AdminTab.REMBUG)
-                        }
                         BottomNavItem("Anggota", Icons.Filled.Groups, adminTab == AdminTab.MEMBERS) {
                             showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; showAdminChat = false; viewModel.selectAdminTab(AdminTab.MEMBERS)
                         }
@@ -1067,9 +1064,6 @@ fun MainAppScaffold(
                                     )
                                 }
                             }
-                        }
-                        BottomNavItem("Rembug", Icons.Filled.Groups, generalTab == GeneralTab.REMBUG) {
-                            showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; viewModel.selectGeneralTab(GeneralTab.REMBUG)
                         }
                         BottomNavItem("Chat", Icons.AutoMirrored.Filled.Chat, generalTab == GeneralTab.CHAT) {
                             showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; viewModel.selectGeneralTab(GeneralTab.CHAT)

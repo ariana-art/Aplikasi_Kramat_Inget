@@ -10,6 +10,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -114,9 +116,13 @@ fun MonitoringScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
-            Button(onClick = onClose, modifier = Modifier.testTag("monitoring_home_button")) {
-                Icon(Icons.Filled.Home, contentDescription = "Kembali ke Beranda")
-                Text("  Beranda", fontWeight = FontWeight.Bold)
+            Button(
+                onClick = onClose,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                modifier = Modifier.height(34.dp).testTag("monitoring_home_button")
+            ) {
+                Icon(Icons.Filled.Home, contentDescription = "Kembali ke Beranda", modifier = Modifier.size(16.dp))
+                Text(" Beranda", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
             }
             Text(
                 "  Monitoring Pembiayaan",

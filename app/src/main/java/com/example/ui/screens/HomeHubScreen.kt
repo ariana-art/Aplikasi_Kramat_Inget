@@ -506,11 +506,13 @@ fun HomeHubScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         // Sembunyikan menu yang sudah ada di navbar bawah
                         val navbarIds = setOf(
-                            "gen_reminder", "gen_rembug", "gen_chat", "gen_account",
-                            "admin_bills", "admin_rembug", "admin_members", "admin_data"
+                            "gen_reminder", "gen_chat", "gen_account",
+                            "admin_bills", "admin_members", "admin_data"
                         )
+                        val gridOrder = listOf("history", "members", "rembug", "calculator")
                         menuItems.filterNot { it in bigItems || it.id in navbarIds }
-                            .chunked(3).forEach { rowItems ->
+                            .sortedBy { item -> gridOrder.indexOfFirst { item.id.contains(it) }.let { if (it < 0) 99 else it } }
+                            .chunked(4).forEach { rowItems ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -591,7 +593,7 @@ fun HomeHubScreen(
                                         }
                                     }
                                 }
-                                repeat(3 - rowItems.size) {
+                                repeat(4 - rowItems.size) {
                                     Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
