@@ -17,6 +17,15 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.39.1",
+            date = "1 Jan 2027",
+            title = "Tampilan kamera lebih rapih",
+            items = listOf(
+                "Pratinjau watermark di kamera kini berupa kartu di atas tombol jepret, tidak lagi bertumpuk dengan teks petunjuk.",
+                "Teks petunjuk watermark menjadi pill kecil di bawah tombol jepret."
+            )
+        ),
+        ChangelogEntry(
             version = "2.39.0",
             date = "1 Jan 2027",
             title = "Tema watermark baru",

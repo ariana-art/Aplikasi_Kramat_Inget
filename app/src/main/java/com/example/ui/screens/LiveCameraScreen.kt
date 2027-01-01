@@ -325,11 +325,17 @@ fun LiveCameraScreen(
                     }
                 }
             }
-            Text(
-                text = "Hasil foto otomatis diberi watermark • ukuran ${prefs.photoSizePreset.label.lowercase()}",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.8f)
-            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = Color.Black.copy(alpha = 0.5f)
+            ) {
+                Text(
+                    text = "Watermark otomatis • ukuran foto ${prefs.photoSizePreset.label.lowercase()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
         }
     }
 }
@@ -353,22 +359,16 @@ private fun LiveWatermarkOverlay(
 ) {
     val parsed = WatermarkRenderer.Position.fromRaw(position)
     val bandHeight = (150f * scale).dp.coerceIn(110.dp, 260.dp)
+    val bottomReserve = if (parsed.isTop) 0.dp else 168.dp
     val alignment = if (parsed.isTop) Alignment.TopStart else Alignment.BottomStart
     Box(modifier = modifier) {
         Column(
             modifier = Modifier
                 .align(alignment)
                 .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, bottom = bottomReserve, top = if (parsed.isTop) 108.dp else 0.dp)
                 .height(bandHeight)
-                .background(
-                    Brush.verticalGradient(
-                        if (parsed.isTop) {
-                            listOf(Color.Black.copy(alpha = 0.82f), Color.Transparent)
-                        } else {
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
-                        }
-                    )
-                )
+                .background(Color(0xCC081A12), RoundedCornerShape(18.dp))
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = if (parsed.isTop) Arrangement.Top else Arrangement.Bottom
         ) {
