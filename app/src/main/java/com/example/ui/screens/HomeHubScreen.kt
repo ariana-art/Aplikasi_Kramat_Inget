@@ -498,7 +498,13 @@ fun HomeHubScreen(
                     // Gaya referensi: Akses Cepat 3 kolom, kartu pastel,
                     // ikon lingkaran terisi, label + keterangan + chevron.
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        menuItems.filterNot { it in bigItems }.chunked(3).forEach { rowItems ->
+                        // Sembunyikan menu yang sudah ada di navbar bawah
+                        val navbarIds = setOf(
+                            "gen_reminder", "gen_rembug", "gen_chat", "gen_account",
+                            "admin_bills", "admin_rembug", "admin_members", "admin_data"
+                        )
+                        menuItems.filterNot { it in bigItems || it.id in navbarIds }
+                            .chunked(3).forEach { rowItems ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
