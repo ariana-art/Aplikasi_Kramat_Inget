@@ -294,7 +294,9 @@ data class AppPrefs(
     val wmTheme: String = "KLASIK",
     // --- Ukuran foto yang disimpan (berlaku untuk foto report & bukti transfer) ---
     val photoSizePreset: PhotoSizePreset = PhotoSizePreset.SEDANG,
-    val photoAspectRatio: PhotoAspectRatio = PhotoAspectRatio.R34
+    val photoAspectRatio: PhotoAspectRatio = PhotoAspectRatio.R34,
+    /** Mode Lapangan: teks lebih besar untuk di bawah matahari. */
+    val lapanganMode: Boolean = false
 )
 
 object AppPrefsStore {
@@ -340,6 +342,7 @@ object AppPrefsStore {
     private const val KEY_WM_THEME = "wm_theme"
     private const val KEY_PHOTO_SIZE_PRESET = "photo_size_preset"
     private const val KEY_PHOTO_ASPECT_RATIO = "photo_aspect_ratio"
+    private const val KEY_LAPANGAN_MODE = "lapangan_mode"
     private const val KEY_VISUAL_V231 = "visual_mockup_v231_applied"
     private const val KEY_VISUAL_V236 = "visual_referensi_v236_applied"
 
@@ -394,7 +397,8 @@ object AppPrefsStore {
                 wmScale = sp.getFloat(KEY_WM_SCALE, 1f).coerceIn(0.6f, 1.8f),
                 wmTheme = sp.getString(KEY_WM_THEME, "KLASIK").orEmpty().ifBlank { "KLASIK" },
                 photoSizePreset = PhotoSizePreset.fromRaw(sp.getString(KEY_PHOTO_SIZE_PRESET, null)),
-                photoAspectRatio = PhotoAspectRatio.fromRaw(sp.getString(KEY_PHOTO_ASPECT_RATIO, null))
+                photoAspectRatio = PhotoAspectRatio.fromRaw(sp.getString(KEY_PHOTO_ASPECT_RATIO, null)),
+                lapanganMode = sp.getBoolean(KEY_LAPANGAN_MODE, false)
             )
             // Migrasi visual v2.31.0 (sekali jalan): terapkan identitas
             // mockup Hijau Kramat + emas dan font Plus Jakarta. Pengguna
@@ -487,6 +491,7 @@ object AppPrefsStore {
             .putString(KEY_WM_THEME, normalized.wmTheme)
             .putString(KEY_PHOTO_SIZE_PRESET, normalized.photoSizePreset.name)
             .putString(KEY_PHOTO_ASPECT_RATIO, normalized.photoAspectRatio.name)
+            .putBoolean(KEY_LAPANGAN_MODE, normalized.lapanganMode)
             .apply()
         _state.value = normalized
         return normalized

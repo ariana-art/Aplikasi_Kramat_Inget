@@ -452,7 +452,8 @@ fun BillFormBottomSheet(
                                 Switch(checked = reminderEnabled, onCheckedChange = { reminderEnabled = it })
                             }
                             OutlinedTextField(
-                                value = amountText,
+                                value = amountText.filter(Char::isDigit)
+                                    .reversed().chunked(3).joinToString(".").reversed(),
                                 onValueChange = { amountText = it.filter(Char::isDigit) },
                                 label = { Text("Nominal Tagihan (Opsional)") },
                                 prefix = { Text("Rp ") },

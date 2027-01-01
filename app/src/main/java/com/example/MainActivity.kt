@@ -58,6 +58,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val appPrefs by com.example.data.prefs.AppPrefsStore.state.collectAsStateWithLifecycle()
+            val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                    density = baseDensity.density,
+                    fontScale = baseDensity.fontScale * if (appPrefs.lapanganMode) 1.18f else 1f
+                )
+            ) {
             TagihKuTheme(
                 palette = appPrefs.themePalette,
                 themeMode = appPrefs.themeMode,
@@ -232,6 +239,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                     }
+            }
             }
         }
     }
