@@ -243,7 +243,7 @@ fun HomeHubScreen(
                     globalQuery = it
                     if (it.isBlank()) globalScope = GlobalSearchScope.ALL
                 },
-                placeholder = "Cari global: anggota, rembug, atau tagihan...",
+                placeholder = "Cari anggota, rembug, atau tagihan",
                 modifier = Modifier.testTag("home_global_search_input")
             )
         }
@@ -457,7 +457,7 @@ fun HomeHubScreen(
                                     shape = RoundedCornerShape(24.dp),
                                     color = if (isFoto) Color(0xFF14532D) else MaterialTheme.colorScheme.surfaceContainerLowest,
                                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    modifier = Modifier.weight(1f).height(136.dp)
+                                    modifier = Modifier.weight(1f).height(150.dp)
                                         .clip(RoundedCornerShape(24.dp))
                                         .clickable(onClick = item.onClick)
                                         .testTag("home_big_" + item.id)
