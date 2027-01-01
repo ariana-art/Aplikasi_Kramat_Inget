@@ -18,5 +18,6 @@ fun AppPrefs.toWatermarkConfig(): WatermarkRenderer.Config = WatermarkRenderer.C
     footerText = wmFooterText,
     position = WatermarkRenderer.Position.fromRaw(wmPosition),
     theme = WatermarkRenderer.Theme.fromRaw(wmTheme),
-    scale = wmScale
+    scale = wmScale,
+    aspectRatio = photoAspectRatio.ratio
 )

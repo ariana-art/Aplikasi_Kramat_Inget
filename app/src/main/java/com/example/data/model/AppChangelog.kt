@@ -17,6 +17,15 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.40.0",
+            date = "1 Jan 2027",
+            title = "Pengaturan rasio foto",
+            items = listOf(
+                "Rasio foto hasil akhir bisa dipilih di Atur Watermark & Ukuran Foto: Penuh, 3:4, 4:3, 1:1, atau 16:9 (bawaan 3:4).",
+                "Preview foto tidak lagi terpotong; foto dipotong tengah mengikuti rasio pilihan sebelum watermark ditempel."
+            )
+        ),
+        ChangelogEntry(
             version = "2.39.2",
             date = "1 Jan 2027",
             title = "Tombol Preview foto report",

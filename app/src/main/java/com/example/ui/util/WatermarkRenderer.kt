@@ -111,7 +111,9 @@ object WatermarkRenderer {
         val position: Position = Position.BAWAH,
         val theme: Theme = Theme.KLASIK,
         /** Perbesaran watermark: 0,6 = kecil, 1,0 = normal, 1,8 = sangat besar. */
-        val scale: Float = 1f
+        val scale: Float = 1f,
+        /** Rasio lebar/tinggi foto hasil akhir; 0 = penuh tanpa potong. */
+        val aspectRatio: Float = 0f
     )
 
     data class Info(
@@ -358,6 +360,27 @@ object WatermarkRenderer {
      * Gambar watermark di atas foto. Bitmap sumber tidak diubah; hasilnya bitmap baru.
      */
     fun render(source: Bitmap, config: Config, info: Info): Bitmap {
+        val cropped = cropCenter(source, config.aspectRatio)
+        return renderCropped(cropped, config, info)
+    }
+
+    /** Potong tengah foto mengikuti rasio pilihan (3:4, 4:3, 1:1, 16:9). */
+    private fun cropCenter(source: Bitmap, ratio: Float): Bitmap {
+        if (ratio <= 0f) return source
+        val current = source.width.toFloat() / source.height.toFloat()
+        if (kotlin.math.abs(current - ratio) < 0.01f) return source
+        return try {
+            if (current > ratio) {
+                val w = (source.height * ratio).toInt().coerceIn(1, source.width)
+                Bitmap.createBitmap(source, (source.width - w) / 2, 0, w, source.height)
+            } else {
+                val h = (source.width / ratio).toInt().coerceIn(1, source.height)
+                Bitmap.createBitmap(source, 0, (source.height - h) / 2, source.width, h)
+            }
+        } catch (_: Throwable) { source }
+    }
+
+    private fun renderCropped(source: Bitmap, config: Config, info: Info): Bitmap {
         val width = source.width
         val height = source.height
         val output = try {

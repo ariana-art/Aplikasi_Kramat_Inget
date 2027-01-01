@@ -207,6 +207,20 @@ enum class PhotoSizePreset(
     }
 }
 
+/** Rasio foto hasil akhir; PENUH = tanpa potong. */
+enum class PhotoAspectRatio(val label: String, val ratio: Float) {
+    PENUH("Penuh", 0f),
+    R34("3:4", 3f / 4f),
+    R43("4:3", 4f / 3f),
+    R11("1:1", 1f),
+    R169("16:9", 16f / 9f);
+
+    companion object {
+        fun fromRaw(raw: String?): PhotoAspectRatio =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: R34
+    }
+}
+
 enum class WhatsAppAppOption(val label: String, val packageName: String?) {    AUTO("Otomatis", null),
     WHATSAPP("WhatsApp", "com.whatsapp"),
     WHATSAPP_BUSINESS("WA Business", "com.whatsapp.w4b");
@@ -279,7 +293,8 @@ data class AppPrefs(
     val wmScale: Float = 1f,
     val wmTheme: String = "KLASIK",
     // --- Ukuran foto yang disimpan (berlaku untuk foto report & bukti transfer) ---
-    val photoSizePreset: PhotoSizePreset = PhotoSizePreset.SEDANG
+    val photoSizePreset: PhotoSizePreset = PhotoSizePreset.SEDANG,
+    val photoAspectRatio: PhotoAspectRatio = PhotoAspectRatio.R34
 )
 
 object AppPrefsStore {
@@ -324,6 +339,7 @@ object AppPrefsStore {
     private const val KEY_WM_SCALE = "wm_scale"
     private const val KEY_WM_THEME = "wm_theme"
     private const val KEY_PHOTO_SIZE_PRESET = "photo_size_preset"
+    private const val KEY_PHOTO_ASPECT_RATIO = "photo_aspect_ratio"
     private const val KEY_VISUAL_V231 = "visual_mockup_v231_applied"
     private const val KEY_VISUAL_V236 = "visual_referensi_v236_applied"
 
@@ -377,7 +393,8 @@ object AppPrefsStore {
                 wmPosition = sp.getString(KEY_WM_POSITION, "BAWAH").orEmpty().ifBlank { "BAWAH" },
                 wmScale = sp.getFloat(KEY_WM_SCALE, 1f).coerceIn(0.6f, 1.8f),
                 wmTheme = sp.getString(KEY_WM_THEME, "KLASIK").orEmpty().ifBlank { "KLASIK" },
-                photoSizePreset = PhotoSizePreset.fromRaw(sp.getString(KEY_PHOTO_SIZE_PRESET, null))
+                photoSizePreset = PhotoSizePreset.fromRaw(sp.getString(KEY_PHOTO_SIZE_PRESET, null)),
+                photoAspectRatio = PhotoAspectRatio.fromRaw(sp.getString(KEY_PHOTO_ASPECT_RATIO, null))
             )
             // Migrasi visual v2.31.0 (sekali jalan): terapkan identitas
             // mockup Hijau Kramat + emas dan font Plus Jakarta. Pengguna
@@ -469,6 +486,7 @@ object AppPrefsStore {
             .putFloat(KEY_WM_SCALE, normalized.wmScale)
             .putString(KEY_WM_THEME, normalized.wmTheme)
             .putString(KEY_PHOTO_SIZE_PRESET, normalized.photoSizePreset.name)
+            .putString(KEY_PHOTO_ASPECT_RATIO, normalized.photoAspectRatio.name)
             .apply()
         _state.value = normalized
         return normalized

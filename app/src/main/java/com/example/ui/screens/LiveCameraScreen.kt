@@ -608,7 +608,9 @@ fun WatermarkedPhotoPreview(
         prefs.wmShowAddress,
         prefs.wmShowRembug,
         prefs.wmShowFooter,
-        prefs.wmFooterText
+        prefs.wmFooterText,
+        prefs.photoAspectRatio,
+        prefs.wmTheme
     ) {
         bitmap = withContext(Dispatchers.Default) {
             try {
@@ -646,7 +648,7 @@ fun WatermarkedPhotoPreview(
             Image(
                 bitmap = current.asImageBitmap(),
                 contentDescription = "Pratinjau foto ber-watermark",
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
