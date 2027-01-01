@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.6.0",
+            date = "1 Jan 2027",
+            title = "Monitoring di atas & tampilan lebih luas",
+            items = listOf(
+                "Monitoring Pembiayaan naik ke kotak besar atas beranda (2x2 rapi bersama Foto Rekap, Tambah Pengingat, Rekap Transfer).",
+                "Form Monitoring kini layar penuh tanpa navbar bawah, dengan tombol Beranda di atas.",
+                "Tampilan aplikasi dibuat lebih luas (skala 92%) agar tidak terasa besar-besar."
+            )
+        ),
+        ChangelogEntry(
             version = "3.5.1",
             date = "1 Jan 2027",
             title = "Perbaikan menu Monitoring",
