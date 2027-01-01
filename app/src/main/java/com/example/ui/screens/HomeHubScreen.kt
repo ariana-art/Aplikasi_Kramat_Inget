@@ -439,18 +439,21 @@ fun HomeHubScreen(
                     // 2 menu kotak besar khusus: Foto Rekap Anggota & Tambah Pengingat
                     val bigItems = listOfNotNull(
                         menuItems.firstOrNull { it.id.contains("member_report") },
-                        menuItems.firstOrNull { it.label == "Tambah Pengingat" }
+                        menuItems.firstOrNull { it.label == "Tambah Pengingat" },
+                        menuItems.firstOrNull { it.id.contains("transfer_proof") }
                     )
                     if (bigItems.isNotEmpty()) {
+                        bigItems.chunked(2).forEach { bigRow ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            bigItems.forEach { item ->
+                            bigRow.forEach { item ->
                                 val isFoto = item.id.contains("member_report")
+                                val isTransfer = item.id.contains("transfer_proof")
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
-                                    color = if (isFoto) Color(0xFFDB2777) else Color(0xFF14532D),
+                                    color = when { isFoto -> Color(0xFFDB2777); isTransfer -> Color(0xFF0284C7); else -> Color(0xFF14532D) },
                                     modifier = Modifier.weight(1f).height(136.dp)
                                         .clip(RoundedCornerShape(24.dp))
                                         .clickable(onClick = item.onClick)
@@ -476,14 +479,14 @@ fun HomeHubScreen(
                                         }
                                         Spacer(modifier = Modifier.weight(1f))
                                         Text(
-                                            text = if (isFoto) "Foto Rekap Anggota" else "Tambah Pengingat",
+                                            text = when { isFoto -> "Foto Rekap Anggota"; isTransfer -> "Rekap Transfer"; else -> "Tambah Pengingat" },
                                             style = MaterialTheme.typography.titleMedium
                                                 .copy(fontWeight = FontWeight.ExtraBold),
                                             color = Color.White,
                                             maxLines = 1
                                         )
                                         Text(
-                                            text = if (isFoto) "Report foto + watermark" else "Buat jadwal tagih baru",
+                                            text = when { isFoto -> "Report foto + watermark"; isTransfer -> item.subtitle; else -> "Buat jadwal tagih baru" },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = Color.White.copy(alpha = 0.85f),
                                             maxLines = 1
@@ -491,7 +494,8 @@ fun HomeHubScreen(
                                     }
                                 }
                             }
-                            repeat(2 - bigItems.size) { Spacer(modifier = Modifier.weight(1f)) }
+                            repeat(2 - bigRow.size) { Spacer(modifier = Modifier.weight(1f)) }
+                        }
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                     }

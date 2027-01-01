@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
@@ -815,9 +816,9 @@ fun MainAppScaffold(
                 ),
                 HomeMenuIcon(
                     id = "admin_monitoring",
-                    label = "Monitoring",
-                    subtitle = "Monitoring pembiayaan",
-                    icon = Icons.Filled.Calculate,
+                    label = "Monitoring Pembiayaan",
+                    subtitle = "Form monitoring + PDF",
+                    icon = Icons.Filled.FactCheck,
                     accentColor = Color(0xFF14532D),
                     testTag = "nav_monitoring",
                     onClick = { showAdminChat = false; showMonitoring = true }
@@ -933,9 +934,9 @@ fun MainAppScaffold(
                 ),
                 HomeMenuIcon(
                     id = "gen_monitoring",
-                    label = "Monitoring",
-                    subtitle = "Monitoring pembiayaan",
-                    icon = Icons.Filled.Calculate,
+                    label = "Monitoring Pembiayaan",
+                    subtitle = "Form monitoring + PDF",
+                    icon = Icons.Filled.FactCheck,
                     accentColor = Color(0xFF14532D),
                     testTag = "nav_monitoring",
                     onClick = { showMonitoring = true }
@@ -1000,10 +1001,10 @@ fun MainAppScaffold(
                 FloatingGlassNavBar(modifier = Modifier.testTag("main_bottom_nav")) {
                     if (isAdmin) {
                         BottomNavItem("Beranda", Icons.Filled.Home, adminTab == AdminTab.HOME) {
-                            viewModel.selectAdminTab(AdminTab.HOME)
+                            showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; showAdminChat = false; viewModel.selectAdminTab(AdminTab.HOME)
                         }
                         BottomNavItem("Jadwal", Icons.Filled.NotificationsActive, adminTab == AdminTab.BILLS) {
-                            viewModel.selectAdminTab(AdminTab.BILLS)
+                            showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; showAdminChat = false; viewModel.selectAdminTab(AdminTab.BILLS)
                         }
                         Box(
                             modifier = Modifier.weight(1f),
@@ -1029,20 +1030,20 @@ fun MainAppScaffold(
                             }
                         }
                         BottomNavItem("Rembug", Icons.Filled.Groups, adminTab == AdminTab.REMBUG) {
-                            viewModel.selectAdminTab(AdminTab.REMBUG)
+                            showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; showAdminChat = false; viewModel.selectAdminTab(AdminTab.REMBUG)
                         }
                         BottomNavItem("Anggota", Icons.Filled.Groups, adminTab == AdminTab.MEMBERS) {
-                            viewModel.selectAdminTab(AdminTab.MEMBERS)
+                            showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; showAdminChat = false; viewModel.selectAdminTab(AdminTab.MEMBERS)
                         }
                         BottomNavItem("Data", Icons.Filled.Settings, adminTab == AdminTab.DATABASE) {
-                            viewModel.selectAdminTab(AdminTab.DATABASE)
+                            showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; showAdminChat = false; viewModel.selectAdminTab(AdminTab.DATABASE)
                         }
                     } else {
                         BottomNavItem("Beranda", Icons.Filled.Home, generalTab == GeneralTab.HOME) {
-                            viewModel.selectGeneralTab(GeneralTab.HOME)
+                            showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; viewModel.selectGeneralTab(GeneralTab.HOME)
                         }
                         BottomNavItem("Jadwal", Icons.Filled.NotificationsActive, generalTab == GeneralTab.REMINDER) {
-                            viewModel.selectGeneralTab(GeneralTab.REMINDER)
+                            showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; viewModel.selectGeneralTab(GeneralTab.REMINDER)
                         }
                         Box(
                             modifier = Modifier.weight(1f),
@@ -1068,13 +1069,13 @@ fun MainAppScaffold(
                             }
                         }
                         BottomNavItem("Rembug", Icons.Filled.Groups, generalTab == GeneralTab.REMBUG) {
-                            viewModel.selectGeneralTab(GeneralTab.REMBUG)
+                            showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; viewModel.selectGeneralTab(GeneralTab.REMBUG)
                         }
                         BottomNavItem("Chat", Icons.AutoMirrored.Filled.Chat, generalTab == GeneralTab.CHAT) {
-                            viewModel.selectGeneralTab(GeneralTab.CHAT)
+                            showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; viewModel.selectGeneralTab(GeneralTab.CHAT)
                         }
                         BottomNavItem("Akun", Icons.Filled.Person, generalTab == GeneralTab.ACCOUNT) {
-                            viewModel.selectGeneralTab(GeneralTab.ACCOUNT)
+                            showMonitoring = false; showCalculator = false; showTransferProof = false; showMemberReport = false; viewModel.selectGeneralTab(GeneralTab.ACCOUNT)
                         }
                     }
                 }
