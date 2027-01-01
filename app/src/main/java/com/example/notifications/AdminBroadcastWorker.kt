@@ -21,11 +21,45 @@ class AdminBroadcastWorker(
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         val prefs = AppPrefsStore.ensureLoaded(ctx)
-        if (!prefs.adminBroadcastEnabled) return Result.success()
-        val message = prefs.adminBroadcastMessage.trim()
-        if (message.isEmpty()) return Result.success()
-
-        val sent = ReminderScheduler.showAdminBroadcastNotification(ctx, message)
+        var sent = false
+        if (prefs.adminBroadcastEnabled && prefs.adminBroadcastMessage.isNotBlank()) {
+            sent = ReminderScheduler.showAdminBroadcastNotification(ctx, prefs.adminBroadcastMessage.trim()) || sent
+        }
+        if (prefs.broadcastHaditsEnabled) {
+            sent = ReminderScheduler.showAdminBroadcastNotification(
+                ctx, BroadcastMessages.haditsMessage(), "Pengingat Hadits • Kramat Inget", 9101
+            ) || sent
+        }
+        if (prefs.broadcastAdzanEnabled) {
+            sent = ReminderScheduler.showAdminBroadcastNotification(
+                ctx, BroadcastMessages.adzanMessage(), "Pengingat Adzan • Kramat Inget", 9102
+            ) || sent
+        }
+        if (prefs.broadcastSahurEnabled) {
+            BroadcastMessages.sahurMessage()?.let { msg ->
+                sent = ReminderScheduler.showAdminBroadcastNotification(
+                    ctx, msg, "Pengingat Sahur • Kramat Inget", 9103
+                ) || sent
+            }
+        }
+        if (prefs.broadcastJatuhTempoEnabled) {
+            runCatching {
+                val dao = com.example.data.local.TagihKuDatabase.getInstance(ctx).dao()
+                val cal = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+                }
+                val start = cal.timeInMillis
+                val msg = BroadcastMessages.jatuhTempoMessage(
+                    dao.countBillsDueBetween(start, start + 86_400_000L),
+                    dao.countBillsOverdue(start),
+                    dao.countActiveBills()
+                )
+                sent = ReminderScheduler.showAdminBroadcastNotification(
+                    ctx, msg, "Cek Pengingat • Kramat Inget", 9104
+                ) || sent
+            }
+        }
         if (sent) {
             AppPrefsStore.update(ctx) {
                 it.copy(adminBroadcastLastSentAtMillis = System.currentTimeMillis())

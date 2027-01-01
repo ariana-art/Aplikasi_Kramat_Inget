@@ -278,6 +278,10 @@ data class AppPrefs(
     val adminBroadcastMessage: String = "",
     val adminBroadcastIntervalHours: Long = 3L,
     val adminBroadcastLastSentAtMillis: Long = 0L,
+    val broadcastHaditsEnabled: Boolean = false,
+    val broadcastAdzanEnabled: Boolean = false,
+    val broadcastSahurEnabled: Boolean = false,
+    val broadcastJatuhTempoEnabled: Boolean = false,
     // --- Watermark Report Anggota (disetel Admin, berlaku semua akun di HP ini) ---
     val wmShowLogo: Boolean = true,
     val wmLogoPath: String = "",
@@ -328,6 +332,10 @@ object AppPrefsStore {
     private const val KEY_ADMIN_BROADCAST_MESSAGE = "admin_broadcast_message"
     private const val KEY_ADMIN_BROADCAST_INTERVAL_HOURS = "admin_broadcast_interval_hours"
     private const val KEY_ADMIN_BROADCAST_LAST_SENT_MS = "admin_broadcast_last_sent_ms"
+    private const val KEY_BROADCAST_HADITS = "broadcast_hadits_enabled"
+    private const val KEY_BROADCAST_ADZAN = "broadcast_adzan_enabled"
+    private const val KEY_BROADCAST_SAHUR = "broadcast_sahur_enabled"
+    private const val KEY_BROADCAST_JATUH_TEMPO = "broadcast_jatuh_tempo_enabled"
     private const val KEY_WM_SHOW_LOGO = "wm_show_logo"
     private const val KEY_WM_LOGO_PATH = "wm_logo_path"
     private const val KEY_WM_SHOW_CLOCK = "wm_show_clock"
@@ -384,6 +392,10 @@ object AppPrefsStore {
                 adminBroadcastMessage = sp.getString(KEY_ADMIN_BROADCAST_MESSAGE, "").orEmpty(),
                 adminBroadcastIntervalHours = sp.getLong(KEY_ADMIN_BROADCAST_INTERVAL_HOURS, 3L).coerceIn(1L, 24L),
                 adminBroadcastLastSentAtMillis = sp.getLong(KEY_ADMIN_BROADCAST_LAST_SENT_MS, 0L),
+                broadcastHaditsEnabled = sp.getBoolean(KEY_BROADCAST_HADITS, false),
+                broadcastAdzanEnabled = sp.getBoolean(KEY_BROADCAST_ADZAN, false),
+                broadcastSahurEnabled = sp.getBoolean(KEY_BROADCAST_SAHUR, false),
+                broadcastJatuhTempoEnabled = sp.getBoolean(KEY_BROADCAST_JATUH_TEMPO, false),
                 wmShowLogo = sp.getBoolean(KEY_WM_SHOW_LOGO, true),
                 wmLogoPath = sp.getString(KEY_WM_LOGO_PATH, "").orEmpty(),
                 wmShowClock = sp.getBoolean(KEY_WM_SHOW_CLOCK, true),
@@ -477,6 +489,10 @@ object AppPrefsStore {
             .putString(KEY_ADMIN_BROADCAST_MESSAGE, normalized.adminBroadcastMessage)
             .putLong(KEY_ADMIN_BROADCAST_INTERVAL_HOURS, normalized.adminBroadcastIntervalHours)
             .putLong(KEY_ADMIN_BROADCAST_LAST_SENT_MS, normalized.adminBroadcastLastSentAtMillis)
+            .putBoolean(KEY_BROADCAST_HADITS, normalized.broadcastHaditsEnabled)
+            .putBoolean(KEY_BROADCAST_ADZAN, normalized.broadcastAdzanEnabled)
+            .putBoolean(KEY_BROADCAST_SAHUR, normalized.broadcastSahurEnabled)
+            .putBoolean(KEY_BROADCAST_JATUH_TEMPO, normalized.broadcastJatuhTempoEnabled)
             .putBoolean(KEY_WM_SHOW_LOGO, normalized.wmShowLogo)
             .putString(KEY_WM_LOGO_PATH, normalized.wmLogoPath)
             .putBoolean(KEY_WM_SHOW_CLOCK, normalized.wmShowClock)

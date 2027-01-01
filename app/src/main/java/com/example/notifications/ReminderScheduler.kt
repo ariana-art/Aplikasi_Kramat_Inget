@@ -159,7 +159,7 @@ object ReminderScheduler {
      * Notifikasi "Pesan Admin" yang tampil untuk semua akun di perangkat ini.
      * Dipakai oleh setelan Admin: pesan manual atau pengingat berkala.
      */
-    fun showAdminBroadcastNotification(context: Context, message: String): Boolean {
+    fun showAdminBroadcastNotification(context: Context, message: String, title: String = "Pesan Admin • Kramat Inget", notificationId: Int = ADMIN_BROADCAST_NOTIFICATION_ID): Boolean {
         val cleanMessage = message.trim()
         if (cleanMessage.isBlank()) return false
         if (!hasNotificationPermission(context)) return false
@@ -181,7 +181,7 @@ object ReminderScheduler {
 
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notif_bell)
-            .setContentTitle("Pesan Admin • Kramat Inget")
+            .setContentTitle(title)
             .setContentText(cleanMessage)
             .setStyle(NotificationCompat.BigTextStyle().bigText(cleanMessage))
             .setTicker(cleanMessage)
@@ -198,7 +198,7 @@ object ReminderScheduler {
 
         return try {
             NotificationManagerCompat.from(context)
-                .notify(ADMIN_BROADCAST_NOTIFICATION_ID, builder.build())
+                .notify(notificationId, builder.build())
             true
         } catch (e: SecurityException) {
             Log.w(TAG, "Notification permission missing for admin broadcast", e)

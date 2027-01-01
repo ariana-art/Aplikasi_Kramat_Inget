@@ -67,7 +67,9 @@ fun AdminBroadcastSettingsCard(
                 adminBroadcastMessage = text
             )
         }
-        if (enabled && text.isNotBlank()) {
+        val anyAuto = appPrefs.broadcastHaditsEnabled || appPrefs.broadcastAdzanEnabled ||
+            appPrefs.broadcastSahurEnabled || appPrefs.broadcastJatuhTempoEnabled
+        if ((enabled && text.isNotBlank()) || anyAuto) {
             AdminBroadcastWorker.schedule(context, hours)
         } else {
             AdminBroadcastWorker.cancel(context)
@@ -157,6 +159,28 @@ fun AdminBroadcastSettingsCard(
                     },
                     modifier = Modifier.testTag("toggle_admin_broadcast")
                 )
+            }
+
+
+            Text(
+                text = "Pesan otomatis (bisa aktif semua)",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+            )
+            BroadcastToggleRow("📜 Kata pengingat hadits", "Bergilir tiap pengiriman", appPrefs.broadcastHaditsEnabled, "toggle_broadcast_hadits") { v ->
+                AppPrefsStore.update(context) { it.copy(broadcastHaditsEnabled = v) }
+                if (v) AdminBroadcastWorker.schedule(context, intervalHours)
+            }
+            BroadcastToggleRow("🕌 Pengingat adzan", "Waktu shalat berikutnya (perkiraan Lebak)", appPrefs.broadcastAdzanEnabled, "toggle_broadcast_adzan") { v ->
+                AppPrefsStore.update(context) { it.copy(broadcastAdzanEnabled = v) }
+                if (v) AdminBroadcastWorker.schedule(context, intervalHours)
+            }
+            BroadcastToggleRow("🌙 Pengingat sahur", "Sahur & berbuka, khusus Ramadan", appPrefs.broadcastSahurEnabled, "toggle_broadcast_sahur") { v ->
+                AppPrefsStore.update(context) { it.copy(broadcastSahurEnabled = v) }
+                if (v) AdminBroadcastWorker.schedule(context, intervalHours)
+            }
+            BroadcastToggleRow("⏰ Cek pengingat jatuh tempo", "Jumlah jatuh tempo & lewat tempo hari ini", appPrefs.broadcastJatuhTempoEnabled, "toggle_broadcast_jatuh_tempo") { v ->
+                AppPrefsStore.update(context) { it.copy(broadcastJatuhTempoEnabled = v) }
+                if (v) AdminBroadcastWorker.schedule(context, intervalHours)
             }
 
             Text(
@@ -267,5 +291,26 @@ fun AdminBroadcastSettingsCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+@Composable
+private fun BroadcastToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    testTag: String,
+    onChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.testTag(testTag))
     }
 }
