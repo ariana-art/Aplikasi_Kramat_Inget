@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.9.1",
+            date = "1 Jan 2027",
+            title = "Perbaikan Beranda gelap dari screenshot petugas",
+            items = listOf(
+                "Kartu menu mode gelap dibuat lebih terang dari latar agar tidak terlihat hitam pekat.",
+                "Kotak menu besar ditinggikan, keterangan Monitoring Pembiayaan tampil lagi dan tidak terpotong.",
+                "Teks pencarian Beranda dipendekkan agar tidak terpotong."
+            )
+        ),
+        ChangelogEntry(
             version = "3.9.0",
             date = "1 Jan 2027",
             title = "Tampilan baru Hijau Kramat, bersih dan terbaca",

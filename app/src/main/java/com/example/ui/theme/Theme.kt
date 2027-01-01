@@ -107,11 +107,11 @@ private val KramatDarkScheme: ColorScheme = darkColorScheme(
     onSurface = Color(0xFFEBF2ED),
     surfaceVariant = Color(0xFF22302A),
     onSurfaceVariant = Color(0xFFB7C4BB),
-    surfaceContainerLowest = Color(0xFF0B100E),
-    surfaceContainerLow = Color(0xFF161F1A),
-    surfaceContainer = Color(0xFF1B2620),
-    surfaceContainerHigh = Color(0xFF22302A),
-    surfaceContainerHighest = Color(0xFF2A3A31),
+    surfaceContainerLowest = Color(0xFF18211C),
+    surfaceContainerLow = Color(0xFF1B2620),
+    surfaceContainer = Color(0xFF22302A),
+    surfaceContainerHigh = Color(0xFF2A3A31),
+    surfaceContainerHighest = Color(0xFF33463A),
     outline = Color(0xFF7E9186),
     outlineVariant = Color(0xFF2E3E35)
 )
