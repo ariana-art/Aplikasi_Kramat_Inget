@@ -307,6 +307,51 @@ fun WatermarkSettingsContent(
             )
         }
 
+        // --- Rasio foto hasil akhir ---
+        Text(
+            text = "Rasio foto (agar tidak terpotong)",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            com.example.data.prefs.PhotoAspectRatio.entries.forEach { ratio ->
+                val selected = prefs.photoAspectRatio == ratio
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    ),
+                    modifier = Modifier
+                        .clickable {
+                            AppPrefsStore.update(context) { it.copy(photoAspectRatio = ratio) }
+                        }
+                        .testTag("photo_ratio_${ratio.name.lowercase()}")
+                ) {
+                    Text(
+                        text = ratio.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        ),
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+        Text(
+            text = "3:4 cocok untuk foto tegak petugas. Penuh = foto apa adanya tanpa potong.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
         // --- Posisi watermark ---
         Text(
             text = "Posisi watermark",
