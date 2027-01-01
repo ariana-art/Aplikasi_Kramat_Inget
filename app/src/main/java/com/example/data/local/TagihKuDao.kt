@@ -8,6 +8,15 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TagihKuDao {
+    @Query("SELECT COUNT(*) FROM bills WHERE status != 'PAID' AND dueDateMillis >= :start AND dueDateMillis < :end")
+    suspend fun countBillsDueBetween(start: Long, end: Long): Int
+
+    @Query("SELECT COUNT(*) FROM bills WHERE status != 'PAID' AND dueDateMillis < :start")
+    suspend fun countBillsOverdue(start: Long): Int
+
+    @Query("SELECT COUNT(*) FROM bills WHERE status != 'PAID'")
+    suspend fun countActiveBills(): Int
+
     // --- Local Accounts ---
     @Query("SELECT * FROM local_accounts ORDER BY CASE WHEN role = 'ADMIN' THEN 0 ELSE 1 END, displayName ASC")
     fun observeAccounts(): Flow<List<LocalAccountEntity>>

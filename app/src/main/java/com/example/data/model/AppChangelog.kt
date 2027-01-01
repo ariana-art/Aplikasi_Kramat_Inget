@@ -17,6 +17,14 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.8.0",
+            date = "1 Jan 2027",
+            title = "Pesan otomatis hadits, adzan, sahur, jatuh tempo",
+            items = listOf(
+                "Di Pesan Admin ada tombol ON/OFF masing-masing: kata pengingat hadits, pengingat adzan, pengingat sahur (Ramadan), dan cek pengingat jatuh tempo. Bisa diaktifkan semua sekaligus mengikuti interval pengiriman."
+            )
+        ),
+        ChangelogEntry(
             version = "3.7.0",
             date = "1 Jan 2027",
             title = "Rembug di menu & skala 80%",
