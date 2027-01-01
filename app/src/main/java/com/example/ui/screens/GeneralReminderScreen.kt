@@ -433,11 +433,6 @@ fun GeneralAccountScreen(
         item {
             Column {
                 Text(
-                    text = "Akun & Pengaturan",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
                     text = "Pilih menu setelan di bawah untuk mengatur aplikasi dengan rapi",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
