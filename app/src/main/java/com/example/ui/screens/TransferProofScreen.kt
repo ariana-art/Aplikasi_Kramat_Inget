@@ -1080,7 +1080,7 @@ private fun TransferProofDetailDialog(
                         "Status Kirim",
                         when {
                             proof.isUploaded -> "Terkirim ke spreadsheet"
-                            proof.syncPending -> "Menunggu sinyal — akan terkirim otomatis"
+                            proof.syncPending -> "Menunggu sinyal, akan terkirim otomatis"
                             else -> "Tersimpan lokal saja"
                         }
                     )
@@ -1209,13 +1209,13 @@ private fun TransferProofFormDialog(
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Text(
-                    text = "Lengkapi data bukti transfer. Kolom bertanda * wajib diisi — geser untuk melihat semua kolom.",
+                    text = "Lengkapi data bukti transfer. Kolom bertanda * wajib diisi, geser untuk melihat semua kolom.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            // STEP 1 — DESA
+            // STEP 1, DESA
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ProofStepLabel(number = "1", title = "Desa")
                 ProofFormField(
@@ -1227,7 +1227,7 @@ private fun TransferProofFormDialog(
                 )
             }
 
-            // STEP 2 — REMBUG
+            // STEP 2, REMBUG
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ProofStepLabel(number = "2", title = "Rembug")
                 ProofFormField(
@@ -1239,7 +1239,7 @@ private fun TransferProofFormDialog(
                 )
             }
 
-            // STEP 3 — ANGGOTA
+            // STEP 3, ANGGOTA
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ProofStepLabel(number = "3", title = "Anggota")
                 ProofFormField(
@@ -1255,7 +1255,7 @@ private fun TransferProofFormDialog(
                 )
             }
 
-            // STEP 4 — TANGGAL TRANSAKSI
+            // STEP 4, TANGGAL TRANSAKSI
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ProofStepLabel(number = "4", title = "Tanggal Transaksi")
                 ProofFormField(
@@ -1266,7 +1266,7 @@ private fun TransferProofFormDialog(
                 )
             }
 
-            // STEP 5 — TANGGAL TRANSFER
+            // STEP 5, TANGGAL TRANSFER
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ProofStepLabel(number = "5", title = "Tanggal Transfer")
                 ProofFormField(
@@ -1277,7 +1277,7 @@ private fun TransferProofFormDialog(
                 )
             }
 
-            // STEP 6 — NOMINAL (WAJIB)
+            // STEP 6, NOMINAL (WAJIB)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 ProofStepLabel(number = "6", title = "Nominal Transfer", required = true)
                 OutlinedTextField(
@@ -1287,7 +1287,7 @@ private fun TransferProofFormDialog(
                         if (showRequiredErrors) showRequiredErrors = false
                     },
                     label = { Text("Nominal transfer") },
-                    prefix = { Text("Rp ") },
+                    prefix = { Text("Rp") },
                     isError = showRequiredErrors && nominalMissing,
                     supportingText = if (showRequiredErrors && nominalMissing) {
                         { Text("Nominal transfer wajib diisi") }
@@ -1314,7 +1314,7 @@ private fun TransferProofFormDialog(
                 )
             }
 
-            // STEP 8 — FOTO (WAJIB)
+            // STEP 8, FOTO (WAJIB)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ProofStepLabel(number = "8", title = "Bukti Transfer (foto)", required = true)
 

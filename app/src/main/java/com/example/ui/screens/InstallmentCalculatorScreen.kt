@@ -75,7 +75,7 @@ fun InstallmentCalculatorScreen(
     )
     val result = remember(request) { computeInstallment(request) }
     val isDark = LocalAppAccents.current.isDark
-    val marginPerMonthText = if (marginText.isBlank()) "—" else formatPercent(request.marginPercentPerMonth)
+    val marginPerMonthText = if (marginText.isBlank()) "Belum dihitung" else formatPercent(request.marginPercentPerMonth)
     val totalMarginPercentText = formatPercent(result.totalMarginPercent)
 
     LazyColumn(
@@ -113,7 +113,7 @@ fun InstallmentCalculatorScreen(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = if (request.periode > 0) formatRupiah(result.angsuranPerPeriode) else "—",
+                        text = if (request.periode > 0) formatRupiah(result.angsuranPerPeriode) else "Belum dihitung",
                         style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -167,7 +167,7 @@ fun InstallmentCalculatorScreen(
                         value = formatThousands(plafonText),
                         onValueChange = { plafonText = normalizeDigits(it) },
                         label = { Text("1. Plafon") },
-                        prefix = { Text("Rp ") },
+                        prefix = { Text("Rp") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth().testTag("calc_plafon_input")
@@ -226,7 +226,7 @@ fun InstallmentCalculatorScreen(
                             value = formatThousands(simpananWajibText),
                             onValueChange = { simpananWajibText = normalizeDigits(it) },
                             label = { Text("4. Simpanan Wajib") },
-                            prefix = { Text("Rp ") },
+                            prefix = { Text("Rp") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f).testTag("calc_simpanan_wajib_input")
@@ -235,7 +235,7 @@ fun InstallmentCalculatorScreen(
                             value = formatThousands(simpanLainText),
                             onValueChange = { simpanLainText = normalizeDigits(it) },
                             label = { Text("5. Simpan Lain") },
-                            prefix = { Text("Rp ") },
+                            prefix = { Text("Rp") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.weight(1f).testTag("calc_simpan_lain_input")
@@ -247,7 +247,7 @@ fun InstallmentCalculatorScreen(
                         onClick = {
                             val msg = "Simulasi angsuran Kramat Inget: angsuran per minggu " +
                                 (if (request.periode > 0) formatRupiah(result.angsuranPerPeriode) else "-") +
-                                ", total setoran " +
+                               ", total setoran " +
                                 (if (request.periode > 0) formatRupiah(result.totalSetoranPeriode) else "-") + "."
                             val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                                 type = "text/plain"
@@ -331,15 +331,15 @@ fun InstallmentCalculatorScreen(
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     RincianRow(
                         "Pokok per minggu (Plafon ÷ Periode)",
-                        if (request.periode > 0) formatRupiah(result.pokokPerPeriode) else "—"
+                        if (request.periode > 0) formatRupiah(result.pokokPerPeriode) else "Belum dihitung"
                     )
                     RincianRow(
                         "Pokok per bulan (Plafon ÷ Tenor)",
-                        if (request.tenorMonths > 0) formatRupiah(result.pokokPerBulan) else "—"
+                        if (request.tenorMonths > 0) formatRupiah(result.pokokPerBulan) else "Belum dihitung"
                     )
                     RincianRow(
                         "Total setoran (angsuran × periode)",
-                        if (request.periode > 0) formatRupiah(result.totalSetoranPeriode) else "—"
+                        if (request.periode > 0) formatRupiah(result.totalSetoranPeriode) else "Belum dihitung"
                     )
                 }
             }

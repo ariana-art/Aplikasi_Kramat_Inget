@@ -31,40 +31,40 @@ val JetBrainsMonoFontFamily = FontFamily(
 
 val TagihKuTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = OutfitFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 36.sp,
         lineHeight = 42.sp,
         letterSpacing = (-0.5).sp
     ),
     displayMedium = TextStyle(
-        fontFamily = OutfitFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 30.sp,
         lineHeight = 36.sp,
         letterSpacing = (-0.4).sp
     ),
     headlineLarge = TextStyle(
-        fontFamily = OutfitFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 26.sp,
         lineHeight = 32.sp,
         letterSpacing = (-0.25).sp
     ),
     headlineMedium = TextStyle(
-        fontFamily = OutfitFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
         lineHeight = 28.sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = OutfitFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 19.sp,
         lineHeight = 25.sp
     ),
     titleLarge = TextStyle(
-        fontFamily = OutfitFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 24.sp
@@ -112,42 +112,15 @@ val TagihKuTypography = Typography(
         lineHeight = 16.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = JetBrainsMonoFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.2.sp
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp
     )
 )
 
-/** Keluarga font sesuai opsi yang dipilih pengguna. */
-fun fontFamilyFor(option: AppFontOption): FontFamily = when (option) {
-    AppFontOption.PLUS_JAKARTA -> PlusJakartaSansFontFamily
-    AppFontOption.OUTFIT -> OutfitFontFamily
-    AppFontOption.MONO -> JetBrainsMonoFontFamily
-    AppFontOption.SYSTEM_SANS -> FontFamily.SansSerif
-    AppFontOption.SYSTEM_SERIF -> FontFamily.Serif
-}
+/** Satu keluarga font untuk seluruh aplikasi: Plus Jakarta Sans. */
+fun fontFamilyFor(option: AppFontOption): FontFamily = PlusJakartaSansFontFamily
 
-/** Typography lengkap dengan keluarga font pilihan pengguna (ukuran tetap). */
-fun typographyFor(option: AppFontOption): Typography {
-    val family = fontFamilyFor(option)
-    val base = TagihKuTypography
-    return Typography(
-        displayLarge = base.displayLarge.copy(fontFamily = family),
-        displayMedium = base.displayMedium.copy(fontFamily = family),
-        displaySmall = base.displaySmall.copy(fontFamily = family),
-        headlineLarge = base.headlineLarge.copy(fontFamily = family),
-        headlineMedium = base.headlineMedium.copy(fontFamily = family),
-        headlineSmall = base.headlineSmall.copy(fontFamily = family),
-        titleLarge = base.titleLarge.copy(fontFamily = family),
-        titleMedium = base.titleMedium.copy(fontFamily = family),
-        titleSmall = base.titleSmall.copy(fontFamily = family),
-        bodyLarge = base.bodyLarge.copy(fontFamily = family),
-        bodyMedium = base.bodyMedium.copy(fontFamily = family),
-        bodySmall = base.bodySmall.copy(fontFamily = family),
-        labelLarge = base.labelLarge.copy(fontFamily = family),
-        labelMedium = base.labelMedium.copy(fontFamily = family),
-        labelSmall = base.labelSmall.copy(fontFamily = family)
-    )
-}
+/** Typography lengkap, selalu Plus Jakarta Sans apa pun setelan lama. */
+fun typographyFor(option: AppFontOption): Typography = TagihKuTypography

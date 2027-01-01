@@ -232,7 +232,7 @@ fun BillsScreen(
                 if (searchQuery.isBlank()) {
                     val grouped = filtered.groupBy { bill ->
                         when {
-                            bill.effectiveStatus() == BillStatus.OVERDUE -> "LEWAT TEMPO — DULUAN YA"
+                            bill.effectiveStatus() == BillStatus.OVERDUE -> "Lewat tempo, dahulukan"
                             bill.isDueToday() -> "JATUH TEMPO HARI INI"
                             else -> "BERIKUTNYA"
                         }

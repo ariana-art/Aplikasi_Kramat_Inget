@@ -455,7 +455,8 @@ fun HomeHubScreen(
                                 val isMonitoring = item.id.contains("monitoring")
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
-                                    color = when { isFoto -> Color(0xFFDB2777); isTransfer -> Color(0xFF0284C7); isMonitoring -> Color(0xFF0F766E); else -> Color(0xFF14532D) },
+                                    color = if (isFoto) Color(0xFF14532D) else MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier.weight(1f).height(136.dp)
                                         .clip(RoundedCornerShape(24.dp))
                                         .clickable(onClick = item.onClick)
@@ -467,14 +468,16 @@ fun HomeHubScreen(
                                     ) {
                                         Surface(
                                             shape = RoundedCornerShape(999.dp),
-                                            color = Color.White.copy(alpha = 0.22f),
+                                            color = if (isFoto) Color.White.copy(alpha = 0.22f)
+                                            else MaterialTheme.colorScheme.primaryContainer,
                                             modifier = Modifier.size(46.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
                                                     imageVector = minimalistIconFor(item),
                                                     contentDescription = item.label,
-                                                    tint = Color.White,
+                                                    tint = if (isFoto) Color.White
+                                                    else MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.size(24.dp)
                                                 )
                                             }
@@ -484,14 +487,16 @@ fun HomeHubScreen(
                                             text = when { isFoto -> "Foto Rekap Anggota"; isTransfer -> "Rekap Transfer"; isMonitoring -> "Monitoring Pembiayaan"; else -> "Tambah Pengingat" },
                                             style = MaterialTheme.typography.titleMedium
                                                 .copy(fontWeight = FontWeight.ExtraBold),
-                                            color = Color.White,
-                                            maxLines = 1
+                                            color = if (isFoto) Color.White
+                                            else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2
                                         )
                                         Text(
                                             text = when { isFoto -> "Report foto + watermark"; isTransfer -> item.subtitle; isMonitoring -> "Form monitoring + PDF"; else -> "Buat jadwal tagih baru" },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White.copy(alpha = 0.85f),
-                                            maxLines = 1
+                                            color = if (isFoto) Color(0xFFDCEBE2)
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2
                                         )
                                     }
                                 }
@@ -521,8 +526,9 @@ fun HomeHubScreen(
                                     val accent = item.accentColor
                                     Surface(
                                         shape = RoundedCornerShape(20.dp),
-                                        color = accent.copy(alpha = 0.13f),
-                                        modifier = Modifier.weight(1f).height(138.dp)
+                                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier.weight(1f).height(138.dp)
                                             .clip(RoundedCornerShape(20.dp))
                                             .clickable(onClick = item.onClick)
                                             .testTag(item.testTag)
@@ -538,7 +544,7 @@ fun HomeHubScreen(
                                             ) {
                                                 Surface(
                                                     shape = RoundedCornerShape(999.dp),
-                                                    color = accent,
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
                                                     modifier = Modifier.size(44.dp)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
@@ -570,7 +576,7 @@ fun HomeHubScreen(
                                                 style = MaterialTheme.typography.titleSmall
                                                     .copy(fontWeight = FontWeight.ExtraBold),
                                                 color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1
+                                                maxLines = 2
                                             )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -580,14 +586,8 @@ fun HomeHubScreen(
                                                     text = item.subtitle,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
+                                                    maxLines = 2,
                                                     modifier = Modifier.weight(1f)
-                                                )
-                                                Icon(
-                                                    imageVector = Icons.Filled.ChevronRight,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(16.dp)
                                                 )
                                             }
                                         }
@@ -629,7 +629,7 @@ fun HomeHubScreen(
                 // Kelompokkan: lewat tempo dulu, lalu hari ini, lalu berikutnya.
                 val groupedPreview = previewBills.groupBy { bill ->
                     when {
-                        bill.effectiveStatus() == BillStatus.OVERDUE -> "LEWAT TEMPO — DULUAN YA"
+                        bill.effectiveStatus() == BillStatus.OVERDUE -> "Lewat tempo, dahulukan"
                         bill.isDueToday() -> "JATUH TEMPO HARI INI"
                         else -> "BERIKUTNYA"
                     }
@@ -687,23 +687,13 @@ private fun GreetingHeroCard3D(
     onCheckUpdateClick: () -> Unit = {}
 ) {
     val accents = LocalAppAccents.current
-    val gradientColors = if (cardStyle == com.example.data.prefs.HomeCardStyle.AUTO) {
-        accents.heroGradient
-    } else {
-        listOf(
-            Color(cardStyle.startHex),
-            Color(cardStyle.midHex),
-            Color(cardStyle.endHex)
-        )
-    }
+    val gradientColors = accents.heroGradient
     val gradient = Brush.linearGradient(colors = gradientColors)
 
     Card3D(
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(20.dp),
         containerColor = gradientColors.first(),
-        elevation = 14.dp,
-        lipDepth = 4.5.dp,
-        borderColor = Color.White.copy(alpha = 0.34f),
+        borderColor = gradientColors.first(),
         shadowTint = gradientColors.first().copy(alpha = if (accents.isDark) 0.65f else 0.42f),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -712,20 +702,6 @@ private fun GreetingHeroCard3D(
                 .fillMaxWidth()
                 .background(gradient)
         ) {
-            // Soft atmospheric circles for depth
-            Canvas(modifier = Modifier.matchParentSize()) {
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.10f),
-                    radius = size.minDimension * 0.65f,
-                    center = Offset(size.width * 0.92f, size.height * 0.12f)
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.07f),
-                    radius = size.minDimension * 0.48f,
-                    center = Offset(size.width * 0.08f, size.height * 0.95f)
-                )
-            }
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -826,7 +802,7 @@ private fun GreetingHeroCard3D(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Palette,
-                                    contentDescription = "Pilih Tema Warna",
+                                    contentDescription = "Pilih tampilan terang atau gelap",
                                     tint = Color.White,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -879,7 +855,7 @@ private fun GreetingHeroCard3D(
                         )
                         Text(
                             text = if (pendingSyncCount > 0) {
-                                "$pendingSyncCount data menunggu sinyal — aman tersimpan di HP"
+                                "$pendingSyncCount data menunggu sinyal, aman tersimpan di HP"
                             } else {
                                 "Semua data sudah tersinkron"
                             },

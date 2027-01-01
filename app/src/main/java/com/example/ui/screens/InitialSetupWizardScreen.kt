@@ -167,13 +167,7 @@ fun InitialSetupWizardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                            MaterialTheme.colorScheme.background,
-                            MaterialTheme.colorScheme.background
-                        )
-                    )
+MaterialTheme.colorScheme.background
                 )
                 .padding(innerPadding)
                 .statusBarsPadding()

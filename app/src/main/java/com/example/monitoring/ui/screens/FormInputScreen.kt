@@ -736,9 +736,7 @@ private fun FormHeaderBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    Brush.linearGradient(
-                        listOf(RoyalBlueDark, RoyalBlue, Color(0xFF1A72CC))
-                    )
+RoyalBlueDark
                 )
                 .padding(16.dp)
         ) {

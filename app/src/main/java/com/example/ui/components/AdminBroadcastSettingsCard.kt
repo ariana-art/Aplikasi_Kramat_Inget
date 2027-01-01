@@ -166,15 +166,15 @@ fun AdminBroadcastSettingsCard(
                 text = "Pesan otomatis (bisa aktif semua)",
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
             )
-            BroadcastToggleRow("📜 Kata pengingat hadits", "Bergilir tiap pengiriman", appPrefs.broadcastHaditsEnabled, "toggle_broadcast_hadits") { v ->
+            BroadcastToggleRow("Kata pengingat hadits", "Bergilir tiap pengiriman", appPrefs.broadcastHaditsEnabled, "toggle_broadcast_hadits") { v ->
                 AppPrefsStore.update(context) { it.copy(broadcastHaditsEnabled = v) }
                 if (v) AdminBroadcastWorker.schedule(context, intervalHours)
             }
-            BroadcastToggleRow("🕌 Pengingat adzan", "Waktu shalat berikutnya (perkiraan Lebak)", appPrefs.broadcastAdzanEnabled, "toggle_broadcast_adzan") { v ->
+            BroadcastToggleRow("Pengingat adzan", "Waktu shalat berikutnya (perkiraan Lebak)", appPrefs.broadcastAdzanEnabled, "toggle_broadcast_adzan") { v ->
                 AppPrefsStore.update(context) { it.copy(broadcastAdzanEnabled = v) }
                 if (v) AdminBroadcastWorker.schedule(context, intervalHours)
             }
-            BroadcastToggleRow("🌙 Pengingat sahur", "Sahur & berbuka, khusus Ramadan", appPrefs.broadcastSahurEnabled, "toggle_broadcast_sahur") { v ->
+            BroadcastToggleRow("Pengingat sahur", "Sahur & berbuka, khusus Ramadan", appPrefs.broadcastSahurEnabled, "toggle_broadcast_sahur") { v ->
                 AppPrefsStore.update(context) { it.copy(broadcastSahurEnabled = v) }
                 if (v) AdminBroadcastWorker.schedule(context, intervalHours)
             }

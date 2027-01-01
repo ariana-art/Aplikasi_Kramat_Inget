@@ -654,12 +654,7 @@ fun AppUpdateSettingsCard(
                         .size(42.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color(appPrefs.themePalette.gradientStartHex),
-                                    Color(appPrefs.themePalette.gradientEndHex)
-                                )
-                            )
+MaterialTheme.colorScheme.primary
                         )
                 ) {
                     Icon(

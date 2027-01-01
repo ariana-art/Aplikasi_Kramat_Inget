@@ -131,8 +131,8 @@ enum class AppThemeStyle(
     val label: String,
     val subtitle: String
 ) {
-    FULL_GLASS("Full Glass", "Kaca transparan, blur lembut & pantulan cahaya"),
-    CLASSIC_3D("Klasik 3D", "Kartu solid dengan bayangan 3D timeless");
+    FULL_GLASS("Solid", "Permukaan solid Hijau Kramat"),
+    CLASSIC_3D("Solid", "Permukaan solid Hijau Kramat");
 
     companion object {
         fun fromRaw(raw: String?): AppThemeStyle =
@@ -253,7 +253,7 @@ object WhatsAppTemplateDefaults {
 data class AppPrefs(
     val themePalette: AppThemePalette = AppThemePalette.MINT_TEAL,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val themeStyle: AppThemeStyle = AppThemeStyle.FULL_GLASS,
+    val themeStyle: AppThemeStyle = AppThemeStyle.CLASSIC_3D,
     val fontOption: AppFontOption = AppFontOption.PLUS_JAKARTA,
     val homeCardStyle: HomeCardStyle = HomeCardStyle.AUTO,
     val waTemplate: String = WhatsAppTemplateDefaults.DEFAULT_TEMPLATE,

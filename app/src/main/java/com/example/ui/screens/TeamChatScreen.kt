@@ -324,7 +324,7 @@ fun TeamChatScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf("Siap, dicek 🙏", "Sudah update ✅", "Minta bantuan 🙏", "Sudah terkirim 📸").forEach { quick ->
+            listOf("Siap, dicek", "Sudah update", "Minta bantuan", "Sudah terkirim").forEach { quick ->
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,

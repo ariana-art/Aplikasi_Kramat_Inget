@@ -171,7 +171,7 @@ fun OnlineSyncSettingsCard(
                     }
                     if (pendingSyncCount > 0) {
                         Text(
-                            text = "$pendingSyncCount data menunggu sinyal — akan terkirim otomatis saat jaringan tersedia.",
+                            text = "$pendingSyncCount data menunggu sinyal, akan terkirim otomatis saat jaringan tersedia.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )

@@ -500,7 +500,7 @@ fun DatabaseScreen(
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "Opsional — hanya ditarik saat klik Update Data",
+                                text = "Opsional, hanya ditarik saat klik Update Data",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
