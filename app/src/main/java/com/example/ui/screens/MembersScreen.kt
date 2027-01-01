@@ -187,15 +187,31 @@ fun MembersScreen(
             }
     }
 
-    // Anggota yang punya data tagih/histori (dari semua petugas, tersinkron)
-    val membersWithData = remember(bills, reports, proofs) {
-        (bills.flatMap { listOf(it.memberId, it.memberName.lowercase()) } +
-            reports.map { it.memberName.lowercase() } +
-            proofs.flatMap { listOf(it.memberId, it.memberName.lowercase()) })
-            .filter { it.isNotBlank() }.toSet()
+    // Pencocokan histori HARUS sesuai anggota yang diinput semua petugas:
+    // utamakan memberId; cocok nama saja hanya bila desa DAN rembug juga
+    // sama, agar anggota bernama sama di desa/rembug lain tidak tercampur.
+    fun samePlace(village: String, rembug: String, mbr: Member): Boolean {
+        val villageOk = village.isBlank() || mbr.village.isBlank() ||
+            village.equals(mbr.village, ignoreCase = true)
+        val rembugOk = rembug.isBlank() || mbr.rembugName.isBlank() ||
+            rembug.equals(mbr.rembugName, ignoreCase = true)
+        return villageOk && rembugOk
     }
+    fun billBelongsTo(bill: Bill, mbr: Member): Boolean =
+        (bill.memberId.isNotBlank() && bill.memberId == mbr.id) ||
+            (bill.memberName.equals(mbr.fullName, ignoreCase = true) &&
+                samePlace(bill.village, bill.groupName, mbr))
+    fun reportBelongsTo(report: com.example.data.model.MemberReport, mbr: Member): Boolean =
+        report.memberName.equals(mbr.fullName, ignoreCase = true) &&
+            samePlace(report.village, report.rembugName, mbr)
+    fun proofBelongsTo(proof: com.example.data.model.TransferProof, mbr: Member): Boolean =
+        (proof.memberId.isNotBlank() && proof.memberId == mbr.id) ||
+            (proof.memberName.equals(mbr.fullName, ignoreCase = true) &&
+                samePlace(proof.village, proof.rembugName, mbr))
     fun hasData(mbr: Member): Boolean =
-        mbr.id in membersWithData || mbr.fullName.lowercase() in membersWithData
+        bills.any { billBelongsTo(it, mbr) } ||
+            reports.any { reportBelongsTo(it, mbr) } ||
+            proofs.any { proofBelongsTo(it, mbr) }
 
     val filtered = remember(members, searchQuery, filterBySelection, selectedVillage, selectedRembug) {
         val q = searchQuery.trim().lowercase()
@@ -669,9 +685,9 @@ fun MembersScreen(
 
     profileMember?.let { mbr ->
         val context = androidx.compose.ui.platform.LocalContext.current
-        val memberBills = bills.filter {
-            it.memberId == mbr.id || it.memberName.equals(mbr.fullName, ignoreCase = true)
-        }.sortedByDescending { it.dueDateMillis }
+        val memberBills = bills.filter { billBelongsTo(it, mbr) }
+            .distinctBy { it.id }
+            .sortedByDescending { it.dueDateMillis }
         val active = memberBills.filter { it.effectiveStatus() != BillStatus.PAID }
         val overdueBills = memberBills.filter { it.effectiveStatus() == BillStatus.OVERDUE }
         val paid = memberBills.count { it.effectiveStatus() == BillStatus.PAID }
@@ -852,12 +868,10 @@ fun MembersScreen(
                     ),
                     color = MaterialTheme.colorScheme.primary
                 )
-                val memberReports = reports.filter {
-                    it.memberName.equals(mbr.fullName, ignoreCase = true)
-                }
-                val memberProofs = proofs.filter {
-                    it.memberId == mbr.id || it.memberName.equals(mbr.fullName, ignoreCase = true)
-                }
+                val memberReports = reports.filter { reportBelongsTo(it, mbr) }
+                    .distinctBy { it.id }
+                val memberProofs = proofs.filter { proofBelongsTo(it, mbr) }
+                    .distinctBy { it.id }
                 data class Histori(val time: Long, val title: String, val detail: String, val keterangan: String, val color: androidx.compose.ui.graphics.Color)
                 val histori = (
                     memberBills.map { bill ->
