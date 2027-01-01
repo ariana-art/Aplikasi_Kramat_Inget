@@ -17,6 +17,14 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.40.1",
+            date = "1 Jan 2027",
+            title = "Menu beranda tidak dobel",
+            items = listOf(
+                "Kotak menu Akses Cepat yang fungsinya sama dengan navbar bawah (Jadwal, Rembug, Chat, Akun) disembunyikan agar beranda lebih ringkas."
+            )
+        ),
+        ChangelogEntry(
             version = "2.40.0",
             date = "1 Jan 2027",
             title = "Pengaturan rasio foto",
