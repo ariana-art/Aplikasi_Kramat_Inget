@@ -997,7 +997,7 @@ fun MainAppScaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            if (!showCalculator && !showAdminChat && !showTransferProof && !showMemberReport) {
+            if (!showMonitoring && !showCalculator && !showAdminChat && !showTransferProof && !showMemberReport) {
                 FloatingGlassNavBar(modifier = Modifier.testTag("main_bottom_nav")) {
                     if (isAdmin) {
                         BottomNavItem("Beranda", Icons.Filled.Home, adminTab == AdminTab.HOME) {
@@ -1192,7 +1192,7 @@ fun MainAppScaffold(
 
             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                 if (showMonitoring) {
-                    MonitoringScreen()
+                    MonitoringScreen(onClose = { showMonitoring = false })
                 } else if (showCalculator) {
                     InstallmentCalculatorScreen()
                 } else if (showTransferProof) {

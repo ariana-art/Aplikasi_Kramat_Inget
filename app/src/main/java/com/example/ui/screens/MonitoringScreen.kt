@@ -4,7 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -53,6 +58,7 @@ import com.example.monitoring.ui.screens.PdfPreviewScreen
 @Composable
 fun MonitoringScreen(
     modifier: Modifier = Modifier,
+    onClose: () -> Unit = {},
     viewModel: MonitoringViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -103,7 +109,22 @@ fun MonitoringScreen(
         Triple(AppTab.ARSIP, "Arsip", Icons.Filled.Folder to Icons.Outlined.Folder),
     )
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Button(onClick = onClose, modifier = Modifier.testTag("monitoring_home_button")) {
+                Icon(Icons.Filled.Home, contentDescription = "Kembali ke Beranda")
+                Text("  Beranda", fontWeight = FontWeight.Bold)
+            }
+            Text(
+                "  Monitoring Pembiayaan",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
 
         Scaffold(
@@ -225,6 +246,7 @@ fun MonitoringScreen(
         }
     }
 
+    }
     if (showResetDialog) {
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
