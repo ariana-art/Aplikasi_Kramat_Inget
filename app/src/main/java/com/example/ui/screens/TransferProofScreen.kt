@@ -58,6 +58,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import com.example.ui.components.RecapFilterChips
+import com.example.ui.components.RecapPrintDialog
 import com.example.ui.components.RecapSearchField
 import com.example.ui.components.RecapSegmentedTabs
 import com.example.ui.components.RecapStat
@@ -108,6 +109,7 @@ import com.example.data.model.formatShortDate
 import com.example.data.model.startOfDayMillis
 import com.example.data.spreadsheet.GoogleSheetsOnlineSync
 import com.example.data.spreadsheet.RemoteBuktiTransfer
+import com.example.ui.pdf.RecapPdfRenderer
 import com.example.ui.pdf.TransferProofPdfExporter
 import com.example.ui.util.CompatibleAsyncImage
 import com.example.ui.util.DriveImageCompat
@@ -148,6 +150,7 @@ fun TransferProofScreen(
     var filterDate by rememberSaveable { mutableStateOf<Long?>(null) }
     var showFilterDialog by rememberSaveable { mutableStateOf(false) }
     var showPdfDialog by rememberSaveable { mutableStateOf(false) }
+    var printDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var includeOtherPetugasInPdf by rememberSaveable { mutableStateOf(true) }
     var isGeneratingPdf by remember { mutableStateOf(false) }
     var selectedProofId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -339,7 +342,11 @@ fun TransferProofScreen(
                     )
                 }
                 OutlinedButton(
-                    onClick = { showPdfDialog = true },
+                    onClick = {
+                        // Preview cetak mulai dari tanggal filter layar, atau hari ini.
+                        printDay = filterDate ?: startOfDayMillis(System.currentTimeMillis())
+                        showPdfDialog = true
+                    },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f).testTag("transfer_proof_pdf_button")
                 ) {
@@ -557,23 +564,39 @@ fun TransferProofScreen(
         val remoteAsLocal = remember(allOtherPetugasProofs) {
             allOtherPetugasProofs.map(::remoteProofToTransferProof)
         }
-        val filteredRemoteProofs = remember(remoteAsLocal, filterDate) {
-            val day = filterDate
-            if (day == null) remoteAsLocal
-            else remoteAsLocal.filter {
+        // Cetak hanya satu tanggal transaksi pilihan petugas.
+        val selectedPrintDay = printDay ?: filterDate
+            ?: startOfDayMillis(System.currentTimeMillis())
+        val localPrintProofs = remember(proofs, selectedPrintDay) {
+            proofs.filter {
                 it.transactionDateMillis > 0L &&
-                    startOfDayMillis(it.transactionDateMillis) == startOfDayMillis(day)
+                    startOfDayMillis(it.transactionDateMillis) ==
+                    startOfDayMillis(selectedPrintDay)
             }
         }
-        val printProofs = remember(filteredProofs, filteredRemoteProofs, includeOtherPetugasInPdf) {
+        val filteredRemoteProofs = remember(remoteAsLocal, selectedPrintDay) {
+            remoteAsLocal.filter {
+                it.transactionDateMillis > 0L &&
+                    startOfDayMillis(it.transactionDateMillis) ==
+                    startOfDayMillis(selectedPrintDay)
+            }
+        }
+        val printProofs = remember(localPrintProofs, filteredRemoteProofs, includeOtherPetugasInPdf) {
             if (includeOtherPetugasInPdf) {
-                (filteredProofs + filteredRemoteProofs)
+                (localPrintProofs + filteredRemoteProofs)
                     .sortedByDescending { it.transactionDateMillis }
             } else {
-                filteredProofs
+                localPrintProofs
             }
         }
-        val filterLabel = TransferProofPdfExporter.filterLabelFor(filterDate)
+        val filterLabel = TransferProofPdfExporter.filterLabelFor(selectedPrintDay)
+        val printDocument = remember(printProofs, selectedPrintDay, pdfOptions) {
+            TransferProofPdfExporter.documentFor(
+                printProofs,
+                "Tanggal transaksi ${formatShortDate(selectedPrintDay)}",
+                pdfOptions
+            )
+        }
         fun generatePdf(
             opts: TransferProofPdfExporter.Options,
             onReady: (File) -> Unit
@@ -595,35 +618,57 @@ fun TransferProofScreen(
                 }
             }
         }
-        TransferProofPdfDialog(
-            options = pdfOptions,
-            dataCount = printProofs.size,
-            localCount = filteredProofs.size,
-            remoteCount = filteredRemoteProofs.size,
+        RecapPrintDialog(
+            title = "Preview Cetak Transfer",
+            document = printDocument,
+            theme = pdfOptions.theme,
+            onThemeChange = { theme -> pdfOptions = pdfOptions.copy(theme = theme) },
+            selectedDayMillis = selectedPrintDay,
+            onSelectDay = { day -> printDay = day },
+            breakdownText = if (includeOtherPetugasInPdf) {
+                "${printProofs.size} data (${localPrintProofs.size} lokal + " +
+                    "${filteredRemoteProofs.size} petugas lain) · " +
+                    "Total ${formatRupiah(printProofs.sumOf { it.amount.coerceAtLeast(0L) })}"
+            } else {
+                "${printProofs.size} data (lokal saja) · " +
+                    "Total ${formatRupiah(printProofs.sumOf { it.amount.coerceAtLeast(0L) })}"
+            },
+            emptyText = "Belum ada bukti transfer bertanggal transaksi " +
+                "${formatShortDate(selectedPrintDay)}. Pilih tanggal lain untuk mencetak.",
             includeOtherPetugas = includeOtherPetugasInPdf,
+            onToggleIncludeOtherPetugas = { includeOtherPetugasInPdf = it },
+            includePhotos = pdfOptions.includePhotos,
+            onIncludePhotosChange = { pdfOptions = pdfOptions.copy(includePhotos = it) },
             remoteLoading = remoteLoading,
             isGeneratingPdf = isGeneratingPdf,
-            onToggleIncludeOtherPetugas = { includeOtherPetugasInPdf = it },
-            filterLabel = filterLabel,
             onDismiss = { if (!isGeneratingPdf) showPdfDialog = false },
-            onPrint = { opts ->
+            onPrint = {
+                val opts = pdfOptions
                 generatePdf(opts) { file ->
                     TransferProofPdfExporter.printPdf(
                         context = context,
                         file = file,
                         jobName = "Rekap Bukti Transfer",
-                        landscape = opts.landscape
+                        landscape = RecapPdfRenderer.isLandscape(opts.theme)
                     )
                 }
             },
-            onOpenPdf = { opts ->
-                generatePdf(opts) { file ->
+            onOpenPdf = {
+                generatePdf(pdfOptions) { file ->
                     TransferProofPdfExporter.openPdf(context, file)
                 }
             },
-            onSharePdf = { opts ->
-                generatePdf(opts) { file ->
+            onSharePdf = {
+                generatePdf(pdfOptions) { file ->
                     TransferProofPdfExporter.sharePdf(context, file, "Rekap Bukti Transfer")
+                }
+            },
+            extraSettings = {
+                ToggleRow("Tampilkan desa", pdfOptions.showVillage) {
+                    pdfOptions = pdfOptions.copy(showVillage = it)
+                }
+                ToggleRow("Tampilkan rembug", pdfOptions.showRembug) {
+                    pdfOptions = pdfOptions.copy(showRembug = it)
                 }
             }
         )

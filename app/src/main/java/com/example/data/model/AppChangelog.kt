@@ -17,6 +17,17 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.11.0",
+            date = "2 Jan 2027",
+            title = "Preview cetak rekap dengan pilihan tema dan tanggal",
+            items = listOf(
+                "Tombol PDF / Cetak di Rekap Transfer dan tombol Cetak di Rekap Foto Anggota kini membuka preview dulu dengan data nyata sebelum dicetak.",
+                "Ada 4 pilihan tema cetak: Hijau Kramat, Buku Kas, Kartu, dan Arsip Biru. Preview langsung berubah mengikuti tema, hasil PDF sama dengan preview.",
+                "Tanggal cetak bisa dipilih satu tanggal saja, misalnya hanya tanggal 1, lewat pilihan Hari ini, Kemarin, atau Pilih tanggal.",
+                "PDF rekap diperbaiki: nama desa, rembug, dan anggota tidak terpotong, foto tampil utuh dan lebih besar, nominal rata kanan, total jelas, ada tanggal cetak dan nomor halaman."
+            )
+        ),
+        ChangelogEntry(
             version = "3.10.0",
             date = "2 Jan 2027",
             title = "Tema warna rekomendasi dan warna sendiri",
