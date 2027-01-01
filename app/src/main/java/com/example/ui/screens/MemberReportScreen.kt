@@ -111,6 +111,7 @@ import com.example.notifications.PendingUploadSync
 import com.example.data.spreadsheet.RemoteMemberReport
 import com.example.ui.components.Card3D
 import com.example.ui.components.RecapFilterChips
+import com.example.ui.components.RecapPrintDialog
 import com.example.ui.components.RecapSearchField
 import com.example.ui.components.RecapSegmentedTabs
 import com.example.ui.components.RecapStat
@@ -122,6 +123,7 @@ import com.example.ui.components.buildDateGroups
 import com.example.ui.components.dateGroupedItems
 import com.example.ui.components.rememberExpandedDays
 import com.example.ui.pdf.MemberReportPdfExporter
+import com.example.ui.pdf.RecapPdfRenderer
 import com.example.ui.util.CompatibleAsyncImage
 import com.example.ui.util.CompatibleLocalImage
 import com.example.ui.util.DriveImageCompat
@@ -227,7 +229,6 @@ fun MemberReportScreen(
     var showWatermarkSettings by remember { mutableStateOf(false) }
     var showPhotoPreview by remember { mutableStateOf(false) }
     var showPrintDialog by remember { mutableStateOf(false) }
-    var printDateModeName by rememberSaveable { mutableStateOf(ReportDateMode.SEMUA.name) }
     var printFromDate by rememberSaveable { mutableStateOf<Long?>(null) }
     var includeOtherPetugasInPrint by rememberSaveable { mutableStateOf(true) }
     // Redesign rekap: tab Saya/Tim/Semua, pencarian, filter status & desa.
@@ -554,7 +555,12 @@ fun MemberReportScreen(
                                 Text("Watermark")
                             }
                             OutlinedButton(
-                                onClick = { showPrintDialog = true },
+                                onClick = {
+                                    // Preview cetak mulai dari filter layar, atau hari ini.
+                                    printFromDate = filterFromDate
+                                        ?: startOfDayMillis(System.currentTimeMillis())
+                                    showPrintDialog = true
+                                },
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -1883,17 +1889,17 @@ fun MemberReportScreen(
         LaunchedEffect(showPrintDialog) {
             loadRemoteReports()
         }
-        val printMode = runCatching { ReportDateMode.valueOf(printDateModeName) }
-            .getOrDefault(ReportDateMode.SEMUA)
-        val activeFromDate = if (printMode == ReportDateMode.DARI_TANGGAL) printFromDate else null
-        val filteredLocalReports = remember(reports, activeFromDate) {
-            MemberReportPdfExporter.filterReports(reports, activeFromDate)
+        // Cetak hanya satu tanggal report pilihan petugas.
+        val selectedPrintDay = printFromDate ?: filterFromDate
+            ?: startOfDayMillis(System.currentTimeMillis())
+        val filteredLocalReports = remember(reports, selectedPrintDay) {
+            MemberReportPdfExporter.filterReportsOnDay(reports, selectedPrintDay)
         }
         val remoteAsLocal = remember(allOtherPetugasReports) {
             allOtherPetugasReports.map(::remoteReportToMemberReport)
         }
-        val filteredRemoteReports = remember(remoteAsLocal, activeFromDate) {
-            MemberReportPdfExporter.filterReports(remoteAsLocal, activeFromDate)
+        val filteredRemoteReports = remember(remoteAsLocal, selectedPrintDay) {
+            MemberReportPdfExporter.filterReportsOnDay(remoteAsLocal, selectedPrintDay)
         }
         val printList = remember(filteredLocalReports, filteredRemoteReports, includeOtherPetugasInPrint) {
             if (includeOtherPetugasInPrint) {
@@ -1903,7 +1909,14 @@ fun MemberReportScreen(
                 filteredLocalReports
             }
         }
-        val filterLabel = MemberReportPdfExporter.filterLabelFor(activeFromDate)
+        val filterLabel = MemberReportPdfExporter.singleDayLabelFor(selectedPrintDay)
+        val printDocument = remember(printList, selectedPrintDay, pdfOptions) {
+            MemberReportPdfExporter.documentFor(
+                printList,
+                "Tanggal report ${formatShortDate(selectedPrintDay)}",
+                pdfOptions
+            )
+        }
         fun generatePdf(
             opts: MemberReportPdfExporter.Options,
             onReady: (File) -> Unit
@@ -1925,43 +1938,58 @@ fun MemberReportScreen(
                 }
             }
         }
-        ReportPrintDialog(
-            options = pdfOptions,
-            dataCount = printList.size,
-            localCount = filteredLocalReports.size,
-            remoteCount = filteredRemoteReports.size,
+        RecapPrintDialog(
+            title = "Preview Cetak Foto Anggota",
+            document = printDocument,
+            theme = pdfOptions.theme,
+            onThemeChange = { theme -> pdfOptions = pdfOptions.copy(theme = theme) },
+            selectedDayMillis = selectedPrintDay,
+            onSelectDay = { day -> printFromDate = day },
+            breakdownText = if (includeOtherPetugasInPrint) {
+                "${printList.size} report (${filteredLocalReports.size} lokal + " +
+                    "${filteredRemoteReports.size} petugas lain)"
+            } else {
+                "${printList.size} report (lokal saja)"
+            },
+            emptyText = "Belum ada report foto anggota pada " +
+                "${formatShortDate(selectedPrintDay)}. Pilih tanggal lain untuk mencetak.",
             includeOtherPetugas = includeOtherPetugasInPrint,
+            onToggleIncludeOtherPetugas = { includeOtherPetugasInPrint = it },
+            includePhotos = pdfOptions.includePhotos,
+            onIncludePhotosChange = { pdfOptions = pdfOptions.copy(includePhotos = it) },
             remoteLoading = remoteLoading,
             isGeneratingPdf = isGeneratingPdf,
-            onToggleIncludeOtherPetugas = { includeOtherPetugasInPrint = it },
-            filterLabel = filterLabel,
-            dateMode = printMode,
-            fromDate = printFromDate,
-            onSelectDateMode = { mode ->
-                printDateModeName = mode.name
-                if (mode == ReportDateMode.DARI_TANGGAL && printFromDate == null) {
-                    printFromDate = filterFromDate
-                        ?: startOfDayMillis(System.currentTimeMillis())
-                }
-            },
-            onPickPrintDate = { picked ->
-                printDateModeName = ReportDateMode.DARI_TANGGAL.name
-                printFromDate = picked
-            },
             onDismiss = { if (!isGeneratingPdf) showPrintDialog = false },
-            onPrint = { opts ->
+            onPrint = {
+                val opts = pdfOptions
                 generatePdf(opts) { file ->
-                    MemberReportPdfExporter.printPdf(context, file, "Report Anggota")
+                    MemberReportPdfExporter.printPdf(
+                        context,
+                        file,
+                        "Rekap Foto Anggota",
+                        landscape = RecapPdfRenderer.isLandscape(opts.theme)
+                    )
                 }
             },
-            onOpenPdf = { opts ->
-                generatePdf(opts) { file ->
+            onOpenPdf = {
+                generatePdf(pdfOptions) { file ->
                     MemberReportPdfExporter.openPdf(context, file)
                 }
             },
-            onSharePdf = { opts ->
-                generatePdf(opts) { file ->
-                    MemberReportPdfExporter.sharePdf(context, file, "Report Anggota")
+            onSharePdf = {
+                generatePdf(pdfOptions) { file ->
+                    MemberReportPdfExporter.sharePdf(context, file, "Rekap Foto Anggota")
+                }
+            },
+            extraSettings = {
+                ReportToggleRow("Tampilkan keterangan", pdfOptions.showNote) {
+                    pdfOptions = pdfOptions.copy(showNote = it)
+                }
+                ReportToggleRow("Tampilkan alamat", pdfOptions.showAddress) {
+                    pdfOptions = pdfOptions.copy(showAddress = it)
+                }
+                ReportToggleRow("Tampilkan link Google Maps", pdfOptions.showMapsLink) {
+                    pdfOptions = pdfOptions.copy(showMapsLink = it)
                 }
             }
         )
