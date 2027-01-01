@@ -17,6 +17,15 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.0.0",
+            date = "1 Jan 2027",
+            title = "Kramat Inget v3.0",
+            items = listOf(
+                "Awal versi 3: chat tim punya pesan cepat sekali ketuk, judul dobel di Akun dihilangkan, dan fondasi identitas Hijau Kramat.",
+                "Tahap berikutnya: jadwal per urgensi, pembayaran sebagian, rencana kerja harian, dashboard capaian, dan Mode Lapangan."
+            )
+        ),
+        ChangelogEntry(
             version = "2.40.1",
             date = "1 Jan 2027",
             title = "Menu beranda tidak dobel",
