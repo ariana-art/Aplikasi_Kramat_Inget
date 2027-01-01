@@ -17,6 +17,14 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.5.0",
+            date = "1 Jan 2027",
+            title = "Monitoring Pembiayaan versi penuh",
+            items = listOf(
+                "Menu Monitoring kini sama persis aplikasi aslinya: formulir lengkap, foto dokumentasi, tanda tangan digital, arsip, dan PDF & Cetak (ekspor, bagikan, impor)."
+            )
+        ),
+        ChangelogEntry(
             version = "3.4.0",
             date = "1 Jan 2027",
             title = "Menu Monitoring Pembiayaan",
