@@ -22,7 +22,7 @@ import java.io.File
  *
  * Semi-online: bukti selalu tersimpan dulu di HP. Bila petugas memilih kirim
  * ke spreadsheet, bukti masuk antrean unggah otomatis ([BackgroundSyncWorker])
- * sehingga terkirim sendiri begitu sinyal tersedia — tidak perlu menekan
+ * sehingga terkirim sendiri begitu sinyal tersedia, tidak perlu menekan
  * tombol kirim lagi. Tombol kirim manual tetap ada sebagai cadangan.
  */
 class TransferProofViewModel(

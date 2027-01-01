@@ -828,7 +828,7 @@ fun MemberReportScreen(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Text(
-                                        text = if (done) "✓" else "${idx + 1}",
+                                        text = if (done) "" else "${idx + 1}",
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                                         color = if (done) Color(0xFF052E16) else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -977,8 +977,8 @@ fun MemberReportScreen(
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                                 modifier = Modifier
                                     .clickable {
-                                        val rest = note.substringAfter(" — ", "").trim()
-                                        note = if (rest.isBlank() || rest == note) hasil else "$hasil — $rest"
+                                        val rest = note.substringAfter(",", "").trim()
+                                        note = if (rest.isBlank() || rest == note) hasil else "$hasil, $rest"
                                     }
                                     .testTag("report_hasil_${hasil.lowercase().replace(' ', '_')}")
                             ) {
@@ -1323,7 +1323,7 @@ fun MemberReportScreen(
                                 if (uploadNow) {
                                     // Antrean unggah otomatis: WorkManager menunggu
                                     // jaringan, jadi report terkirim sendiri saat
-                                    // sinyal membaik — walau aplikasi ditutup.
+                                    // sinyal membaik, walau aplikasi ditutup.
                                     BackgroundSyncWorker.enqueueImmediateSync(context)
                                     BackgroundSyncWorker.schedulePeriodicSync(context)
                                     onMessage(
@@ -1603,7 +1603,7 @@ fun MemberReportScreen(
                                 text = when {
                                     report.photoUrl.isNotBlank() -> "Tersimpan di Google Drive"
                                     report.syncPending ->
-                                        "Menunggu sinyal — akan terkirim otomatis"
+                                        "Menunggu sinyal, akan terkirim otomatis"
                                     else -> "Tersimpan lokal saja"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
@@ -2719,7 +2719,7 @@ private fun remoteReportMapsUrl(remote: RemoteMemberReport): String? {
     if (remote.alamat.isNotBlank()) {
         val query = runCatching {
             java.net.URLEncoder.encode(remote.alamat, "UTF-8")
-        }.getOrDefault(remote.alamat.replace(" ", "+"))
+        }.getOrDefault(remote.alamat.replace("", "+"))
         return "https://www.google.com/maps/search/?api=1&query=$query"
     }
     return null

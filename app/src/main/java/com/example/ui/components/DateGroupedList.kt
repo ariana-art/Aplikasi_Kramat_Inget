@@ -145,7 +145,7 @@ fun DateGroupHeader(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isPast) "⚠ LEWAT TEMPO • ${group.label}" else group.label,
+                    text = if (isPast) "LEWAT TEMPO • ${group.label}" else group.label,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = if (expanded) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurface

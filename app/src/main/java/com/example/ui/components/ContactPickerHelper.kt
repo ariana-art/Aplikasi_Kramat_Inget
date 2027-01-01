@@ -38,7 +38,7 @@ fun normalizePickedPhone(raw: String): String {
 
 /**
  * Reads only the single contact row returned by the system Contact Picker URI.
- * Uses Android's zero-permission ACTION_PICK flow — no READ_CONTACTS permission required.
+ * Uses Android's zero-permission ACTION_PICK flow, no READ_CONTACTS permission required.
  */
 fun readContactFromUri(context: Context, uri: Uri): PickedContact? {
     val projection = arrayOf(

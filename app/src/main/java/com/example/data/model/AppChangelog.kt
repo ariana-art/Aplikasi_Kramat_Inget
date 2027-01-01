@@ -17,6 +17,17 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.9.0",
+            date = "1 Jan 2027",
+            title = "Tampilan baru Hijau Kramat, bersih dan terbaca",
+            items = listOf(
+                "Seluruh tampilan diseragamkan: hijau Kramat dan emas, kartu solid tanpa efek kaca dan glow, satu font Plus Jakarta.",
+                "Pilihan tema disederhanakan jadi terang, gelap, atau ikut setelan HP. Semua petugas kini tampil sama.",
+                "Teks lebih kontras untuk dibaca di luar ruangan, judul menu tidak terpotong, dan skala tampilan kembali 100% agar tombol dan teks tidak menyusut.",
+                "Susunan menu, data, dan sinkron semi-online tidak berubah."
+            )
+        ),
+        ChangelogEntry(
             version = "3.8.1",
             date = "1 Jan 2027",
             title = "Keyboard angka untuk nominal",

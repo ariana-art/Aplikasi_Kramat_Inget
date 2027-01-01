@@ -21,10 +21,10 @@ object HolidayGreeting {
 
         // Malam pergantian tahun & malam Natal.
         if (month == 12 && day == 31 && hour >= 18) {
-            return "Selamat menyambut Tahun Baru ${year + 1} 🎉"
+            return "Selamat menyambut Tahun Baru ${year + 1}"
         }
         if (month == 12 && day == 24 && hour >= 18) {
-            return "Selamat menyambut Natal 🎄"
+            return "Selamat menyambut Natal "
         }
 
         fixedHoliday(month, day, year)?.let { return it }
@@ -32,12 +32,12 @@ object HolidayGreeting {
     }
 
     private fun fixedHoliday(month: Int, day: Int, year: Int): String? = when {
-        month == 1 && day == 1 -> "Selamat Tahun Baru $year 🎉"
+        month == 1 && day == 1 -> "Selamat Tahun Baru $year"
         month == 5 && day == 1 -> "Selamat Hari Buruh Internasional"
         month == 6 && day == 1 -> "Selamat Hari Lahir Pancasila"
-        month == 8 && day == 17 -> "Dirgahayu Republik Indonesia 🇮🇩"
-        month == 12 && day == 25 -> "Selamat Hari Natal 🎄"
-        month == 12 && day == 26 -> "Selamat Hari Natal 🎄"
+        month == 8 && day == 17 -> "Dirgahayu Republik Indonesia "
+        month == 12 && day == 25 -> "Selamat Hari Natal "
+        month == 12 && day == 26 -> "Selamat Hari Natal "
         else -> null
     }
 
@@ -50,29 +50,29 @@ object HolidayGreeting {
     private val MOVABLE: Map<Triple<Int, Int, Int>, String> = mapOf(
         // 2026
         Triple(2026, 1, 16) to "Selamat memperingati Isra Miraj",
-        Triple(2026, 2, 17) to "Selamat Tahun Baru Imlek 🧧",
+        Triple(2026, 2, 17) to "Selamat Tahun Baru Imlek",
         Triple(2026, 3, 19) to "Selamat Hari Raya Nyepi",
-        Triple(2026, 3, 20) to "Selamat Hari Raya Idul Fitri 🌙",
-        Triple(2026, 3, 21) to "Selamat Hari Raya Idul Fitri 🌙",
+        Triple(2026, 3, 20) to "Selamat Hari Raya Idul Fitri",
+        Triple(2026, 3, 21) to "Selamat Hari Raya Idul Fitri",
         Triple(2026, 4, 3) to "Selamat memperingati Jumat Agung",
         Triple(2026, 4, 5) to "Selamat Hari Paskah",
         Triple(2026, 5, 14) to "Selamat memperingati Kenaikan Isa Almasih",
-        Triple(2026, 5, 27) to "Selamat Hari Raya Idul Adha 🌙",
+        Triple(2026, 5, 27) to "Selamat Hari Raya Idul Adha",
         Triple(2026, 5, 31) to "Selamat Hari Raya Waisak",
-        Triple(2026, 6, 16) to "Selamat Tahun Baru Islam 🌙",
+        Triple(2026, 6, 16) to "Selamat Tahun Baru Islam",
         Triple(2026, 8, 25) to "Selamat memperingati Maulid Nabi Muhammad SAW",
         // 2027
         Triple(2027, 1, 5) to "Selamat memperingati Isra Miraj",
-        Triple(2027, 2, 6) to "Selamat Tahun Baru Imlek 🧧",
+        Triple(2027, 2, 6) to "Selamat Tahun Baru Imlek",
         Triple(2027, 3, 8) to "Selamat Hari Raya Nyepi",
-        Triple(2027, 3, 20) to "Selamat Hari Raya Idul Fitri 🌙",
-        Triple(2027, 3, 21) to "Selamat Hari Raya Idul Fitri 🌙",
+        Triple(2027, 3, 20) to "Selamat Hari Raya Idul Fitri",
+        Triple(2027, 3, 21) to "Selamat Hari Raya Idul Fitri",
         Triple(2027, 3, 26) to "Selamat memperingati Jumat Agung",
         Triple(2027, 3, 28) to "Selamat Hari Paskah",
         Triple(2027, 5, 6) to "Selamat memperingati Kenaikan Isa Almasih",
-        Triple(2027, 5, 17) to "Selamat Hari Raya Idul Adha 🌙",
+        Triple(2027, 5, 17) to "Selamat Hari Raya Idul Adha",
         Triple(2027, 5, 20) to "Selamat Hari Raya Waisak",
-        Triple(2027, 6, 5) to "Selamat Tahun Baru Islam 🌙",
+        Triple(2027, 6, 5) to "Selamat Tahun Baru Islam",
         Triple(2027, 8, 14) to "Selamat memperingati Maulid Nabi Muhammad SAW"
     )
 }

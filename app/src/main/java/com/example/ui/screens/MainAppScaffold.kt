@@ -752,7 +752,7 @@ fun MainAppScaffold(
                     label = "Jadwal",
                     subtitle = if (overdueBillCount > 0) "$overdueBillCount lewat tempo • $activeBillCount aktif" else "$activeBillCount aktif",
                     icon = Icons.Filled.NotificationsActive,
-                    accentColor = Color(0xFF0D9488),
+                    accentColor = Color(0xFF14532D),
                     badgeCount = activeBillCount,
                     testTag = "nav_bills",
                     onClick = { viewModel.selectAdminTab(AdminTab.BILLS) }
@@ -762,7 +762,7 @@ fun MainAppScaffold(
                     label = "Histori",
                     subtitle = "$paidBillCount selesai",
                     icon = Icons.Filled.History,
-                    accentColor = Color(0xFF16A34A),
+                    accentColor = Color(0xFF14532D),
                     testTag = "nav_history",
                     onClick = { viewModel.selectAdminTab(AdminTab.HISTORY) }
                 ),
@@ -771,7 +771,7 @@ fun MainAppScaffold(
                     label = "Rembug",
                     subtitle = "${allRembug.size} grup",
                     icon = Icons.Filled.Groups,
-                    accentColor = Color(0xFFD97706),
+                    accentColor = Color(0xFF14532D),
                     testTag = "nav_rembug",
                     onClick = { viewModel.selectAdminTab(AdminTab.REMBUG) }
                 ),
@@ -780,7 +780,7 @@ fun MainAppScaffold(
                     label = "Anggota",
                     subtitle = "${allMembers.size} data",
                     icon = Icons.Filled.PersonAdd,
-                    accentColor = Color(0xFF4F46E5),
+                    accentColor = Color(0xFF14532D),
                     testTag = "nav_members",
                     onClick = { viewModel.selectAdminTab(AdminTab.MEMBERS) }
                 ),
@@ -789,7 +789,7 @@ fun MainAppScaffold(
                     label = "Chat Tim",
                     subtitle = if (unreadChatCount > 0) "$unreadChatCount baru" else "Koordinasi",
                     icon = Icons.AutoMirrored.Filled.Chat,
-                    accentColor = Color(0xFFE11D48),
+                    accentColor = Color(0xFF14532D),
                     badgeCount = unreadChatCount,
                     useRedBubble = true,
                     testTag = "admin_open_chat_button",
@@ -800,7 +800,7 @@ fun MainAppScaffold(
                     label = "Data",
                     subtitle = if (pendingSyncCount > 0) "$pendingSyncCount tertunda" else "Sync & Backup",
                     icon = Icons.Filled.CloudSync,
-                    accentColor = Color(0xFF0284C7),
+                    accentColor = Color(0xFF14532D),
                     badgeCount = pendingSyncCount,
                     testTag = "nav_database",
                     onClick = { viewModel.selectAdminTab(AdminTab.DATABASE) }
@@ -810,7 +810,7 @@ fun MainAppScaffold(
                     label = "Kalkulator",
                     subtitle = "Angsuran pinjaman",
                     icon = Icons.Filled.Calculate,
-                    accentColor = Color(0xFF7C3AED),
+                    accentColor = Color(0xFF14532D),
                     testTag = "nav_calculator",
                     onClick = { showAdminChat = false; showCalculator = true }
                 ),
@@ -832,7 +832,7 @@ fun MainAppScaffold(
                         else -> "Rekap transfer anggota"
                     },
                     icon = Icons.Filled.AccountBalanceWallet,
-                    accentColor = Color(0xFF0E9F6E),
+                    accentColor = Color(0xFF14532D),
                     badgeCount = pendingProofCount,
                     testTag = "nav_transfer_proof",
                     onClick = { showAdminChat = false; showTransferProof = true }
@@ -846,7 +846,7 @@ fun MainAppScaffold(
                         else -> "Foto + watermark"
                     },
                     icon = Icons.Filled.PhotoCamera,
-                    accentColor = Color(0xFFDB2777),
+                    accentColor = Color(0xFF14532D),
                     badgeCount = pendingReportCount,
                     testTag = "nav_member_report",
                     onClick = {
@@ -862,7 +862,7 @@ fun MainAppScaffold(
                     label = "Jadwal",
                     subtitle = if (overdueBillCount > 0) "$overdueBillCount lewat tempo • $activeBillCount aktif" else "$activeBillCount aktif",
                     icon = Icons.Filled.NotificationsActive,
-                    accentColor = Color(0xFF0D9488),
+                    accentColor = Color(0xFF14532D),
                     badgeCount = activeBillCount,
                     testTag = "nav_reminder",
                     onClick = { viewModel.selectGeneralTab(GeneralTab.REMINDER) }
@@ -872,7 +872,7 @@ fun MainAppScaffold(
                     label = "Tambah Pengingat",
                     subtitle = "Buat jadwal tagih baru",
                     icon = Icons.Filled.Add,
-                    accentColor = Color(0xFF0284C7),
+                    accentColor = Color(0xFF14532D),
                     testTag = "home_quick_add_reminder",
                     onClick = { updateBillFormTarget(null, null); showBillForm = true }
                 ),
@@ -881,7 +881,7 @@ fun MainAppScaffold(
                     label = "Histori",
                     subtitle = "$paidBillCount selesai",
                     icon = Icons.Filled.History,
-                    accentColor = Color(0xFF16A34A),
+                    accentColor = Color(0xFF14532D),
                     testTag = "nav_history",
                     onClick = { viewModel.selectGeneralTab(GeneralTab.HISTORY) }
                 ),
@@ -890,7 +890,7 @@ fun MainAppScaffold(
                     label = "Rembug",
                     subtitle = "${scopedRembug.size} grup",
                     icon = Icons.Filled.Groups,
-                    accentColor = Color(0xFFD97706),
+                    accentColor = Color(0xFF14532D),
                     testTag = "nav_rembug",
                     onClick = { viewModel.selectGeneralTab(GeneralTab.REMBUG) }
                 ),
@@ -899,7 +899,7 @@ fun MainAppScaffold(
                     label = "Chat Tim",
                     subtitle = if (unreadChatCount > 0) "$unreadChatCount baru" else "Diskusi",
                     icon = Icons.AutoMirrored.Filled.Chat,
-                    accentColor = Color(0xFFE11D48),
+                    accentColor = Color(0xFF14532D),
                     badgeCount = unreadChatCount,
                     useRedBubble = true,
                     testTag = "nav_chat",
@@ -910,7 +910,7 @@ fun MainAppScaffold(
                     label = "Akun",
                     subtitle = "Pengaturan",
                     icon = Icons.Filled.Person,
-                    accentColor = Color(0xFF4F46E5),
+                    accentColor = Color(0xFF14532D),
                     testTag = "nav_account",
                     onClick = { viewModel.selectGeneralTab(GeneralTab.ACCOUNT) }
                 ),
@@ -919,7 +919,7 @@ fun MainAppScaffold(
                     label = "Anggota",
                     subtitle = "${scopedMembers.size} anggota • histori",
                     icon = Icons.Filled.Groups,
-                    accentColor = Color(0xFF4F46E5),
+                    accentColor = Color(0xFF14532D),
                     testTag = "nav_members",
                     onClick = { viewModel.selectGeneralTab(GeneralTab.MEMBERS) }
                 ),
@@ -928,7 +928,7 @@ fun MainAppScaffold(
                     label = "Kalkulator",
                     subtitle = "Angsuran pinjaman",
                     icon = Icons.Filled.Calculate,
-                    accentColor = Color(0xFF7C3AED),
+                    accentColor = Color(0xFF14532D),
                     testTag = "nav_calculator",
                     onClick = { showCalculator = true }
                 ),
@@ -950,7 +950,7 @@ fun MainAppScaffold(
                         else -> "Rekap transfer anggota"
                     },
                     icon = Icons.Filled.AccountBalanceWallet,
-                    accentColor = Color(0xFF0E9F6E),
+                    accentColor = Color(0xFF14532D),
                     badgeCount = pendingProofCount,
                     testTag = "nav_transfer_proof",
                     onClick = { showTransferProof = true }
@@ -964,7 +964,7 @@ fun MainAppScaffold(
                         else -> "Foto + watermark"
                     },
                     icon = Icons.Filled.PhotoCamera,
-                    accentColor = Color(0xFFDB2777),
+                    accentColor = Color(0xFF14532D),
                     badgeCount = pendingReportCount,
                     testTag = "nav_member_report",
                     onClick = { showMemberReport = true }
@@ -1946,28 +1946,17 @@ fun MainAppScaffold(
 }
 
 /**
- * Bar navigasi mengambang bergaya kaca (glass): membulat, semi transparan,
- * bergaris tepi halus, dan memberi ruang di bawah agar terlihat melayang.
+ * Bar navigasi bawah: solid, garis tepi tipis, bayangan kecil.
+ * Isi di bawahnya tidak tembus terlihat agar label tetap terbaca.
  */
 @Composable
 private fun FloatingGlassNavBar(
     modifier: Modifier = Modifier,
     content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(28.dp)
-    val accents = LocalAppAccents.current
-    val isDark = accents.isDark
-    val isGlass = accents.isGlass
-    val navSurfaceColor = if (isGlass) {
-        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = if (isDark) 0.66f else 0.76f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.78f)
-    }
-    val navBorderColor = when {
-        isGlass && isDark -> Color.White.copy(alpha = 0.24f)
-        isGlass -> Color.White.copy(alpha = 0.85f)
-        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    }
+    val shape = RoundedCornerShape(20.dp)
+    val navSurfaceColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    val navBorderColor = MaterialTheme.colorScheme.outlineVariant
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -1978,10 +1967,8 @@ private fun FloatingGlassNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(
-                    elevation = if (isGlass) 16.dp else 20.dp,
-                    shape = shape,
-                    ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isGlass) 0.28f else 0.35f),
-                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isGlass) 0.36f else 0.45f)
+                    elevation = 2.dp,
+                    shape = shape
                 )
                 .clip(shape)
                 .background(navSurfaceColor)

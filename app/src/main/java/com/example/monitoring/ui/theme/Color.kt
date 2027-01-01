@@ -2,7 +2,7 @@ package com.example.monitoring.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Institutional Blueprint Palette — matched to the official Form Monitoring Pembiayaan PDF
+// Institutional Blueprint Palette, matched to the official Form Monitoring Pembiayaan PDF
 val RoyalBlue = Color(0xFF0B4FA8)
 val RoyalBlueDark = Color(0xFF08397A)
 val CobaltBlue = Color(0xFF156EC4)
