@@ -16,100 +16,108 @@ enum class AppThemePalette(
     val preferredMode: ThemeMode? = null
 ) {
     MINT_TEAL(
-        displayName = "Mint Segar",
-        subtitle = "Hijau emerald bersih & latar putih",
-        seedHex = 0xFF0E9F6E,
+        displayName = "Hijau Kramat",
+        subtitle = "Rekomendasi utama, hijau tua dan emas",
+        seedHex = 0xFF14532D,
         gradientStartHex = 0xFF0B7A5A,
         gradientMidHex = 0xFF0E9F6E,
         gradientEndHex = 0xFF34D399
     ),
     OCEAN_BLUE(
         displayName = "Biru Samudra",
-        subtitle = "Biru langit bersih & koral",
-        seedHex = 0xFF0284C7,
+        subtitle = "Biru dalam yang tenang",
+        seedHex = 0xFF1D4E6B,
         gradientStartHex = 0xFF0369A1,
         gradientMidHex = 0xFF0284C7,
         gradientEndHex = 0xFF06B6D4
     ),
     ROYAL_INDIGO(
-        displayName = "Indigo Modern",
-        subtitle = "Indigo segar & aksen mint",
-        seedHex = 0xFF4F46E5,
+        displayName = "Ungu Anggur",
+        subtitle = "Ungu tua yang teduh",
+        seedHex = 0xFF553C7B,
         gradientStartHex = 0xFF3730A3,
         gradientMidHex = 0xFF4F46E5,
         gradientEndHex = 0xFF7C3AED
     ),
     SUNSET_CORAL(
-        displayName = "Koral Hangat",
-        subtitle = "Oranye segar & toska tenang",
-        seedHex = 0xFFEA580C,
+        displayName = "Oranye Bakar",
+        subtitle = "Oranye tua yang hangat",
+        seedHex = 0xFF9A4A12,
         gradientStartHex = 0xFFC2410C,
         gradientMidHex = 0xFFEA580C,
         gradientEndHex = 0xFFF59E0B
     ),
     BERRY_ROSE(
-        displayName = "Beri Elegan",
-        subtitle = "Rose cerah & amber lembut",
-        seedHex = 0xFFE11D48,
+        displayName = "Merah Bata",
+        subtitle = "Merah tanah yang tegas",
+        seedHex = 0xFF9B2C2C,
         gradientStartHex = 0xFFBE123C,
         gradientMidHex = 0xFFE11D48,
         gradientEndHex = 0xFFDB2777
     ),
     FOREST_LIME(
-        displayName = "Hijau Daun",
-        subtitle = "Hijau natural segar & biru",
-        seedHex = 0xFF16A34A,
+        displayName = "Abu Grafit",
+        subtitle = "Netral, fokus ke isi",
+        seedHex = 0xFF3F4A4A,
         gradientStartHex = 0xFF15803D,
         gradientMidHex = 0xFF16A34A,
         gradientEndHex = 0xFF0D9488
     ),
     MOCHA_CREAM(
-        displayName = "Mocha Cream",
-        subtitle = "Krem oat hangat & terracotta (terang)",
-        seedHex = 0xFFC0502A,
+        displayName = "Coklat Tanah",
+        subtitle = "Coklat hangat yang membumi",
+        seedHex = 0xFF7C4A2D,
         gradientStartHex = 0xFFC0502A,
         gradientMidHex = 0xFFA47864,
         gradientEndHex = 0xFFE0B9A0,
-        preferredMode = ThemeMode.LIGHT
     ),
     DIGITAL_LAVENDER(
-        displayName = "Digital Lavender",
-        subtitle = "Ungu elektrik & pink bubblegum (terang)",
-        seedHex = 0xFF7B5CFF,
+        displayName = "Ungu Anggur",
+        subtitle = "Ungu tua yang teduh",
+        seedHex = 0xFF553C7B,
         gradientStartHex = 0xFF7B5CFF,
         gradientMidHex = 0xFFFF7EB3,
         gradientEndHex = 0xFFC9BDFF,
-        preferredMode = ThemeMode.LIGHT
     ),
     ACID_LIME(
-        displayName = "Acid Lime",
-        subtitle = "Lime neon & aqua di atas karbon (gelap)",
-        seedHex = 0xFFC8FF4D,
+        displayName = "Hijau Kramat",
+        subtitle = "Rekomendasi utama, hijau tua dan emas",
+        seedHex = 0xFF14532D,
         gradientStartHex = 0xFFC8FF4D,
         gradientMidHex = 0xFF2DE2C4,
         gradientEndHex = 0xFF1C2420,
-        preferredMode = ThemeMode.DARK
     ),
     MOLTEN_AMBER(
-        displayName = "Molten Amber",
-        subtitle = "Amber panas & ember red (gelap)",
-        seedHex = 0xFFFFB23F,
+        displayName = "Coklat Tanah",
+        subtitle = "Coklat hangat yang membumi",
+        seedHex = 0xFF7C4A2D,
         gradientStartHex = 0xFFFFB23F,
         gradientMidHex = 0xFFFF5A36,
         gradientEndHex = 0xFF7A3A12,
-        preferredMode = ThemeMode.DARK
     ),
     VELVET_ORCHID(
-        displayName = "Velvet Orchid",
-        subtitle = "Ultra violet & orchid pink (gelap)",
-        seedHex = 0xFF9D4EFF,
+        displayName = "Ungu Anggur",
+        subtitle = "Ungu tua yang teduh",
+        seedHex = 0xFF553C7B,
         gradientStartHex = 0xFF9D4EFF,
         gradientMidHex = 0xFFE07FC0,
         gradientEndHex = 0xFF3A1E63,
-        preferredMode = ThemeMode.DARK
+    ),
+    CUSTOM(
+        displayName = "Warna Sendiri",
+        subtitle = "Pilih warna, kontras dijaga otomatis",
+        seedHex = 0xFF14532D,
+        gradientStartHex = 0xFF14532D,
+        gradientMidHex = 0xFF14532D,
+        gradientEndHex = 0xFF14532D
     );
 
     companion object {
+        /** Palet rekomendasi yang ditampilkan ke pengguna, sudah terkurasi. */
+        val recommended: List<AppThemePalette> = listOf(
+            MINT_TEAL, OCEAN_BLUE, MOCHA_CREAM, BERRY_ROSE, ROYAL_INDIGO, FOREST_LIME
+        )
+
         fun fromRaw(raw: String?): AppThemePalette =
             entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MINT_TEAL
     }
@@ -252,6 +260,8 @@ object WhatsAppTemplateDefaults {
 
 data class AppPrefs(
     val themePalette: AppThemePalette = AppThemePalette.MINT_TEAL,
+    /** Warna pilihan sendiri (ARGB) untuk palet CUSTOM. */
+    val customThemeColorHex: Long = 0xFF14532D,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val themeStyle: AppThemeStyle = AppThemeStyle.CLASSIC_3D,
     val fontOption: AppFontOption = AppFontOption.PLUS_JAKARTA,
@@ -306,6 +316,7 @@ data class AppPrefs(
 object AppPrefsStore {
     private const val PREF_NAME = "kramat_inget_app_prefs"
     private const val KEY_THEME_PALETTE = "theme_palette"
+    private const val KEY_CUSTOM_THEME_COLOR = "custom_theme_color"
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_THEME_STYLE = "theme_style"
     private const val KEY_FONT_OPTION = "app_font_option"
@@ -366,6 +377,7 @@ object AppPrefsStore {
             val savedTemplate = sp.getString(KEY_WA_TEMPLATE, null)
             val prefs = AppPrefs(
                 themePalette = AppThemePalette.fromRaw(sp.getString(KEY_THEME_PALETTE, null)),
+                customThemeColorHex = sp.getLong(KEY_CUSTOM_THEME_COLOR, 0xFF14532D),
                 themeMode = ThemeMode.fromRaw(sp.getString(KEY_THEME_MODE, null)),
                 themeStyle = AppThemeStyle.fromRaw(sp.getString(KEY_THEME_STYLE, null)),
                 fontOption = AppFontOption.fromRaw(sp.getString(KEY_FONT_OPTION, null)),
@@ -463,6 +475,7 @@ object AppPrefsStore {
         val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         sp.edit()
             .putString(KEY_THEME_PALETTE, normalized.themePalette.name)
+            .putLong(KEY_CUSTOM_THEME_COLOR, normalized.customThemeColorHex)
             .putString(KEY_THEME_MODE, normalized.themeMode.name)
             .putString(KEY_THEME_STYLE, normalized.themeStyle.name)
             .putString(KEY_FONT_OPTION, normalized.fontOption.name)

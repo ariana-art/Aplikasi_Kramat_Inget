@@ -455,7 +455,7 @@ fun HomeHubScreen(
                                 val isMonitoring = item.id.contains("monitoring")
                                 Surface(
                                     shape = RoundedCornerShape(24.dp),
-                                    color = if (isFoto) Color(0xFF14532D) else MaterialTheme.colorScheme.surfaceContainerLowest,
+                                    color = if (isFoto) LocalAppAccents.current.heroGradient.first() else MaterialTheme.colorScheme.surfaceContainerLowest,
                                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     modifier = Modifier.weight(1f).height(150.dp)
                                         .clip(RoundedCornerShape(24.dp))
