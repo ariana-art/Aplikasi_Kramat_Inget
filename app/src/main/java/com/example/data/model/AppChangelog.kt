@@ -17,6 +17,14 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.2.0",
+            date = "1 Jan 2027",
+            title = "Jadwal lewat tempo ditandai",
+            items = listOf(
+                "Kelompok tanggal yang sudah lewat di Jadwal kini berwarna merah dengan tanda LEWAT TEMPO agar langsung terlihat."
+            )
+        ),
+        ChangelogEntry(
             version = "3.1.0",
             date = "1 Jan 2027",
             title = "Update 11 layar",

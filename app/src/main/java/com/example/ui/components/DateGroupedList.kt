@@ -108,12 +108,17 @@ fun DateGroupHeader(
     group: DateGroup<*>,
     expanded: Boolean,
     onToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    highlightPast: Boolean = false
 ) {
+    val isPast = highlightPast && group.dayMillis in 1 until startOfDayMillis(System.currentTimeMillis())
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (expanded) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = when {
+            isPast -> MaterialTheme.colorScheme.errorContainer
+            expanded -> MaterialTheme.colorScheme.primaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
+        },
         border = BorderStroke(
             1.dp,
             if (expanded) MaterialTheme.colorScheme.primary
@@ -140,7 +145,7 @@ fun DateGroupHeader(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = group.label,
+                    text = if (isPast) "⚠ LEWAT TEMPO • ${group.label}" else group.label,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = if (expanded) MaterialTheme.colorScheme.onPrimaryContainer
                     else MaterialTheme.colorScheme.onSurface
@@ -196,6 +201,7 @@ fun <T> LazyListScope.dateGroupedItems(
     onToggle: (Long) -> Unit,
     emptyContent: (@Composable () -> Unit)? = null,
     keyPrefix: String = "date_header_",
+    highlightPast: Boolean = false,
     itemKey: (T) -> Any,
     itemContent: @Composable (T) -> Unit
 ) {
@@ -210,7 +216,8 @@ fun <T> LazyListScope.dateGroupedItems(
                 group = group,
                 expanded = expanded,
                 onToggle = { onToggle(group.dayMillis) },
-                modifier = Modifier.animateContentSize()
+                modifier = Modifier.animateContentSize(),
+                highlightPast = highlightPast
             )
         }
         if (expanded) {
