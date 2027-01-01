@@ -717,15 +717,6 @@ fun MemberReportScreen(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            FloatingActionButton(
-                onClick = { showPrintDialog = true },
-                shape = RoundedCornerShape(22.dp),
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.testTag("report_print_fab")
-            ) {
-                Icon(Icons.Filled.Print, contentDescription = "Cetak laporan")
-            }
             ExtendedFloatingActionButton(
                 onClick = { launchCamera() },
                 icon = { Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null) },

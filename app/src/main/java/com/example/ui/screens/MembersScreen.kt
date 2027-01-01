@@ -152,7 +152,7 @@ fun MembersScreen(
     var memberPendingDelete by remember { mutableStateOf<Member?>(null) }
     var profileMember by remember { mutableStateOf<Member?>(null) }
     var showQuickAdd by remember { mutableStateOf(false) }
-    var expandedVillage by remember { mutableStateOf<String?>(null) }
+    var expandedVillage by rememberSaveable { mutableStateOf<String?>(null) }
     var expandedRembugKey by remember { mutableStateOf<String?>(null) }
 
     val submitQuickAdd: () -> Unit = {

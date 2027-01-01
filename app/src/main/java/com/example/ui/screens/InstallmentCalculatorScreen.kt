@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -241,6 +242,33 @@ fun InstallmentCalculatorScreen(
                         )
                     }
 
+                    val calcContext = LocalContext.current
+                    TextButton(
+                        onClick = {
+                            val msg = "Simulasi angsuran Kramat Inget: angsuran per minggu " +
+                                (if (request.periode > 0) formatRupiah(result.angsuranPerPeriode) else "-") +
+                                ", total setoran " +
+                                (if (request.periode > 0) formatRupiah(result.totalSetoranPeriode) else "-") + "."
+                            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(android.content.Intent.EXTRA_TEXT, msg)
+                                setPackage("com.whatsapp")
+                            }
+                            try { calcContext.startActivity(intent) } catch (e: Exception) {
+                                calcContext.startActivity(
+                                    android.content.Intent.createChooser(
+                                        android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(android.content.Intent.EXTRA_TEXT, msg)
+                                        }, "Kirim simulasi"
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Text("Kirim ke WA")
+                    }
                     TextButton(
                         onClick = {
                             plafonText = ""
