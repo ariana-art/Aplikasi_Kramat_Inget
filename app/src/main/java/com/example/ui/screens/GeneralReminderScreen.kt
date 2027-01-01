@@ -506,6 +506,28 @@ fun GeneralAccountScreen(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                     )
+                    run {
+                        val lapanganContext = androidx.compose.ui.platform.LocalContext.current
+                        val lapanganPrefs by com.example.data.prefs.AppPrefsStore.state
+                            .collectAsStateWithLifecycle()
+                        SettingsListRow(
+                            icon = Icons.Filled.Palette,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            iconContainer = MaterialTheme.colorScheme.primaryContainer,
+                            title = "Mode Lapangan (Teks Besar)",
+                            subtitle = if (lapanganPrefs.lapanganMode) "Aktif • teks 18% lebih besar" else "Nonaktif • ketuk untuk mengaktifkan",
+                            onClick = {
+                                com.example.data.prefs.AppPrefsStore.update(lapanganContext) {
+                                    it.copy(lapanganMode = !it.lapanganMode)
+                                }
+                            },
+                            modifier = Modifier.testTag("settings_row_lapangan")
+                        )
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
                     SettingsListRow(
                         icon = Icons.Filled.CloudSync,
                         iconTint = MaterialTheme.colorScheme.primary,

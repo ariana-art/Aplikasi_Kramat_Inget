@@ -152,6 +152,7 @@ fun TransferProofScreen(
     // Redesign rekap: tab Saya/Tim/Semua, pencarian, dan filter status kirim.
     var recapTab by rememberSaveable { mutableStateOf(0) } // 0=Saya, 1=Tim, 2=Semua
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
     var statusFilter by rememberSaveable { mutableStateOf("Semua status") }
     var pdfOptions by remember {
         mutableStateOf(TransferProofPdfExporter.Options())
@@ -301,11 +302,19 @@ fun TransferProofScreen(
         }
 
         item {
+            TextButton(onClick = { showFilters = !showFilters }) {
+                Text(if (showFilters) "Sembunyikan Filter ▴" else "Tampilkan Filter ▾")
+            }
+        }
+
+        if (showFilters) {
+        item {
             RecapFilterChips(
                 options = listOf("Semua status", "Terkirim", "Menunggu sinyal", "Lokal saja"),
                 selected = statusFilter,
                 onSelect = { statusFilter = it }
             )
+        }
         }
 
         item {

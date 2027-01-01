@@ -49,6 +49,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -984,6 +985,29 @@ fun MainAppScaffold(
                         BottomNavItem("Jadwal", Icons.Filled.NotificationsActive, adminTab == AdminTab.BILLS) {
                             viewModel.selectAdminTab(AdminTab.BILLS)
                         }
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                color = Color(0xFFFACC15),
+                                shadowElevation = 8.dp,
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clickable { updateBillFormTarget(null, null); showBillForm = true }
+                                    .testTag("nav_center_add")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Filled.Add,
+                                        contentDescription = "Tambah pengingat",
+                                        tint = Color(0xFF422006),
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
+                        }
                         BottomNavItem("Rembug", Icons.Filled.Groups, adminTab == AdminTab.REMBUG) {
                             viewModel.selectAdminTab(AdminTab.REMBUG)
                         }
@@ -999,6 +1023,29 @@ fun MainAppScaffold(
                         }
                         BottomNavItem("Jadwal", Icons.Filled.NotificationsActive, generalTab == GeneralTab.REMINDER) {
                             viewModel.selectGeneralTab(GeneralTab.REMINDER)
+                        }
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                color = Color(0xFFFACC15),
+                                shadowElevation = 8.dp,
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clickable { updateBillFormTarget(null, null); showBillForm = true }
+                                    .testTag("nav_center_add")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        Icons.Filled.Add,
+                                        contentDescription = "Tambah pengingat",
+                                        tint = Color(0xFF422006),
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+                            }
                         }
                         BottomNavItem("Rembug", Icons.Filled.Groups, generalTab == GeneralTab.REMBUG) {
                             viewModel.selectGeneralTab(GeneralTab.REMBUG)
@@ -1021,23 +1068,7 @@ fun MainAppScaffold(
             )
             if (isAdmin && !showAdminChat && !showCalculator && !showTransferProof && !showMemberReport) {
                 when (adminTab) {
-                    AdminTab.HOME -> FloatingActionButton(
-                        onClick = { updateBillFormTarget(null, null); showBillForm = true },
-                        shape = RoundedCornerShape(
-                            topStart = 20.dp, topEnd = 20.dp,
-                            bottomEnd = 20.dp, bottomStart = 7.dp
-                        ),
-                        elevation = fabElevation,
-                        containerColor = Color(0xFFFACC15),
-                        contentColor = Color(0xFF422006),
-                        modifier = Modifier.testTag("fab_add_bill")
-                    ) {
-                        Icon(
-                            Icons.Filled.Add,
-                            contentDescription = "Tambah pengingat",
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
+                    AdminTab.HOME -> Unit // FAB kini di tengah navbar
                     AdminTab.BILLS -> ExtendedFloatingActionButton(
                         onClick = { updateBillFormTarget(null, null); showBillForm = true },
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -1074,7 +1105,7 @@ fun MainAppScaffold(
                     )
                     else -> Unit
                 }
-            } else if (!isAdmin && !showCalculator && !showTransferProof && !showMemberReport && generalTab == GeneralTab.HOME) {
+            } else if (!isAdmin && !showCalculator && !showTransferProof && !showMemberReport && generalTab == GeneralTab.HOME && false) {
                 FloatingActionButton(
                     onClick = { updateBillFormTarget(null, null); showBillForm = true },
                     shape = RoundedCornerShape(

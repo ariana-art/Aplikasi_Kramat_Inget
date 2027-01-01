@@ -233,6 +233,7 @@ fun MemberReportScreen(
     // Redesign rekap: tab Saya/Tim/Semua, pencarian, filter status & desa.
     var recapTab by rememberSaveable { mutableStateOf(0) } // 0=Saya, 1=Tim, 2=Semua
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
     var statusFilter by rememberSaveable { mutableStateOf("Semua status") }
     var villageFilter by rememberSaveable { mutableStateOf("Semua desa") }
     var isGeneratingPdf by remember { mutableStateOf(false) }
@@ -504,6 +505,12 @@ fun MemberReportScreen(
                     )
                 }
                 item {
+                    TextButton(onClick = { showFilters = !showFilters }) {
+                        Text(if (showFilters) "Sembunyikan Filter ▴" else "Tampilkan Filter ▾")
+                    }
+                }
+                if (showFilters) {
+                item {
                     RecapFilterChips(
                         options = listOf(
                             "Semua status", "Terkirim", "Menunggu sinyal", "Lokal saja"
@@ -520,6 +527,7 @@ fun MemberReportScreen(
                             onSelect = { villageFilter = it }
                         )
                     }
+                }
                 }
 
                 // ---- Toolbar: setelan watermark, filter tanggal, cetak PDF ----
