@@ -285,6 +285,7 @@ fun MainAppScaffold(
     var showThemeDialog by rememberSaveable { mutableStateOf(false) }
     var showAdminChat by rememberSaveable { mutableStateOf(false) }
     var showCalculator by rememberSaveable { mutableStateOf(false) }
+    var showMonitoring by rememberSaveable { mutableStateOf(false) }
     var showTransferProof by rememberSaveable { mutableStateOf(false) }
     var showMemberReport by rememberSaveable { mutableStateOf(false) }
     val transferProofViewModel: TransferProofViewModel = viewModel(
@@ -813,6 +814,15 @@ fun MainAppScaffold(
                     onClick = { showAdminChat = false; showCalculator = true }
                 ),
                 HomeMenuIcon(
+                    id = "admin_monitoring",
+                    label = "Monitoring",
+                    subtitle = "Monitoring pembiayaan",
+                    icon = Icons.Filled.Calculate,
+                    accentColor = Color(0xFF14532D),
+                    testTag = "nav_monitoring",
+                    onClick = { showAdminChat = false; showMonitoring = true }
+                ),
+                HomeMenuIcon(
                     id = "admin_transfer_proof",
                     label = "Bukti Transfer",
                     subtitle = when {
@@ -922,6 +932,15 @@ fun MainAppScaffold(
                     onClick = { showCalculator = true }
                 ),
                 HomeMenuIcon(
+                    id = "gen_monitoring",
+                    label = "Monitoring",
+                    subtitle = "Monitoring pembiayaan",
+                    icon = Icons.Filled.Calculate,
+                    accentColor = Color(0xFF14532D),
+                    testTag = "nav_monitoring",
+                    onClick = { showMonitoring = true }
+                ),
+                HomeMenuIcon(
                     id = "gen_transfer_proof",
                     label = "Bukti Transfer",
                     subtitle = when {
@@ -955,6 +974,7 @@ fun MainAppScaffold(
 
     val isOnHome = !showCalculator && !showTransferProof && !showMemberReport && if (isAdmin) (!showAdminChat && adminTab == AdminTab.HOME) else (generalTab == GeneralTab.HOME)
     val subScreenHeader = when {
+        showMonitoring -> "Monitoring Pembiayaan" to "Form kunjungan & arsip monitoring"
         showCalculator -> "Kalkulator Angsuran" to "Simulasi angsuran pinjaman"
         showTransferProof -> "Rekap Bukti Transfer" to "Bukti transfer anggota & rekap per tanggal"
         showMemberReport -> "Report Anggota" to "Foto anggota + watermark lokasi & waktu"
@@ -1156,6 +1176,7 @@ fun MainAppScaffold(
                     onBackClick = {
                         // Tutup layar modal (kalkulator / bukti transfer / report) lebih dulu
                         showCalculator = false
+                        showMonitoring = false
                         showTransferProof = false
                         showMemberReport = false
                         if (isAdmin) {
@@ -1169,7 +1190,9 @@ fun MainAppScaffold(
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                if (showCalculator) {
+                if (showMonitoring) {
+                    MonitoringScreen()
+                } else if (showCalculator) {
                     InstallmentCalculatorScreen()
                 } else if (showTransferProof) {
                     TransferProofScreen(
