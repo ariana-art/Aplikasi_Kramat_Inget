@@ -314,6 +314,7 @@ fun GeneralReminderHomeScreen(
             }
         } else {
             dateGroupedItems(
+                highlightPast = true,
                 groups = billGroups,
                 expandedDays = expandedDays,
                 onToggle = { day -> expandedDays[day] = expandedDays[day] != true },
