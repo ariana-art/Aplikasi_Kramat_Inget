@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
             ) {
             TagihKuTheme(
                 palette = appPrefs.themePalette,
+                customColorHex = appPrefs.customThemeColorHex,
                 themeMode = appPrefs.themeMode,
                 themeStyle = appPrefs.themeStyle,
                 fontOption = appPrefs.fontOption

@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.10.0",
+            date = "2 Jan 2027",
+            title = "Tema warna rekomendasi dan warna sendiri",
+            items = listOf(
+                "Pilih warna rekomendasi yang sudah terkurasi: Hijau Kramat, Biru Samudra, Coklat Tanah, Merah Bata, Ungu Anggur, dan Abu Grafit.",
+                "Bisa juga pilih warna sendiri dengan penggeser warna, kejenuhan, dan kecerahan di Akun, bagian Tampilan.",
+                "Apa pun warnanya, tampilan tetap solid tanpa gradasi dan glow, dan kontras teks dijaga otomatis agar tetap terbaca di luar ruangan."
+            )
+        ),
+        ChangelogEntry(
             version = "3.9.1",
             date = "1 Jan 2027",
             title = "Perbaikan Beranda gelap dari screenshot petugas",
