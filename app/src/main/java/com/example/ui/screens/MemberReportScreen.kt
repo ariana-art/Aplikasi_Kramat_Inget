@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Schedule
@@ -224,6 +225,7 @@ fun MemberReportScreen(
     var filterFromDate by rememberSaveable { mutableStateOf<Long?>(null) }
     var showFilterDialog by remember { mutableStateOf(false) }
     var showWatermarkSettings by remember { mutableStateOf(false) }
+    var showPhotoPreview by remember { mutableStateOf(false) }
     var showPrintDialog by remember { mutableStateOf(false) }
     var printDateModeName by rememberSaveable { mutableStateOf(ReportDateMode.SEMUA.name) }
     var printFromDate by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -866,6 +868,14 @@ fun MemberReportScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { showPhotoPreview = true },
+                            modifier = Modifier.weight(1f).testTag("report_photo_preview_button")
+                        ) {
+                            Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Preview")
+                        }
                         OutlinedButton(
                             onClick = { launchCamera() },
                             modifier = Modifier.weight(1f)
@@ -1751,6 +1761,58 @@ fun MemberReportScreen(
     }
 
     // --- Sheet setelan watermark ---
+    if (showPhotoPreview && pendingPhotoPath.isNotBlank()) {
+        Dialog(
+            onDismissRequest = { showPhotoPreview = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Preview Hasil Foto",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = Color.White
+                )
+                WatermarkedPhotoPreview(
+                    photoPath = pendingPhotoPath,
+                    memberName = memberName.ifBlank { "Anggota" },
+                    rembugName = rembugName,
+                    village = village,
+                    address = address,
+                    latitude = latitude,
+                    longitude = longitude,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .testTag("report_photo_preview_full")
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { showPhotoPreview = false },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Tutup", color = Color.White) }
+                    Button(
+                        onClick = {
+                            showPhotoPreview = false
+                            launchCamera()
+                        },
+                        modifier = Modifier.weight(1f).testTag("report_photo_preview_retake")
+                    ) {
+                        Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Foto Ulang")
+                    }
+                }
+            }
+        }
+    }
+
     if (showWatermarkSettings) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(

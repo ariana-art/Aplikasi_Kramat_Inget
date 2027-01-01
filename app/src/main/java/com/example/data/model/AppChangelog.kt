@@ -17,6 +17,14 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.39.2",
+            date = "1 Jan 2027",
+            title = "Tombol Preview foto report",
+            items = listOf(
+                "Tombol Preview di form report membuka hasil foto ber-watermark layar penuh, dengan pilihan Foto Ulang bila hasilnya kurang bagus."
+            )
+        ),
+        ChangelogEntry(
             version = "2.39.1",
             date = "1 Jan 2027",
             title = "Tampilan kamera lebih rapih",
