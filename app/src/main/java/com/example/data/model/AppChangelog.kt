@@ -17,6 +17,14 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.8.1",
+            date = "1 Jan 2027",
+            title = "Keyboard angka untuk nominal",
+            items = listOf(
+                "Semua field nominal (transfer, tagihan, kalkulator, plafon monitoring) langsung membuka keyboard angka."
+            )
+        ),
+        ChangelogEntry(
             version = "3.8.0",
             date = "1 Jan 2027",
             title = "Pesan otomatis hadits, adzan, sahur, jatuh tempo",
