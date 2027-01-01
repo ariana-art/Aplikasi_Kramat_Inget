@@ -17,6 +17,15 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "2.39.0",
+            date = "1 Jan 2027",
+            title = "Tema watermark baru",
+            items = listOf(
+                "Pilihan tema watermark: Kartu Kaca (baru), Klasik, Hijau Kramat, Terang Bersih, Emas Elegan, dan Minimal Garis.",
+                "Tata letak watermark lebih rapih: kartu membulat dengan garis aksen, label Waktu/Koordinat/Alamat sejajar dan tidak menempel, font terbaca jelas."
+            )
+        ),
+        ChangelogEntry(
             version = "2.38.3",
             date = "1 Jan 2027",
             title = "Histori anggota sesuai input",

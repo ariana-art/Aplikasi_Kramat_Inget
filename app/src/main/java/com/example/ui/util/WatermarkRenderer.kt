@@ -66,6 +66,10 @@ object WatermarkRenderer {
         val bandColor: Int,
         val cardColor: Int
     ) {
+        KARTU_KACA(
+            "Kartu Kaca", 0xFFFACC15.toInt(), 0xFFFDE68A.toInt(), Color.WHITE,
+            Color.WHITE, 0xFFD9F2E2.toInt(), 0xCC081A12.toInt(), 0xCC081A12.toInt()
+        ),
         KLASIK(
             "Klasik", 0xFF34D399.toInt(), 0xFFB9F6D0.toInt(), Color.WHITE,
             Color.WHITE, 0xFFE5E7EB.toInt(), 0xD9000000.toInt(), 0xB8000000.toInt()
@@ -75,15 +79,15 @@ object WatermarkRenderer {
             Color.WHITE, 0xFFDCFCE7.toInt(), 0xE614532D.toInt(), 0xD914532D.toInt()
         ),
         TERANG(
-            "Terang", 0xFF15803D.toInt(), 0xFF166534.toInt(), 0xFF1F2937.toInt(),
+            "Terang Bersih", 0xFF15803D.toInt(), 0xFF166534.toInt(), 0xFF1F2937.toInt(),
             0xFF111827.toInt(), 0xFF4B5563.toInt(), 0xE6FFFFFF.toInt(), 0xE6FFFFFF.toInt()
         ),
         EMAS(
-            "Emas", 0xFFFACC15.toInt(), 0xFFFDE68A.toInt(), 0xFFFFFBEB.toInt(),
+            "Emas Elegan", 0xFFFACC15.toInt(), 0xFFFDE68A.toInt(), 0xFFFFFBEB.toInt(),
             Color.WHITE, 0xFFFDE68A.toInt(), 0xE62A1A05.toInt(), 0xD92A1A05.toInt()
         ),
         MINIMAL(
-            "Minimal", 0xFF4ADE80.toInt(), 0xFFBBF7D0.toInt(), Color.WHITE,
+            "Minimal Garis", 0xFF4ADE80.toInt(), 0xFFBBF7D0.toInt(), Color.WHITE,
             Color.WHITE, 0xFFE5E7EB.toInt(), 0, 0
         );
 
@@ -245,9 +249,7 @@ object WatermarkRenderer {
         val lineSize = base * 0.95f
         val side = base * 1.1f
         val padding = if (compact) base * 1.1f else side
-        val labelWidth = base * 3.6f
         val availableWidth = if (compact) cardWidth - padding * 2f else width - side * 2f
-        val bodyWidth = (availableWidth - labelWidth).coerceAtLeast(base * 4f)
 
         val theme = config.theme
         val shadow = if (theme == Theme.MINIMAL) base * 0.12f else 0f
@@ -313,6 +315,8 @@ object WatermarkRenderer {
             }
         }
 
+        val labelWidth = (infoLines.maxOfOrNull { labelPaint.measureText(it.first) } ?: 0f) + base * 0.9f
+        val bodyWidth = (availableWidth - labelWidth).coerceAtLeast(base * 4f)
         val wrappedLines = mutableListOf<Pair<String, String>>()
         infoLines.forEach { (label, value) ->
             wrapText(value, bodyPaint, bodyWidth).forEachIndexed { index, text ->
@@ -408,9 +412,37 @@ object WatermarkRenderer {
                     colors, stops, Shader.TileMode.CLAMP
                 )
             }
-            canvas.drawRect(0f, bandTop, width.toFloat(), bandBottom, bandPaint)
+            if (config.theme == Theme.MINIMAL) {
+                canvas.drawRect(0f, bandTop, width.toFloat(), bandBottom, bandPaint)
+            } else {
+                val margin = layout.side * 0.6f
+                val cardRect = RectF(
+                    margin, bandTop + margin * 0.4f,
+                    width - margin, bandBottom - margin * 0.4f
+                )
+                val radius = base * 0.9f
+                canvas.drawRoundRect(
+                    cardRect, radius, radius,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = config.theme.cardColor }
+                )
+                canvas.drawRoundRect(
+                    cardRect, radius, radius,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = 0x33FFFFFF
+                        style = Paint.Style.STROKE
+                        strokeWidth = max(1f, base * 0.06f)
+                    }
+                )
+                // Garis aksen kiri ala mockup
+                canvas.drawRoundRect(
+                    RectF(cardRect.left, cardRect.top + radius * 0.5f,
+                        cardRect.left + base * 0.28f, cardRect.bottom - radius * 0.5f),
+                    base * 0.14f, base * 0.14f,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = config.theme.accent }
+                )
+            }
 
-            val contentLeft = layout.side
+            val contentLeft = layout.side + base * 0.35f
             drawContent(
                 canvas = canvas,
                 left = contentLeft,
