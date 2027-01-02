@@ -51,17 +51,22 @@
             android:tint="#14532D" />
     </LinearLayout>
 
-    <View
+    <!-- Garis ganda kop. Wajib LinearLayout, bukan View polos:
+         View tidak termasuk kelas yang didukung RemoteViews,
+         launcher gagal memuat widget ("Tidak dapat menambahkan widget"). -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="8dp"
-        android:background="#26221C" />
+        android:background="#26221C"
+        android:orientation="horizontal" />
 
-    <View
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="2.5dp"
         android:layout_marginTop="2dp"
-        android:background="#26221C" />
+        android:background="#26221C"
+        android:orientation="horizontal" />
 
     <LinearLayout
         android:layout_width="match_parent"

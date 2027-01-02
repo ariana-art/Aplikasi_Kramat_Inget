@@ -17,6 +17,15 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.13.1",
+            date = "2 Jan 2027",
+            title = "Perbaikan widget Kertas Terang yang kosong",
+            items = listOf(
+                "Gaya widget Kertas Terang yang kemarin tampil kosong dengan tulisan Tidak dapat menambahkan widget sekarang sudah diperbaiki dan bisa dipakai.",
+                "Sesudah update, widget yang kosong akan tampil lagi sendiri. Kalau masih kosong, ganti gaya widget ke Hijau Kramat lalu kembali ke Kertas Terang di menu Akun, kelompok Tampilan & Data, baris Gaya Widget."
+            )
+        ),
+        ChangelogEntry(
             version = "3.13.0",
             date = "2 Jan 2027",
             title = "Widget layar utama dua gaya bisa dipilih",
