@@ -164,6 +164,20 @@ enum class AppFontOption(
     }
 }
 
+/** Gaya widget layar utama, dipilih petugas di menu Akun. */
+enum class WidgetStyle(
+    val label: String,
+    val subtitle: String
+) {
+    HIJAU_KRAMAT("Hijau Kramat", "Hijau tua solid, terbaca di wallpaper gelap"),
+    KERTAS_TERANG("Kertas Terang", "Krem seperti buku kas, enak di wallpaper terang");
+
+    companion object {
+        fun fromRaw(raw: String?): WidgetStyle =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: HIJAU_KRAMAT
+    }
+}
+
 /** Gaya latar kartu sapaan Beranda, disetel Admin agar semua akun seragam. */
 enum class HomeCardStyle(
     val label: String,
@@ -320,7 +334,9 @@ data class AppPrefs(
     /** Mode Lapangan: teks lebih besar untuk di bawah matahari. */
     val lapanganMode: Boolean = false,
     /** Nama kop di hasil cetak rekap transfer dan rekap foto anggota. */
-    val printHeaderName: String = DEFAULT_PRINT_HEADER_NAME
+    val printHeaderName: String = DEFAULT_PRINT_HEADER_NAME,
+    /** Gaya widget layar utama: Hijau Kramat atau Kertas Terang. */
+    val widgetStyle: WidgetStyle = WidgetStyle.HIJAU_KRAMAT
 )
 
 object AppPrefsStore {
@@ -377,6 +393,7 @@ object AppPrefsStore {
     private const val KEY_PHOTO_ASPECT_RATIO = "photo_aspect_ratio"
     private const val KEY_LAPANGAN_MODE = "lapangan_mode"
     private const val KEY_PRINT_HEADER_NAME = "print_header_name"
+    private const val KEY_WIDGET_STYLE = "widget_style"
     private const val KEY_VISUAL_V231 = "visual_mockup_v231_applied"
     private const val KEY_VISUAL_V236 = "visual_referensi_v236_applied"
 
@@ -443,7 +460,8 @@ object AppPrefsStore {
                 photoAspectRatio = PhotoAspectRatio.fromRaw(sp.getString(KEY_PHOTO_ASPECT_RATIO, null)),
                 lapanganMode = sp.getBoolean(KEY_LAPANGAN_MODE, false),
                 printHeaderName = sp.getString(KEY_PRINT_HEADER_NAME, DEFAULT_PRINT_HEADER_NAME)
-                    .orEmpty().trim().ifBlank { DEFAULT_PRINT_HEADER_NAME }
+                    .orEmpty().trim().ifBlank { DEFAULT_PRINT_HEADER_NAME },
+                widgetStyle = WidgetStyle.fromRaw(sp.getString(KEY_WIDGET_STYLE, null))
             )
             // Migrasi visual v2.31.0 (sekali jalan): terapkan identitas
             // mockup Hijau Kramat + emas dan font Plus Jakarta. Pengguna
@@ -553,6 +571,7 @@ object AppPrefsStore {
             .putString(KEY_PHOTO_ASPECT_RATIO, normalized.photoAspectRatio.name)
             .putBoolean(KEY_LAPANGAN_MODE, normalized.lapanganMode)
             .putString(KEY_PRINT_HEADER_NAME, normalized.printHeaderName)
+            .putString(KEY_WIDGET_STYLE, normalized.widgetStyle.name)
             .apply()
         _state.value = normalized
         return normalized

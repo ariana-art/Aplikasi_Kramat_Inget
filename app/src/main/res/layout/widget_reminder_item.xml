@@ -1,16 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Baris daftar gaya Hijau Kramat, di atas kartu putih -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_item_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="4dp"
-    android:background="@drawable/widget_bg_item"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="9dp"
-    android:paddingTop="6dp"
-    android:paddingEnd="6dp"
-    android:paddingBottom="6dp">
+    android:paddingTop="9dp"
+    android:paddingBottom="9dp">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -25,8 +22,8 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Nama Anggota"
-            android:textColor="#FFFFFFFF"
-            android:textSize="12sp"
+            android:textColor="#17202B"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <TextView
@@ -36,15 +33,15 @@
             android:layout_marginTop="1dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Tagihan • Rembug"
-            android:textColor="#B3FFFFFF"
-            android:textSize="9sp" />
+            android:text="Rembug"
+            android:textColor="#4B5563"
+            android:textSize="11sp" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
+        android:layout_marginStart="8dp"
         android:gravity="end"
         android:orientation="vertical">
 
@@ -52,32 +49,23 @@
             android:id="@+id/widget_item_status"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/widget_badge_today"
-            android:paddingStart="6dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="6dp"
-            android:paddingBottom="2dp"
-            android:text="Hari Ini"
-            android:textColor="#FCD34D"
-            android:textSize="8sp"
+            android:background="@drawable/widget_badge_lewat_terang"
+            android:paddingStart="8dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="3dp"
+            android:text="Lewat"
+            android:textColor="#991B1B"
+            android:textSize="10sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_item_date"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="24 Des 09:00"
-            android:textColor="#80FFFFFF"
-            android:textSize="8sp" />
+            android:layout_marginTop="3dp"
+            android:text="29 Des 14:00"
+            android:textColor="#4B5563"
+            android:textSize="11sp" />
     </LinearLayout>
-
-    <ImageView
-        android:id="@+id/widget_item_chevron"
-        android:layout_width="14dp"
-        android:layout_height="14dp"
-        android:layout_marginStart="2dp"
-        android:contentDescription="@string/widget_action_open_desc"
-        android:src="@drawable/ic_widget_chevron"
-        android:tint="#59FFFFFF" />
 </LinearLayout>
