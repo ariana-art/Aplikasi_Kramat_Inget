@@ -1910,11 +1910,13 @@ fun MemberReportScreen(
             }
         }
         val filterLabel = MemberReportPdfExporter.singleDayLabelFor(selectedPrintDay)
-        val printDocument = remember(printList, selectedPrintDay, pdfOptions) {
+        val printDocument = remember(
+            printList, selectedPrintDay, pdfOptions, prefs.printHeaderName
+        ) {
             MemberReportPdfExporter.documentFor(
                 printList,
                 "Tanggal report ${formatShortDate(selectedPrintDay)}",
-                pdfOptions
+                pdfOptions.copy(headerSubtitle = prefs.printHeaderName)
             )
         }
         fun generatePdf(
@@ -1922,12 +1924,15 @@ fun MemberReportScreen(
             onReady: (File) -> Unit
         ) {
             if (isGeneratingPdf) return
-            pdfOptions = opts
+            val printOpts = opts.copy(headerSubtitle = prefs.printHeaderName)
+            pdfOptions = printOpts
             isGeneratingPdf = true
             scope.launch {
                 val file = withContext(Dispatchers.IO) {
                     runCatching {
-                        MemberReportPdfExporter.buildPdf(context, printList, filterLabel, opts)
+                        MemberReportPdfExporter.buildPdf(
+                            context, printList, filterLabel, printOpts
+                        )
                     }.getOrNull()
                 }
                 isGeneratingPdf = false

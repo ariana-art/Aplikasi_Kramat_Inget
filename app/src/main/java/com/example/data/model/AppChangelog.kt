@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.11.1",
+            date = "2 Jan 2027",
+            title = "Nama kop cetak bisa diganti sendiri",
+            items = listOf(
+                "Di menu Akun, kelompok Tampilan & Data, ada pengaturan Nama Kop Cetak. Tulis nama resmi koperasi atau unit kalian, lalu simpan.",
+                "Nama itu dipakai di kop semua tema cetak, Hijau Kramat, Buku Kas, Kartu, dan Arsip Biru, untuk Rekap Transfer dan Rekap Foto Anggota, di preview dan hasil PDF.",
+                "Kalau nama dikosongkan, kop kembali ke Koperasi Kramat Inget. Nama panjang tampil membungkus, tidak terpotong."
+            )
+        ),
+        ChangelogEntry(
             version = "3.11.0",
             date = "2 Jan 2027",
             title = "Preview cetak rekap dengan pilihan tema dan tanggal",

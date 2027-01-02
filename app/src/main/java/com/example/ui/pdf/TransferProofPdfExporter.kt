@@ -25,7 +25,7 @@ object TransferProofPdfExporter {
 
     data class Options(
         val headerTitle: String = "REKAP BUKTI TRANSFER",
-        val headerSubtitle: String = "Kramat Inget",
+        val headerSubtitle: String = "Koperasi Kramat Inget",
         val footerNote: String = "Dicetak dari Aplikasi Kramat Inget",
         val includePhotos: Boolean = true,
         val landscape: Boolean = false,
@@ -59,6 +59,8 @@ object TransferProofPdfExporter {
         }
         return RecapPrintDocument(
             title = options.headerTitle.ifBlank { "REKAP BUKTI TRANSFER" },
+            headerName = options.headerSubtitle.trim()
+                .ifBlank { "Koperasi Kramat Inget" },
             dateText = dateText,
             countText = "${proofs.size} data",
             totalText = formatRupiah(proofs.sumOf { it.amount.coerceAtLeast(0L) }),

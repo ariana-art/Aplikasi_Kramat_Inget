@@ -36,6 +36,8 @@ data class RecapPrintRow(
 /** Isi dokumen rekap satu tanggal. */
 data class RecapPrintDocument(
     val title: String,
+    /** Nama kop cetak dari pengaturan petugas. */
+    val headerName: String = "Koperasi Kramat Inget",
     val dateText: String,
     val countText: String,
     val totalText: String? = null,
@@ -198,6 +200,34 @@ object RecapPdfRenderer {
         return height
     }
 
+    /** Nama kop yang benar-benar digambar, tidak pernah kosong. */
+    private fun headerNameOf(doc: RecapPrintDocument): String =
+        doc.headerName.trim().ifBlank { "Koperasi Kramat Inget" }
+
+    /** Jumlah baris nama kop pada tema ini, untuk tinggi kepala halaman. */
+    private fun headerNameLineCount(
+        doc: RecapPrintDocument,
+        theme: RecapPrintTheme,
+        pageW: Int
+    ): Int {
+        val name = headerNameOf(doc)
+        return when (theme) {
+            RecapPrintTheme.HIJAU_KRAMAT -> wrap(
+                "$name · ${doc.dateText}", paint(Color.BLACK, 9.5f), pageW - MARGIN * 2
+            ).size
+            RecapPrintTheme.BUKU_KAS -> wrap(
+                name.uppercase(), paint(Color.BLACK, 11f, serif = true), pageW - MARGIN * 2
+            ).size
+            RecapPrintTheme.KARTU -> wrap(
+                name.uppercase(), paint(Color.BLACK, 8.5f, bold = true),
+                pageW - MARGIN * 2 - if (doc.totalText != null) 162f else 0f
+            ).size
+            RecapPrintTheme.ARSIP_BIRU -> wrap(
+                name.uppercase(), paint(Color.BLACK, 8f, bold = true), 86f
+            ).size
+        }.coerceAtLeast(1)
+    }
+
     fun buildPdf(context: Context, doc: RecapPrintDocument, theme: RecapPrintTheme): File {
         val pal = palette(theme)
         val landscape = isLandscape(theme)
@@ -244,11 +274,12 @@ object RecapPdfRenderer {
             }
         }
 
+        val headerNameExtraH = (headerNameLineCount(doc, theme, pageW) - 1) * 13f
         val headerH = when (theme) {
-            RecapPrintTheme.BUKU_KAS -> 104f
-            RecapPrintTheme.KARTU -> 84f
+            RecapPrintTheme.BUKU_KAS -> 104f + headerNameExtraH
+            RecapPrintTheme.KARTU -> 84f + headerNameExtraH
             RecapPrintTheme.ARSIP_BIRU -> 24f
-            RecapPrintTheme.HIJAU_KRAMAT -> 96f
+            RecapPrintTheme.HIJAU_KRAMAT -> 96f + headerNameExtraH
         }
         val tableHeadH = when (theme) {
             RecapPrintTheme.HIJAU_KRAMAT, RecapPrintTheme.ARSIP_BIRU -> 20f
@@ -384,11 +415,11 @@ object RecapPdfRenderer {
                     paint(pal.muted, 8.5f, align = Paint.Align.RIGHT)
                 )
                 y += 24f
-                canvas.drawText(
-                    "Kramat Inget · ${doc.dateText}", MARGIN, y + 10f,
-                    paint(pal.muted, 9.5f)
+                val nameEnd = drawWrapped(
+                    canvas, "${headerNameOf(doc)} · ${doc.dateText}",
+                    paint(pal.muted, 9.5f), MARGIN, y + 10f, rightEdge - MARGIN, 13f
                 )
-                y += 18f
+                y = nameEnd - 5f
                 val summary = listOf(
                     doc.countText,
                     doc.totalText?.let { "Total $it" },
@@ -405,11 +436,15 @@ object RecapPdfRenderer {
             RecapPrintTheme.BUKU_KAS -> {
                 val center = pageW / 2f
                 var y = MARGIN
-                canvas.drawText(
-                    "KOPERASI KRAMAT INGET", center, y + 12f,
-                    paint(pal.ink, 11f, serif = true, align = Paint.Align.CENTER)
+                val kopPaint = paint(
+                    pal.ink, 11f, serif = true, align = Paint.Align.CENTER
                 )
-                y += 18f
+                wrap(headerNameOf(doc).uppercase(), kopPaint, rightEdge - MARGIN)
+                    .forEach { line ->
+                        canvas.drawText(line, center, y + 12f, kopPaint)
+                        y += 13f
+                    }
+                y += 5f
                 canvas.drawText(
                     doc.title.lowercase().replaceFirstChar { it.uppercase() },
                     center, y + 18f,
@@ -443,11 +478,13 @@ object RecapPdfRenderer {
             }
             RecapPrintTheme.KARTU -> {
                 var y = MARGIN
-                canvas.drawText(
-                    "KRAMAT INGET", MARGIN, y + 10f,
-                    paint(pal.muted, 8.5f, bold = true)
+                val nameWidth = rightEdge - MARGIN -
+                    if (doc.totalText != null) 162f else 0f
+                val nameEnd = drawWrapped(
+                    canvas, headerNameOf(doc).uppercase(),
+                    paint(pal.muted, 8.5f, bold = true), MARGIN, y + 10f, nameWidth, 13f
                 )
-                y += 14f
+                y = nameEnd - 9f
                 canvas.drawText(
                     doc.title.lowercase().replaceFirstChar { it.uppercase() },
                     MARGIN, y + 20f, paint(pal.ink, 20f, bold = true)
@@ -479,11 +516,12 @@ object RecapPdfRenderer {
                 // Pita samping biru tua berisi judul, tanggal, jumlah, total.
                 canvas.drawRect(0f, 0f, 118f, 595f, Paint().apply { color = pal.accent })
                 var y = 36f
-                canvas.drawText(
-                    "KRAMAT INGET", 16f, y,
-                    paint(Color.parseColor("#B9CBE0"), 8f, bold = true)
+                val nameEnd = drawWrapped(
+                    canvas, headerNameOf(doc).uppercase(),
+                    paint(Color.parseColor("#B9CBE0"), 8f, bold = true),
+                    16f, y, 86f, 11f
                 )
-                y += 16f
+                y = nameEnd + 5f
                 doc.title.lowercase().replaceFirstChar { it.uppercase() }
                     .split(" ").forEach { word ->
                         canvas.drawText(word, 16f, y + 14f, paint(Color.WHITE, 15f, bold = true))

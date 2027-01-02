@@ -209,6 +209,11 @@ fun DatabaseScreen(
             ThemePickerCard()
         }
 
+        // Nama kop hasil cetak rekap
+        item {
+            com.example.ui.components.PrintHeaderSettingsCard()
+        }
+
         // Admin-only: background kartu sapaan Beranda
         item {
             com.example.ui.components.HomeCardStyleCard()
