@@ -17,6 +17,15 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.15.1",
+            date = "2 Jan 2027",
+            title = "Skala tampilan 85%",
+            items = listOf(
+                "Skala tampilan aplikasi diubah menjadi 85% agar lebih banyak isi terlihat di layar. Berlaku di semua layar, termasuk Monitoring Pembiayaan, Si Kramat, dan Preview Cetak. Ukuran kertas PDF cetak tetap A4 seperti sebelumnya.",
+                "Mode Lapangan tetap bekerja di atas skala ini, teksnya tetap 18% lebih besar dari ukuran biasa."
+            )
+        ),
+        ChangelogEntry(
             version = "3.15.0",
             date = "2 Jan 2027",
             title = "Si Kramat lebih hidup",

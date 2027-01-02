@@ -36,6 +36,9 @@ import com.example.ui.theme.GlassBackdrop
 import com.example.ui.theme.TagihKuTheme
 import com.example.ui.viewmodel.OfflineTagihKuViewModel
 
+/** Skala tampilan aplikasi: 85% agar lebih banyak isi terlihat di layar. */
+const val APP_DISPLAY_SCALE = 0.85f
+
 class MainActivity : ComponentActivity() {
 
     private var deepLinkBillId by mutableStateOf<String?>(null)
@@ -61,7 +64,7 @@ class MainActivity : ComponentActivity() {
             val baseDensity = androidx.compose.ui.platform.LocalDensity.current
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
-                    density = baseDensity.density,
+                    density = baseDensity.density * APP_DISPLAY_SCALE,
                     fontScale = baseDensity.fontScale * if (appPrefs.lapanganMode) 1.18f else 1f
                 )
             ) {
