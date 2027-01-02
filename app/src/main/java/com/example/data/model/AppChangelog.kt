@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.15.0",
+            date = "2 Jan 2027",
+            title = "Si Kramat lebih hidup",
+            items = listOf(
+                "Ruangan Si Kramat sekarang hidup: jendela berpemandangan matahari, awan, bukit, dan bintang sesuai waktu, ada karpet, jam dinding, dan kalender rembug. Bila belum memilih ruangan di toko, suasana mengikuti jam HP.",
+                "Maskotnya lebih hidup: jalan kecil, melambai, menguap saat ngantuk, gelembung saat mandi, mangkuk saat makan, dan hati beterbangan saat disentuh atau naik level. Balon pesannya berganti mengikuti keadaan dan waktu.",
+                "Ada misi harian dari kerja nyata dan perawatan dengan hadiah koin sekali per hari, plus koleksi lencana. Toko sekarang ada pratinjau gambar tiap barang, pakaian badan sarung, jaket petugas, dan baju koko yang tampil di maskot, serta mainan ruangan bola dan tanaman."
+            )
+        ),
+        ChangelogEntry(
             version = "3.14.0",
             date = "2 Jan 2027",
             title = "Menu baru Si Kramat",

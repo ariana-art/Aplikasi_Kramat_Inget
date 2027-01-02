@@ -61,6 +61,42 @@ class SiKramatLogicTest {
     }
 
     @Test
+    fun misiHarianHadiahSekaliPerHari() {
+        var state = SiKramatLogic.completeMission(SiKramatState(), "misi_makan", "2027-01-02")
+        assertEquals(3, state.missionCoins)
+        state = SiKramatLogic.completeMission(state, "misi_makan", "2027-01-02")
+        assertEquals(3, state.missionCoins)
+        state = SiKramatLogic.completeMission(state, "misi_makan", "2027-01-03")
+        assertEquals(6, state.missionCoins)
+        assertEquals(setOf("misi_makan"), SiKramatLogic.missionsDoneOn(state, "2027-01-03"))
+        assertTrue(SiKramatLogic.missionsDoneOn(state, "2027-01-04").isEmpty())
+        // Koin misi masuk total diperoleh tanpa mengubah rumus kerja lama.
+        assertEquals(10 + 5 + 6, SiKramatLogic.earnedCoins(1, 1, 0, state.missionCoins))
+    }
+
+    @Test
+    fun ruanganMengikutiJamBilaBelumMemilih() {
+        val state = SiKramatState()
+        assertEquals("ruang_pagi", SiKramatLogic.effectiveRoomId(state, 7))
+        assertEquals("ruang_siang", SiKramatLogic.effectiveRoomId(state, 13))
+        assertEquals("ruang_senja", SiKramatLogic.effectiveRoomId(state, 17))
+        assertEquals("ruang_malam", SiKramatLogic.effectiveRoomId(state, 21))
+        val chosen = state.copy(roomId = "ruang_taman", roomChosen = true)
+        assertEquals("ruang_taman", SiKramatLogic.effectiveRoomId(chosen, 21))
+    }
+
+    @Test
+    fun beliPakaianDanMainanTersimpanDiState() {
+        val sarung = SiKramatLogic.itemById("sarung")!!
+        val bola = SiKramatLogic.itemById("bola")!!
+        var state = SiKramatLogic.buyOrEquip(SiKramatState(), sarung, balance = 200)!!
+        assertEquals("sarung", state.clothingId)
+        state = SiKramatLogic.buyOrEquip(state, bola, balance = 200)!!
+        assertEquals("bola", state.toyId)
+        assertEquals(150, state.spentCoins)
+    }
+
+    @Test
     fun miniGameMenambahKoinSekali() {
         val state = SiKramatLogic.finishMiniGame(SiKramatState(), score = 12)
         assertEquals(12, state.miniGameCoins)
