@@ -153,6 +153,39 @@ class NewFeaturesUnitTest {
     }
 
     @Test
+    fun widgetLayoutsOnlyUseRemoteViewsSupportedClasses() {
+        // RemoteViews hanya mendukung kelas tertentu. View polos misalnya
+        // tidak didukung dan membuat launcher gagal memuat widget
+        // ("Tidak dapat menambahkan widget"), seperti bug gaya Kertas
+        // Terang di v3.13.0. Tes ini menjaga semua layout widget.
+        val allowed = setOf(
+            "AdapterViewFlipper", "AnalogClock", "Button", "Chronometer",
+            "FrameLayout", "GridLayout", "GridView", "ImageButton",
+            "ImageView", "LinearLayout", "ListView", "ProgressBar",
+            "RelativeLayout", "StackView", "TextView", "ViewFlipper"
+        )
+        val layoutDir = listOf(
+            java.io.File("src/main/res/layout"),
+            java.io.File("app/src/main/res/layout")
+        ).firstOrNull { it.isDirectory }
+        assertTrue("Folder layout tidak ditemukan", layoutDir != null)
+        val widgetLayouts = layoutDir!!.listFiles { file ->
+            file.name.startsWith("widget_") && file.name.endsWith(".xml")
+        }.orEmpty()
+        assertTrue("Layout widget tidak ditemukan", widgetLayouts.isNotEmpty())
+        val tagPattern = Regex("<([A-Za-z][A-Za-z0-9_.]*)")
+        widgetLayouts.forEach { file ->
+            tagPattern.findAll(file.readText()).forEach { match ->
+                val tag = match.groupValues[1].substringAfterLast('.')
+                assertTrue(
+                    "${file.name} memakai <$tag> yang tidak didukung RemoteViews",
+                    tag in allowed
+                )
+            }
+        }
+    }
+
+    @Test
     fun proneDelayFilterMatchesOnlyUnpaidBillsWithTwoOrMorePromises() {
         val now = dayMillis(2026, Calendar.DECEMBER, 24, 10)
         val due = dayMillis(2026, Calendar.DECEMBER, 26, 9)

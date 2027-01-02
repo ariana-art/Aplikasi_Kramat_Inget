@@ -481,7 +481,10 @@ private class KramatWidgetReminderFactory(
 
     override fun getLoadingView(): RemoteViews? = null
 
-    override fun getViewTypeCount(): Int = 1
+    // Dua layout baris (Hijau Kramat dan Kertas Terang) adalah dua tipe
+    // view berbeda, supaya launcher tidak memakai ulang baris gaya lama
+    // sesudah pengguna mengganti gaya widget.
+    override fun getViewTypeCount(): Int = 2
 
     override fun getItemId(position: Int): Long =
         reminders.getOrNull(position)?.id?.hashCode()?.toLong() ?: position.toLong()
