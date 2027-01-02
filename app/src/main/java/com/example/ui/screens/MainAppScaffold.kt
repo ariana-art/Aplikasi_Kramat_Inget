@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -289,6 +290,7 @@ fun MainAppScaffold(
     var showMonitoring by rememberSaveable { mutableStateOf(false) }
     var showTransferProof by rememberSaveable { mutableStateOf(false) }
     var showMemberReport by rememberSaveable { mutableStateOf(false) }
+    var showSiKramat by rememberSaveable { mutableStateOf(false) }
     val transferProofViewModel: TransferProofViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
@@ -733,6 +735,19 @@ fun MainAppScaffold(
         else -> "Rp$value"
     }
     val paidBillCount = remember(allBills) { allBills.count { it.effectiveStatus() == BillStatus.PAID } }
+    // Sumber koin Si Kramat: kerja nyata akun aktif saja, hanya dibaca.
+    val paidBillCountByMe = remember(allBills, activeAccount.displayName) {
+        allBills.count {
+            it.effectiveStatus() == BillStatus.PAID &&
+                it.createdBy.trim().equals(activeAccount.displayName.trim(), ignoreCase = true)
+        }
+    }
+    val sentReportCountByMe = remember(memberReports, activeAccount.displayName) {
+        memberReports.count {
+            it.uploadedAtMillis > 0L &&
+                it.createdBy.trim().equals(activeAccount.displayName.trim(), ignoreCase = true)
+        }
+    }
     val homeMenuItems = remember(
         isAdmin,
         activeBillCount,
@@ -856,6 +871,15 @@ fun MainAppScaffold(
                         showAdminChat = false
                         showMemberReport = true
                     }
+                ),
+                HomeMenuIcon(
+                    id = "admin_si_kramat",
+                    label = "Si Kramat",
+                    subtitle = "Rawat maskot, koin dari kerja",
+                    icon = Icons.Filled.Pets,
+                    accentColor = Color(0xFF14532D),
+                    testTag = "nav_si_kramat",
+                    onClick = { showAdminChat = false; showSiKramat = true }
                 )
             )
         } else {
@@ -971,12 +995,21 @@ fun MainAppScaffold(
                     badgeCount = pendingReportCount,
                     testTag = "nav_member_report",
                     onClick = { showMemberReport = true }
+                ),
+                HomeMenuIcon(
+                    id = "gen_si_kramat",
+                    label = "Si Kramat",
+                    subtitle = "Rawat maskot, koin dari kerja",
+                    icon = Icons.Filled.Pets,
+                    accentColor = Color(0xFF14532D),
+                    testTag = "nav_si_kramat",
+                    onClick = { showSiKramat = true }
                 )
             )
         }
     }
 
-    val isOnHome = !showCalculator && !showTransferProof && !showMemberReport && if (isAdmin) (!showAdminChat && adminTab == AdminTab.HOME) else (generalTab == GeneralTab.HOME)
+    val isOnHome = !showCalculator && !showTransferProof && !showMemberReport && !showSiKramat && if (isAdmin) (!showAdminChat && adminTab == AdminTab.HOME) else (generalTab == GeneralTab.HOME)
     val subScreenHeader = when {
         showMonitoring -> "Monitoring Pembiayaan" to "Form kunjungan & arsip monitoring"
         showCalculator -> "Kalkulator Angsuran" to "Simulasi angsuran pinjaman"
@@ -1000,7 +1033,7 @@ fun MainAppScaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            if (!showMonitoring && !showCalculator && !showAdminChat && !showTransferProof && !showMemberReport) {
+            if (!showMonitoring && !showCalculator && !showAdminChat && !showTransferProof && !showMemberReport && !showSiKramat) {
                 FloatingGlassNavBar(modifier = Modifier.testTag("main_bottom_nav")) {
                     if (isAdmin) {
                         BottomNavItem("Beranda", Icons.Filled.Home, adminTab == AdminTab.HOME) {
@@ -1177,6 +1210,7 @@ fun MainAppScaffold(
                         showMonitoring = false
                         showTransferProof = false
                         showMemberReport = false
+                        showSiKramat = false
                         if (isAdmin) {
                             showAdminChat = false
                             viewModel.selectAdminTab(AdminTab.HOME)
@@ -1188,7 +1222,15 @@ fun MainAppScaffold(
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
-                if (showMonitoring) {
+                if (showSiKramat) {
+                    SiKramatScreen(
+                        accountId = activeAccount.id,
+                        accountName = activeAccount.displayName,
+                        paidBillCount = paidBillCountByMe,
+                        sentReportCount = sentReportCountByMe,
+                        onClose = { showSiKramat = false }
+                    )
+                } else if (showMonitoring) {
                     MonitoringScreen(onClose = { showMonitoring = false })
                 } else if (showCalculator) {
                     InstallmentCalculatorScreen()
