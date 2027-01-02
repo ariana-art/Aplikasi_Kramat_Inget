@@ -101,6 +101,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.LocalAccount
+import com.example.data.prefs.AppPrefsStore
 import com.example.data.model.Member
 import com.example.data.model.Rembug
 import com.example.data.model.TransferProof
@@ -142,6 +143,8 @@ fun TransferProofScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    LaunchedEffect(Unit) { AppPrefsStore.ensureLoaded(context) }
+    val appPrefs by AppPrefsStore.state.collectAsStateWithLifecycle()
     val proofs by viewModel.proofs.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
@@ -590,11 +593,13 @@ fun TransferProofScreen(
             }
         }
         val filterLabel = TransferProofPdfExporter.filterLabelFor(selectedPrintDay)
-        val printDocument = remember(printProofs, selectedPrintDay, pdfOptions) {
+        val printDocument = remember(
+            printProofs, selectedPrintDay, pdfOptions, appPrefs.printHeaderName
+        ) {
             TransferProofPdfExporter.documentFor(
                 printProofs,
                 "Tanggal transaksi ${formatShortDate(selectedPrintDay)}",
-                pdfOptions
+                pdfOptions.copy(headerSubtitle = appPrefs.printHeaderName)
             )
         }
         fun generatePdf(
@@ -602,12 +607,15 @@ fun TransferProofScreen(
             onReady: (File) -> Unit
         ) {
             if (isGeneratingPdf) return
-            pdfOptions = opts
+            val printOpts = opts.copy(headerSubtitle = appPrefs.printHeaderName)
+            pdfOptions = printOpts
             isGeneratingPdf = true
             scope.launch {
                 val file = withContext(Dispatchers.IO) {
                     runCatching {
-                        TransferProofPdfExporter.buildPdf(context, printProofs, filterLabel, opts)
+                        TransferProofPdfExporter.buildPdf(
+                            context, printProofs, filterLabel, printOpts
+                        )
                     }.getOrNull()
                 }
                 isGeneratingPdf = false

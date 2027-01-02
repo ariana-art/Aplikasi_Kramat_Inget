@@ -258,6 +258,9 @@ object WhatsAppTemplateDefaults {
     )
 }
 
+/** Nama kop bawaan hasil cetak rekap, dipakai bila petugas belum menggantinya. */
+const val DEFAULT_PRINT_HEADER_NAME = "Koperasi Kramat Inget"
+
 data class AppPrefs(
     val themePalette: AppThemePalette = AppThemePalette.MINT_TEAL,
     /** Warna pilihan sendiri (ARGB) untuk palet CUSTOM. */
@@ -310,7 +313,9 @@ data class AppPrefs(
     val photoSizePreset: PhotoSizePreset = PhotoSizePreset.SEDANG,
     val photoAspectRatio: PhotoAspectRatio = PhotoAspectRatio.R34,
     /** Mode Lapangan: teks lebih besar untuk di bawah matahari. */
-    val lapanganMode: Boolean = false
+    val lapanganMode: Boolean = false,
+    /** Nama kop di hasil cetak rekap transfer dan rekap foto anggota. */
+    val printHeaderName: String = DEFAULT_PRINT_HEADER_NAME
 )
 
 object AppPrefsStore {
@@ -362,6 +367,7 @@ object AppPrefsStore {
     private const val KEY_PHOTO_SIZE_PRESET = "photo_size_preset"
     private const val KEY_PHOTO_ASPECT_RATIO = "photo_aspect_ratio"
     private const val KEY_LAPANGAN_MODE = "lapangan_mode"
+    private const val KEY_PRINT_HEADER_NAME = "print_header_name"
     private const val KEY_VISUAL_V231 = "visual_mockup_v231_applied"
     private const val KEY_VISUAL_V236 = "visual_referensi_v236_applied"
 
@@ -422,7 +428,9 @@ object AppPrefsStore {
                 wmTheme = sp.getString(KEY_WM_THEME, "KLASIK").orEmpty().ifBlank { "KLASIK" },
                 photoSizePreset = PhotoSizePreset.fromRaw(sp.getString(KEY_PHOTO_SIZE_PRESET, null)),
                 photoAspectRatio = PhotoAspectRatio.fromRaw(sp.getString(KEY_PHOTO_ASPECT_RATIO, null)),
-                lapanganMode = sp.getBoolean(KEY_LAPANGAN_MODE, false)
+                lapanganMode = sp.getBoolean(KEY_LAPANGAN_MODE, false),
+                printHeaderName = sp.getString(KEY_PRINT_HEADER_NAME, DEFAULT_PRINT_HEADER_NAME)
+                    .orEmpty().trim().ifBlank { DEFAULT_PRINT_HEADER_NAME }
             )
             // Migrasi visual v2.31.0 (sekali jalan): terapkan identitas
             // mockup Hijau Kramat + emas dan font Plus Jakarta. Pengguna
@@ -470,7 +478,9 @@ object AppPrefsStore {
             waTemplate = cleanTemplate,
             bgSyncIntervalMinutes = updated.bgSyncIntervalMinutes.coerceIn(15L, 120L),
             adminBroadcastIntervalHours = updated.adminBroadcastIntervalHours.coerceIn(1L, 24L),
-            wmScale = updated.wmScale.coerceIn(0.6f, 1.8f)
+            wmScale = updated.wmScale.coerceIn(0.6f, 1.8f),
+            printHeaderName = updated.printHeaderName.trim()
+                .ifBlank { DEFAULT_PRINT_HEADER_NAME }
         )
         val sp = context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         sp.edit()
@@ -521,6 +531,7 @@ object AppPrefsStore {
             .putString(KEY_PHOTO_SIZE_PRESET, normalized.photoSizePreset.name)
             .putString(KEY_PHOTO_ASPECT_RATIO, normalized.photoAspectRatio.name)
             .putBoolean(KEY_LAPANGAN_MODE, normalized.lapanganMode)
+            .putString(KEY_PRINT_HEADER_NAME, normalized.printHeaderName)
             .apply()
         _state.value = normalized
         return normalized

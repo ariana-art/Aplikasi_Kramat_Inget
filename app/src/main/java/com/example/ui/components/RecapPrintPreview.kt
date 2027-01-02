@@ -144,7 +144,7 @@ private fun HijauPreview(
                     color = Color(0xFF17211B)
                 )
                 Text(
-                    text = "Kramat Inget · ${document.dateText}",
+                    text = "${document.headerName.trim().ifBlank { "Koperasi Kramat Inget" }} · ${document.dateText}",
                     fontSize = 11.sp,
                     color = Color(0xFF4B5A50)
                 )
@@ -269,7 +269,7 @@ private fun BukuKasPreview(
             .padding(18.dp)
     ) {
         Text(
-            "KOPERASI KRAMAT INGET",
+            document.headerName.trim().ifBlank { "Koperasi Kramat Inget" }.uppercase(),
             fontFamily = FontFamily.Serif,
             fontSize = 11.sp,
             color = ink,
@@ -405,7 +405,12 @@ private fun KartuPreview(
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("KRAMAT INGET", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF525252))
+                Text(
+                    document.headerName.trim().ifBlank { "Koperasi Kramat Inget" }.uppercase(),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF525252)
+                )
                 Text(
                     document.title.lowercase().replaceFirstChar { it.uppercase() },
                     fontSize = 20.sp,
@@ -506,7 +511,12 @@ private fun ArsipPreview(
                 .background(biru)
                 .padding(12.dp)
         ) {
-            Text("KRAMAT INGET", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB9CBE0))
+            Text(
+                document.headerName.trim().ifBlank { "Koperasi Kramat Inget" }.uppercase(),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFB9CBE0)
+            )
             Spacer(Modifier.height(8.dp))
             document.title.lowercase().replaceFirstChar { it.uppercase() }
                 .split(" ").forEach { word ->

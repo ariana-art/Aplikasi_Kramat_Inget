@@ -26,7 +26,7 @@ object MemberReportPdfExporter {
 
     data class Options(
         val headerTitle: String = "REKAP FOTO ANGGOTA",
-        val headerSubtitle: String = "Kramat Inget",
+        val headerSubtitle: String = "Koperasi Kramat Inget",
         val footerNote: String = "Dicetak dari Aplikasi Kramat Inget",
         val includePhotos: Boolean = true,
         val landscape: Boolean = false,
@@ -89,6 +89,8 @@ object MemberReportPdfExporter {
         }
         return RecapPrintDocument(
             title = options.headerTitle.ifBlank { "REKAP FOTO ANGGOTA" },
+            headerName = options.headerSubtitle.trim()
+                .ifBlank { "Koperasi Kramat Inget" },
             dateText = dateText,
             countText = "${reports.size} report",
             totalText = null,
