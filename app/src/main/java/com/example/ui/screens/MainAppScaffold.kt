@@ -748,6 +748,19 @@ fun MainAppScaffold(
                 it.createdBy.trim().equals(activeAccount.displayName.trim(), ignoreCase = true)
         }
     }
+    val paidTodayCountByMe = remember(allBills, activeAccount.displayName, todayStartMillis) {
+        allBills.count {
+            it.effectiveStatus() == BillStatus.PAID &&
+                (it.paidAtMillis ?: 0L) >= todayStartMillis &&
+                it.createdBy.trim().equals(activeAccount.displayName.trim(), ignoreCase = true)
+        }
+    }
+    val sentReportTodayCountByMe = remember(memberReports, activeAccount.displayName, todayStartMillis) {
+        memberReports.count {
+            it.uploadedAtMillis >= todayStartMillis &&
+                it.createdBy.trim().equals(activeAccount.displayName.trim(), ignoreCase = true)
+        }
+    }
     val homeMenuItems = remember(
         isAdmin,
         activeBillCount,
@@ -1228,6 +1241,8 @@ fun MainAppScaffold(
                         accountName = activeAccount.displayName,
                         paidBillCount = paidBillCountByMe,
                         sentReportCount = sentReportCountByMe,
+                        paidTodayCount = paidTodayCountByMe,
+                        sentReportTodayCount = sentReportTodayCountByMe,
                         onClose = { showSiKramat = false }
                     )
                 } else if (showMonitoring) {

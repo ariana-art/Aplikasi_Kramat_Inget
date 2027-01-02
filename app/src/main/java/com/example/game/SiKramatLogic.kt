@@ -20,13 +20,23 @@ data class SiKramatState(
     val lastMillis: Long = 0L,
     val spentCoins: Int = 0,
     val miniGameCoins: Int = 0,
-    val ownedItems: Set<String> = setOf("kopiah_hijau", "warna_kuning", "ruang_pagi"),
+    val ownedItems: Set<String> = setOf(
+        "kopiah_hijau", "warna_kuning", "ruang_pagi", "busana_biasa", "mainan_tidak_ada"
+    ),
     val hatId: String = "kopiah_hijau",
     val outfitId: String = "warna_kuning",
-    val roomId: String = "ruang_pagi"
+    val roomId: String = "ruang_pagi",
+    val clothingId: String = "busana_biasa",
+    val toyId: String = "mainan_tidak_ada",
+    /** false berarti ruangan mengikuti jam HP, pilihan toko belum mengunci. */
+    val roomChosen: Boolean = false,
+    val missionCoins: Int = 0,
+    val missionDate: String = "",
+    val missionsDone: Set<String> = emptySet(),
+    val totalPlays: Int = 0
 )
 
-enum class SiKramatItemKind { TOPI, PAKAIAN, RUANGAN, MAKANAN }
+enum class SiKramatItemKind { TOPI, PAKAIAN, BUSANA, RUANGAN, MAINAN, MAKANAN }
 
 data class SiKramatItem(
     val id: String,
@@ -52,20 +62,33 @@ object SiKramatLogic {
         SiKramatItem("warna_biru", "Biru Samudra", SiKramatItemKind.PAKAIAN, 70, "Biru dalam yang tenang"),
         SiKramatItem("warna_merah", "Merah Bata", SiKramatItemKind.PAKAIAN, 90, "Merah tanah yang tegas"),
         SiKramatItem("warna_ungu", "Ungu Anggur", SiKramatItemKind.PAKAIAN, 120, "Ungu tua yang teduh"),
+        SiKramatItem("busana_biasa", "Tanpa Pakaian", SiKramatItemKind.BUSANA, 0, "Badan polos seperti semula"),
+        SiKramatItem("sarung", "Sarung Kotak", SiKramatItemKind.BUSANA, 90, "Sarung hijau kotak, siap rembug"),
+        SiKramatItem("jaket_petugas", "Jaket Petugas", SiKramatItemKind.BUSANA, 130, "Jaket lapangan warna hijau"),
+        SiKramatItem("baju_koko", "Baju Koko", SiKramatItemKind.BUSANA, 110, "Putih bersih untuk pengajian"),
         SiKramatItem("ruang_pagi", "Ruang Pagi", SiKramatItemKind.RUANGAN, 0, "Dinding biru muda, lantai kayu"),
         SiKramatItem("ruang_senja", "Ruang Senja", SiKramatItemKind.RUANGAN, 80, "Hangat menjelang Maghrib"),
         SiKramatItem("ruang_taman", "Taman Rembug", SiKramatItemKind.RUANGAN, 150, "Hijau seperti halaman rembug"),
         SiKramatItem("ruang_malam", "Ruang Malam", SiKramatItemKind.RUANGAN, 100, "Teduh dengan bintang"),
+        SiKramatItem("mainan_tidak_ada", "Tanpa Mainan", SiKramatItemKind.MAINAN, 0, "Ruangan kosong seperti semula"),
+        SiKramatItem("bola", "Bola Rembug", SiKramatItemKind.MAINAN, 60, "Bola merah di pojok ruangan"),
+        SiKramatItem("tanaman", "Tanaman Pot", SiKramatItemKind.MAINAN, 70, "Daun hijau bikin ruangan adem"),
         SiKramatItem("jajan_spesial", "Jajan Spesial", SiKramatItemKind.MAKANAN, 5, "Kenyang naik banyak, sekali makan")
     )
 
     fun itemById(id: String): SiKramatItem? = shopItems.firstOrNull { it.id == id }
 
     /** Total koin yang pernah diperoleh dari kerja nyata dan mini game. */
-    fun earnedCoins(paidBillCount: Int, sentReportCount: Int, miniGameCoins: Int): Int =
+    fun earnedCoins(
+        paidBillCount: Int,
+        sentReportCount: Int,
+        miniGameCoins: Int,
+        missionCoins: Int = 0
+    ): Int =
         paidBillCount.coerceAtLeast(0) * COINS_PER_PAID_BILL +
             sentReportCount.coerceAtLeast(0) * COINS_PER_SENT_REPORT +
-            miniGameCoins.coerceAtLeast(0)
+            miniGameCoins.coerceAtLeast(0) +
+            missionCoins.coerceAtLeast(0)
 
     fun coinBalance(earned: Int, spent: Int): Int = (earned - spent).coerceAtLeast(0)
 
@@ -109,6 +132,7 @@ object SiKramatLogic {
 
     /** Selesai mini game: skor jadi koin sekali, tidak dobel. */
     fun finishMiniGame(state: SiKramatState, score: Int): SiKramatState = state.copy(
+        totalPlays = state.totalPlays + 1,
         miniGameCoins = state.miniGameCoins + score.coerceAtLeast(0),
         kesenangan = up(state.kesenangan, 20),
         kenyang = up(state.kenyang, 8),
@@ -137,9 +161,110 @@ object SiKramatLogic {
         return when (item.kind) {
             SiKramatItemKind.TOPI -> bought.copy(hatId = item.id)
             SiKramatItemKind.PAKAIAN -> bought.copy(outfitId = item.id)
-            SiKramatItemKind.RUANGAN -> bought.copy(roomId = item.id)
+            SiKramatItemKind.BUSANA -> bought.copy(clothingId = item.id)
+            SiKramatItemKind.MAINAN -> bought.copy(toyId = item.id)
+            SiKramatItemKind.RUANGAN -> bought.copy(roomId = item.id, roomChosen = true)
             SiKramatItemKind.MAKANAN -> bought
         }
+    }
+
+    data class Mission(val id: String, val label: String, val reward: Int)
+
+    val dailyMissions: List<Mission> = listOf(
+        Mission("misi_makan", "Beri makan sekali", 3),
+        Mission("misi_main", "Main ketuk makanan sekali", 5),
+        Mission("misi_report", "1 report terkirim hari ini", 5),
+        Mission("misi_lunas", "1 tagihan lunas hari ini", 5)
+    )
+
+    /**
+     * Selesaikan misi harian. Hadiah hanya sekali per hari per misi:
+     * tanggal dan daftar selesai tersimpan, memanggil lagi tidak dobel.
+     */
+    fun completeMission(state: SiKramatState, missionId: String, today: String): SiKramatState {
+        val mission = dailyMissions.firstOrNull { it.id == missionId } ?: return state
+        val doneToday = if (state.missionDate == today) state.missionsDone else emptySet()
+        if (missionId in doneToday) {
+            return if (state.missionDate == today) state
+            else state.copy(missionDate = today, missionsDone = doneToday)
+        }
+        return state.copy(
+            missionDate = today,
+            missionsDone = doneToday + missionId,
+            missionCoins = state.missionCoins + mission.reward
+        )
+    }
+
+    fun missionsDoneOn(state: SiKramatState, today: String): Set<String> =
+        if (state.missionDate == today) state.missionsDone else emptySet()
+
+    /**
+     * Ruangan yang tampil. Pilihan toko menang; bila belum pernah memilih,
+     * suasana mengikuti jam HP.
+     */
+    fun effectiveRoomId(state: SiKramatState, hour: Int): String {
+        if (state.roomChosen) return state.roomId
+        return when (hour) {
+            in 5..10 -> "ruang_pagi"
+            in 11..15 -> "ruang_siang"
+            in 16..18 -> "ruang_senja"
+            else -> "ruang_malam"
+        }
+    }
+
+    /** Pesan balon berganti mengikuti keadaan dan waktu, tidak itu-itu saja. */
+    fun ambientMessage(state: SiKramatState, hour: Int, seed: Int): String {
+        val options = when (mood(state)) {
+            "lapar" -> listOf(
+                "Perutku bunyi. Ada jajan tidak?",
+                "Lapar nih. Makan dulu yuk.",
+                "Kalau kenyang, aku semangat nemenin rembug."
+            )
+            "kotor" -> listOf(
+                "Badanku lengket habis keliling desa. Mandi yuk.",
+                "Debunya nempel semua. Siram aku dong."
+            )
+            "ngantuk" -> listOf(
+                "Mataku berat. Tidur sebentar ya.",
+                "Ngantuk. Besok kita keliling lagi."
+            )
+            "bosan" -> listOf(
+                "Sepi nih. Main ketuk makanan yuk.",
+                "Ajak aku main, biar tidak ngantuk."
+            )
+            else -> when (hour) {
+                in 4..10 -> listOf(
+                    "Pagi. Semangat keliling rembug hari ini.",
+                    "Sudah sarapan belum? Aku sudah kenyang.",
+                    "Pagi yang cerah. Siapa yang mau ditagih duluan?"
+                )
+                in 11..15 -> listOf(
+                    "Siang, panas ya. Istirahat sebentar tidak apa-apa.",
+                    "Sudah Dzuhur belum? Jangan lupa shalat.",
+                    "Kerja terus. Aku temani dari sini."
+                )
+                in 16..18 -> listOf(
+                    "Sore. Hasil hari ini bagaimana?",
+                    "Sebentar lagi Maghrib. Pulang hati-hati ya."
+                )
+                else -> listOf(
+                    "Malam. Istirahat yang cukup ya.",
+                    "Sudah malam, besok kita lanjut lagi.",
+                    "Terima kasih sudah merawat aku hari ini."
+                )
+            }
+        }
+        return options[((seed % options.size) + options.size) % options.size]
+    }
+
+    /** Lencana koleksi ringkas dari capaian nyata. */
+    fun badges(state: SiKramatState, level: Int): List<String> = buildList {
+        if (level >= 2) add("Level $level")
+        if (state.totalPlays >= 1) add("Main ${state.totalPlays} kali")
+        if (state.totalPlays >= 10) add("Rajin main")
+        val owned = state.ownedItems.size
+        if (owned > 5) add("Koleksi $owned barang")
+        if (state.missionCoins > 0) add("Misi ${state.missionCoins} koin")
     }
 
     /** Suasana hati dari status terendah, untuk ekspresi dan pesan. */
