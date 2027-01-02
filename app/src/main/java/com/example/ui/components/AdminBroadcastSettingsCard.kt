@@ -15,15 +15,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,13 +72,7 @@ fun AdminBroadcastSettingsCard(
                 adminBroadcastMessage = text
             )
         }
-        val anyAuto = appPrefs.broadcastHaditsEnabled || appPrefs.broadcastAdzanEnabled ||
-            appPrefs.broadcastSahurEnabled || appPrefs.broadcastJatuhTempoEnabled
-        if ((enabled && text.isNotBlank()) || anyAuto) {
-            AdminBroadcastWorker.schedule(context, hours)
-        } else {
-            AdminBroadcastWorker.cancel(context)
-        }
+        AdminBroadcastWorker.scheduleAll(context, forceDailyReplace = true)
     }
 
     Card3D(
@@ -147,14 +146,6 @@ fun AdminBroadcastSettingsCard(
                 Switch(
                     checked = appPrefs.adminBroadcastEnabled,
                     onCheckedChange = { enabled ->
-                        if (enabled && message.isBlank()) {
-                            Toast.makeText(
-                                context,
-                                "Isi pesan dulu sebelum mengaktifkan.",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                            return@Switch
-                        }
                         persistAndReschedule(enabled, intervalHours, message)
                     },
                     modifier = Modifier.testTag("toggle_admin_broadcast")
@@ -166,25 +157,70 @@ fun AdminBroadcastSettingsCard(
                 text = "Pesan otomatis (bisa aktif semua)",
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
             )
-            BroadcastToggleRow("Kata pengingat hadits", "Bergilir tiap pengiriman", appPrefs.broadcastHaditsEnabled, "toggle_broadcast_hadits") { v ->
-                AppPrefsStore.update(context) { it.copy(broadcastHaditsEnabled = v) }
-                if (v) AdminBroadcastWorker.schedule(context, intervalHours)
-            }
-            BroadcastToggleRow("Pengingat adzan", "Waktu shalat berikutnya (perkiraan Lebak)", appPrefs.broadcastAdzanEnabled, "toggle_broadcast_adzan") { v ->
-                AppPrefsStore.update(context) { it.copy(broadcastAdzanEnabled = v) }
-                if (v) AdminBroadcastWorker.schedule(context, intervalHours)
-            }
-            BroadcastToggleRow("Pengingat sahur", "Sahur & berbuka, khusus Ramadan", appPrefs.broadcastSahurEnabled, "toggle_broadcast_sahur") { v ->
-                AppPrefsStore.update(context) { it.copy(broadcastSahurEnabled = v) }
-                if (v) AdminBroadcastWorker.schedule(context, intervalHours)
-            }
-            BroadcastToggleRow("⏰ Cek pengingat jatuh tempo", "Jumlah jatuh tempo & lewat tempo hari ini", appPrefs.broadcastJatuhTempoEnabled, "toggle_broadcast_jatuh_tempo") { v ->
-                AppPrefsStore.update(context) { it.copy(broadcastJatuhTempoEnabled = v) }
-                if (v) AdminBroadcastWorker.schedule(context, intervalHours)
-            }
+            Text(
+                text = if (appPrefs.adminBroadcastEnabled) {
+                    "Tiap pesan aktif dikirim sekali sehari pada jamnya. Ketuk jam untuk mengubah."
+                } else {
+                    "Saklar \u201cKirim berkala otomatis\u201d di atas masih mati, jadi pesan otomatis belum dikirim. Jam tetap bisa diatur dulu."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            BroadcastToggleRow(
+                "Kata pengingat hadits", "Bergilir tiap pengiriman",
+                appPrefs.broadcastHaditsEnabled, appPrefs.broadcastHaditsTimeMinutes,
+                "toggle_broadcast_hadits",
+                onChange = { v ->
+                    AppPrefsStore.update(context) { it.copy(broadcastHaditsEnabled = v) }
+                    AdminBroadcastWorker.scheduleAll(context, forceDailyReplace = true)
+                },
+                onTimeChange = { minutes ->
+                    AppPrefsStore.update(context) { it.copy(broadcastHaditsTimeMinutes = minutes) }
+                    AdminBroadcastWorker.scheduleAll(context, forceDailyReplace = true)
+                }
+            )
+            BroadcastToggleRow(
+                "Pengingat adzan", "Waktu shalat berikutnya (perkiraan Lebak)",
+                appPrefs.broadcastAdzanEnabled, appPrefs.broadcastAdzanTimeMinutes,
+                "toggle_broadcast_adzan",
+                onChange = { v ->
+                    AppPrefsStore.update(context) { it.copy(broadcastAdzanEnabled = v) }
+                    AdminBroadcastWorker.scheduleAll(context, forceDailyReplace = true)
+                },
+                onTimeChange = { minutes ->
+                    AppPrefsStore.update(context) { it.copy(broadcastAdzanTimeMinutes = minutes) }
+                    AdminBroadcastWorker.scheduleAll(context, forceDailyReplace = true)
+                }
+            )
+            BroadcastToggleRow(
+                "Pengingat sahur", "Sahur & berbuka, khusus Ramadan",
+                appPrefs.broadcastSahurEnabled, appPrefs.broadcastSahurTimeMinutes,
+                "toggle_broadcast_sahur",
+                onChange = { v ->
+                    AppPrefsStore.update(context) { it.copy(broadcastSahurEnabled = v) }
+                    AdminBroadcastWorker.scheduleAll(context, forceDailyReplace = true)
+                },
+                onTimeChange = { minutes ->
+                    AppPrefsStore.update(context) { it.copy(broadcastSahurTimeMinutes = minutes) }
+                    AdminBroadcastWorker.scheduleAll(context, forceDailyReplace = true)
+                }
+            )
+            BroadcastToggleRow(
+                "⏰ Cek pengingat jatuh tempo", "Jumlah jatuh tempo & lewat tempo hari ini",
+                appPrefs.broadcastJatuhTempoEnabled, appPrefs.broadcastJatuhTempoTimeMinutes,
+                "toggle_broadcast_jatuh_tempo",
+                onChange = { v ->
+                    AppPrefsStore.update(context) { it.copy(broadcastJatuhTempoEnabled = v) }
+                    AdminBroadcastWorker.scheduleAll(context, forceDailyReplace = true)
+                },
+                onTimeChange = { minutes ->
+                    AppPrefsStore.update(context) { it.copy(broadcastJatuhTempoTimeMinutes = minutes) }
+                    AdminBroadcastWorker.scheduleAll(context, forceDailyReplace = true)
+                }
+            )
 
             Text(
-                text = "Interval pengiriman",
+                text = "Interval pesan manual berkala",
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -205,6 +241,12 @@ fun AdminBroadcastSettingsCard(
                 }
             }
 
+            Text(
+                text = "Interval ini hanya untuk isi pesan manual di atas. Pesan otomatis mengikuti jamnya masing-masing.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             Surface(
                 color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(12.dp),
@@ -223,9 +265,9 @@ fun AdminBroadcastSettingsCard(
                     )
                     Text(
                         text = if (appPrefs.adminBroadcastEnabled) {
-                            "Pesan berkala aktif setiap ${appPrefs.adminBroadcastIntervalHours} jam."
+                            "Kirim berkala otomatis aktif. Pesan otomatis jalan pada jamnya, pesan manual tiap ${appPrefs.adminBroadcastIntervalHours} jam."
                         } else {
-                            "Pesan berkala nonaktif. Tombol kirim manual tetap bisa dipakai."
+                            "Kirim berkala otomatis nonaktif, pesan otomatis tidak dikirim. Tombol Kirim Sekarang tetap bisa dipakai."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onTertiaryContainer
@@ -275,9 +317,9 @@ fun AdminBroadcastSettingsCard(
                     onClick = {
                         message = ""
                         AppPrefsStore.update(context) {
-                            it.copy(adminBroadcastMessage = "", adminBroadcastEnabled = false)
+                            it.copy(adminBroadcastMessage = "")
                         }
-                        AdminBroadcastWorker.cancel(context)
+                        AdminBroadcastWorker.scheduleAll(context, forceDailyReplace = true)
                     },
                     modifier = Modifier.testTag("admin_broadcast_clear_button")
                 ) {
@@ -294,23 +336,65 @@ fun AdminBroadcastSettingsCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BroadcastToggleRow(
     title: String,
     subtitle: String,
     checked: Boolean,
+    timeMinutes: Int,
     testTag: String,
-    onChange: (Boolean) -> Unit
+    onChange: (Boolean) -> Unit,
+    onTimeChange: (Int) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    val timeText = "%02d:%02d".format(timeMinutes / 60, timeMinutes % 60)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.testTag(testTag))
         }
-        Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.testTag(testTag))
+        OutlinedButton(
+            onClick = { showTimePicker = true },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.height(44.dp).testTag("${testTag}_time")
+        ) {
+            Text("Dikirim jam $timeText")
+        }
+    }
+    if (showTimePicker) {
+        val timeState = rememberTimePickerState(
+            initialHour = timeMinutes / 60,
+            initialMinute = timeMinutes % 60,
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Jam kirim $title") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    TimePicker(state = timeState)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onTimeChange(timeState.hour * 60 + timeState.minute)
+                    showTimePicker = false
+                }) { Text("Simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) { Text("Batal") }
+            }
+        )
     }
 }
