@@ -93,6 +93,7 @@ import com.example.ui.components.NotificationTestSettingsCard
 import com.example.ui.components.OnlineSyncSettingsCard
 import com.example.ui.components.Pill3D
 import com.example.ui.components.PrintHeaderSettingsCard
+import com.example.ui.components.WidgetStyleSettingsCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.TagihKuSearchBar
 import com.example.ui.components.ThemePickerCard
@@ -341,6 +342,7 @@ fun GeneralReminderHomeScreen(
 private enum class AccountSettingSheet {
     THEME,
     PRINT_HEADER,
+    WIDGET_STYLE,
     SYNC,
     REMINDER,
     WHATSAPP,
@@ -548,6 +550,23 @@ fun GeneralAccountScreen(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                     )
+                    run {
+                        val widgetPrefs by com.example.data.prefs.AppPrefsStore.state
+                            .collectAsStateWithLifecycle()
+                        SettingsListRow(
+                            icon = Icons.Filled.Palette,
+                            iconTint = MaterialTheme.colorScheme.primary,
+                            iconContainer = MaterialTheme.colorScheme.primaryContainer,
+                            title = "Gaya Widget",
+                            subtitle = widgetPrefs.widgetStyle.label,
+                            onClick = { activeSheet = AccountSettingSheet.WIDGET_STYLE },
+                            modifier = Modifier.testTag("settings_row_widget_style")
+                        )
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
                     SettingsListRow(
                         icon = Icons.Filled.CloudSync,
                         iconTint = MaterialTheme.colorScheme.primary,
@@ -681,6 +700,9 @@ fun GeneralAccountScreen(
                     }
                     AccountSettingSheet.PRINT_HEADER -> {
                         PrintHeaderSettingsCard()
+                    }
+                    AccountSettingSheet.WIDGET_STYLE -> {
+                        WidgetStyleSettingsCard()
                     }
                     AccountSettingSheet.SYNC -> {
                         UpdateDataCard(

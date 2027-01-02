@@ -214,6 +214,11 @@ fun DatabaseScreen(
             com.example.ui.components.PrintHeaderSettingsCard()
         }
 
+        // Gaya widget layar utama
+        item {
+            com.example.ui.components.WidgetStyleSettingsCard()
+        }
+
         // Admin-only: background kartu sapaan Beranda
         item {
             com.example.ui.components.HomeCardStyleCard()

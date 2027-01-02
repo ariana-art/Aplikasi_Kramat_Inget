@@ -10,6 +10,7 @@ import com.example.ui.components.performGlobalSearch
 import com.example.ui.viewmodel.BillFilter
 import com.example.ui.viewmodel.DateRangeFilter
 import com.example.widget.computeWidgetSummary
+import com.example.widget.selectWidgetUrgentBills
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -113,6 +114,42 @@ class NewFeaturesUnitTest {
         assertEquals(0, loggedOutSummary.totalActiveCount)
         assertEquals(0, loggedOutSummary.todayCount)
         assertEquals(0, loggedOutSummary.overdueCount)
+    }
+
+    @Test
+    fun widgetUrgentBillsOverdueFirstOldestFirstMaxThree() {
+        val now = dayMillis(2027, Calendar.JANUARY, 2, 11)
+        val bills = listOf(
+            sampleBill("today", "Hari Ini", dueMillis = dayMillis(2027, Calendar.JANUARY, 2, 14)),
+            sampleBill("late1", "Lewat Sehari", dueMillis = dayMillis(2027, Calendar.JANUARY, 1, 8)),
+            sampleBill("late4", "Lewat Empat Hari", dueMillis = dayMillis(2026, Calendar.DECEMBER, 29, 14)),
+            sampleBill("late2", "Lewat Dua Hari", dueMillis = dayMillis(2026, Calendar.DECEMBER, 31, 8)),
+            sampleBill("future", "Besok", dueMillis = dayMillis(2027, Calendar.JANUARY, 3, 8))
+        )
+        val urgent = selectWidgetUrgentBills(bills, activeAccountName = "Budi", nowMillis = now)
+        assertEquals(listOf("late4", "late2", "late1"), urgent.map { it.id })
+
+        val summary = computeWidgetSummary(bills, emptyList(), nowMillis = now, activeAccountName = "Budi")
+        assertEquals(3, summary.overdueCount)
+        assertTrue(summary.oldestOverdueText.contains("29 Des"))
+        assertTrue(summary.outstandingNoteText.isNotBlank())
+        assertTrue(summary.dateText.isNotBlank())
+    }
+
+    @Test
+    fun widgetOutstandingNoteHiddenWhenAmountsEmpty() {
+        val now = dayMillis(2027, Calendar.JANUARY, 2, 11)
+        val bills = listOf(
+            sampleBill(
+                "zero",
+                "Tanpa Nominal",
+                dueMillis = dayMillis(2027, Calendar.JANUARY, 1, 8),
+                amount = 0L
+            )
+        )
+        val summary = computeWidgetSummary(bills, emptyList(), nowMillis = now, activeAccountName = "Budi")
+        assertEquals(1, summary.totalActiveCount)
+        assertEquals("", summary.outstandingNoteText)
     }
 
     @Test

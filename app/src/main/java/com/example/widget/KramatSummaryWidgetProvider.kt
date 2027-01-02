@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.view.View
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.example.MainActivity
@@ -22,6 +23,8 @@ import com.example.data.model.Rembug
 import com.example.data.model.computeNextRembugMeetingMillis
 import com.example.data.model.formatRupiah
 import com.example.data.model.formatShortDate
+import com.example.data.prefs.AppPrefsStore
+import com.example.data.prefs.WidgetStyle
 import com.example.notifications.BackgroundSyncWorker
 import com.example.notifications.ReminderScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +44,13 @@ data class WidgetSummaryData(
     val nextRembugSchedule: String,
     val updatedAtText: String,
     val outstandingAmountText: String = "Rp 0",
-    val activeCountLabel: String = "0 aktif"
+    val activeCountLabel: String = "0 aktif",
+    /** Tanggal hari ini, mis. "Sabtu, 2 Jan". */
+    val dateText: String = "",
+    /** "Paling lama lewat sejak 29 Des", kosong bila tidak ada yang lewat. */
+    val oldestOverdueText: String = "",
+    /** Keterangan total sisa, hanya diisi bila nominalnya benar ada. */
+    val outstandingNoteText: String = ""
 )
 
 /**
@@ -85,8 +94,22 @@ fun computeWidgetSummary(
         nowMillis = nowMillis
     )
     val todayCount = activeBills.count { it.isDueToday(nowMillis) }
-    val overdueCount = activeBills.count { it.effectiveStatus(nowMillis) == BillStatus.OVERDUE }
+    val overdueBills = activeBills.filter { it.effectiveStatus(nowMillis) == BillStatus.OVERDUE }
+    val overdueCount = overdueBills.size
     val outstandingAmount = activeBills.sumOf { if (it.amount > 0L) it.amount else 0L }
+    val localeId = Locale.forLanguageTag("id-ID")
+    val oldestOverdueText = overdueBills.minByOrNull { it.dueDateMillis }?.let { oldest ->
+        val date = SimpleDateFormat("d MMM", localeId).format(Date(oldest.dueDateMillis))
+        "Paling lama lewat sejak $date"
+    }.orEmpty()
+    // Angka Rp hanya tampil bila nominalnya benar ada, supaya tidak
+    // muncul "Rp 0" padahal masih ada tagihan aktif.
+    val outstandingNoteText = if (outstandingAmount > 0L) {
+        "Total sisa tagihan ${formatRupiah(outstandingAmount)}"
+    } else {
+        ""
+    }
+    val dateText = SimpleDateFormat("EEEE, d MMM", localeId).format(Date(nowMillis))
 
     val candidateRembugs = rembugList.filter { it.reminderEnabled }.ifEmpty { rembugList }
     val nearestRembug = candidateRembugs
@@ -122,8 +145,38 @@ fun computeWidgetSummary(
         nextRembugSchedule = rembugSchedule,
         updatedAtText = timeFmt.format(Date(nowMillis)),
         outstandingAmountText = formatRupiah(outstandingAmount),
-        activeCountLabel = "${activeBills.size} aktif"
+        activeCountLabel = "${activeBills.size} aktif",
+        dateText = dateText,
+        oldestOverdueText = oldestOverdueText,
+        outstandingNoteText = outstandingNoteText
     )
+}
+
+/**
+ * Tagihan paling mendesak untuk daftar widget: yang lewat tempo dulu
+ * (paling lama di atas), lalu yang jatuh tempo hari ini. Maksimal
+ * [limit] baris supaya widget tetap ringkas.
+ */
+fun selectWidgetUrgentBills(
+    bills: List<Bill>,
+    activeAccountName: String?,
+    nowMillis: Long = System.currentTimeMillis(),
+    limit: Int = 3
+): List<Bill> {
+    val activeBills = filterWidgetBillsForAccount(
+        bills = bills,
+        activeAccountName = activeAccountName,
+        nowMillis = nowMillis
+    )
+    val overdue = activeBills
+        .filter { it.effectiveStatus(nowMillis) == BillStatus.OVERDUE }
+        .sortedBy { it.dueDateMillis }
+    val today = activeBills
+        .filter {
+            it.effectiveStatus(nowMillis) != BillStatus.OVERDUE && it.isDueToday(nowMillis)
+        }
+        .sortedBy { it.dueDateMillis }
+    return (overdue + today).take(limit)
 }
 
 object KramatWidgetUpdater {
@@ -186,8 +239,10 @@ object KramatWidgetUpdater {
             )
         }
 
+        val style = runCatching { AppPrefsStore.ensureLoaded(appCtx).widgetStyle }
+            .getOrDefault(WidgetStyle.HIJAU_KRAMAT)
         widgetIds.forEach { widgetId ->
-            val views = buildRemoteViews(appCtx, widgetId, summary)
+            val views = buildRemoteViews(appCtx, widgetId, summary, style)
             runCatching { manager.updateAppWidget(widgetId, views) }
         }
         runCatching {
@@ -198,17 +253,33 @@ object KramatWidgetUpdater {
     private fun buildRemoteViews(
         context: Context,
         widgetId: Int,
-        summary: WidgetSummaryData
+        summary: WidgetSummaryData,
+        style: WidgetStyle
     ): RemoteViews {
-        val views = RemoteViews(context.packageName, R.layout.widget_kramat_summary)
-        views.setTextViewText(R.id.widget_account_label, summary.activeAccountLabel)
+        val layoutRes = when (style) {
+            WidgetStyle.HIJAU_KRAMAT -> R.layout.widget_kramat_summary
+            WidgetStyle.KERTAS_TERANG -> R.layout.widget_kramat_summary_paper
+        }
+        val views = RemoteViews(context.packageName, layoutRes)
+        views.setTextViewText(R.id.widget_date_label, summary.dateText)
         views.setTextViewText(R.id.widget_count_today, summary.todayCount.toString())
         views.setTextViewText(R.id.widget_count_overdue, summary.overdueCount.toString())
-        views.setTextViewText(R.id.widget_outstanding_amount, summary.outstandingAmountText)
-        views.setTextViewText(R.id.widget_outstanding_meta, summary.activeCountLabel)
-        views.setTextViewText(R.id.widget_rembug_name, summary.nextRembugName)
-        views.setTextViewText(R.id.widget_rembug_schedule, summary.nextRembugSchedule)
-        views.setTextViewText(R.id.widget_updated_at, summary.updatedAtText)
+        views.setTextViewText(R.id.widget_count_active, summary.totalActiveCount.toString())
+        views.setTextViewText(R.id.widget_oldest_overdue, summary.oldestOverdueText)
+        views.setViewVisibility(
+            R.id.widget_oldest_overdue,
+            if (summary.oldestOverdueText.isBlank()) View.GONE else View.VISIBLE
+        )
+        views.setTextViewText(R.id.widget_outstanding_note, summary.outstandingNoteText)
+        views.setViewVisibility(
+            R.id.widget_outstanding_note,
+            if (summary.outstandingNoteText.isBlank()) View.GONE else View.VISIBLE
+        )
+        val rembugLine = listOf(
+            summary.nextRembugName,
+            summary.nextRembugSchedule.takeIf { it.isNotBlank() && it != "-" }
+        ).filterNotNull().joinToString(", ")
+        views.setTextViewText(R.id.widget_rembug_line, "Rembug terdekat: $rembugLine")
 
         // Attach scrollable ListView adapter backed by KramatWidgetReminderService
         val serviceIntent = Intent(context, KramatWidgetReminderService::class.java).apply {
@@ -235,10 +306,6 @@ object KramatWidgetUpdater {
             openAppPendingIntent(context, requestCode = 700_001)
         )
         views.setOnClickPendingIntent(
-            R.id.widget_amount_box,
-            openAppPendingIntent(context, requestCode = 700_006, billFilter = "ALL")
-        )
-        views.setOnClickPendingIntent(
             R.id.widget_tile_today,
             openAppPendingIntent(context, requestCode = 700_002, billFilter = "TODAY")
         )
@@ -247,7 +314,7 @@ object KramatWidgetUpdater {
             openAppPendingIntent(context, requestCode = 700_003, billFilter = "OVERDUE")
         )
         views.setOnClickPendingIntent(
-            R.id.widget_rembug_box,
+            R.id.widget_rembug_line,
             openAppPendingIntent(context, requestCode = 700_004, openRembug = true)
         )
         views.setOnClickPendingIntent(
@@ -259,12 +326,8 @@ object KramatWidgetUpdater {
             openAppPendingIntent(context, requestCode = 700_008, openChat = true)
         )
         views.setOnClickPendingIntent(
-            R.id.widget_action_rembug,
-            openAppPendingIntent(context, requestCode = 700_009, openRembug = true)
-        )
-        views.setOnClickPendingIntent(
-            R.id.widget_action_open,
-            openAppPendingIntent(context, requestCode = 700_010)
+            R.id.widget_action_jadwal,
+            openAppPendingIntent(context, requestCode = 700_009, billFilter = "ALL")
         )
 
         val refreshIntent = Intent(context, KramatSummaryWidgetProvider::class.java).apply {
@@ -315,7 +378,9 @@ private class KramatWidgetReminderFactory(
 ) : RemoteViewsService.RemoteViewsFactory {
 
     private var reminders: List<Bill> = emptyList()
+    private var style: WidgetStyle = WidgetStyle.HIJAU_KRAMAT
     private val dateTimeFmt = SimpleDateFormat("dd MMM HH:mm", Locale.forLanguageTag("id-ID"))
+    private val dateFmt = SimpleDateFormat("dd MMM", Locale.forLanguageTag("id-ID"))
 
     override fun onCreate() {
         // Loaded in onDataSetChanged
@@ -328,7 +393,10 @@ private class KramatWidgetReminderFactory(
                 val repo = OfflineTagihKuRepository(dao)
                 val activeAccount = repo.getActiveAccountDomainOnce()
                 val bills = repo.getAllBillsDomainOnce()
-                filterWidgetBillsForAccount(
+                style = runCatching {
+                    AppPrefsStore.ensureLoaded(context.applicationContext).widgetStyle
+                }.getOrDefault(WidgetStyle.HIJAU_KRAMAT)
+                selectWidgetUrgentBills(
                     bills = bills,
                     activeAccountName = activeAccount?.displayName.orEmpty()
                 )
@@ -349,33 +417,57 @@ private class KramatWidgetReminderFactory(
         val effectiveStatus = bill.effectiveStatus(now)
         val isToday = bill.isDueToday(now)
 
-        val views = RemoteViews(context.packageName, R.layout.widget_reminder_item)
+        val itemLayout = when (style) {
+            WidgetStyle.HIJAU_KRAMAT -> R.layout.widget_reminder_item
+            WidgetStyle.KERTAS_TERANG -> R.layout.widget_reminder_item_paper
+        }
+        val views = RemoteViews(context.packageName, itemLayout)
         views.setTextViewText(R.id.widget_item_member, bill.memberName.ifBlank { bill.title })
         val meta = listOfNotNull(
-            if (bill.amount > 0L) formatRupiah(bill.amount) else null,
-            bill.parsedPurpose.label,
-            bill.groupName.takeIf { it.isNotBlank() }
+            bill.groupName.takeIf { it.isNotBlank() } ?: bill.parsedPurpose.label,
+            if (bill.amount > 0L) formatRupiah(bill.amount) else null
         ).joinToString(" • ")
         views.setTextViewText(R.id.widget_item_meta, meta)
 
-        val dateText = if (bill.dueDateMillis > 0L) dateTimeFmt.format(Date(bill.dueDateMillis)) else "-"
+        val dateText = if (bill.dueDateMillis > 0L) {
+            when (style) {
+                WidgetStyle.HIJAU_KRAMAT -> dateTimeFmt.format(Date(bill.dueDateMillis))
+                WidgetStyle.KERTAS_TERANG -> dateFmt.format(Date(bill.dueDateMillis))
+            }
+        } else {
+            "-"
+        }
         views.setTextViewText(R.id.widget_item_date, dateText)
 
         when {
             effectiveStatus == BillStatus.OVERDUE -> {
                 views.setTextViewText(R.id.widget_item_status, "Lewat")
-                views.setTextColor(R.id.widget_item_status, Color.parseColor("#FEE2E2"))
-                views.setInt(R.id.widget_item_status, "setBackgroundResource", R.drawable.widget_badge_overdue)
+                views.setTextColor(R.id.widget_item_status, Color.parseColor("#991B1B"))
+                if (style == WidgetStyle.HIJAU_KRAMAT) {
+                    views.setInt(
+                        R.id.widget_item_status,
+                        "setBackgroundResource",
+                        R.drawable.widget_badge_lewat_terang
+                    )
+                }
             }
             isToday -> {
                 views.setTextViewText(R.id.widget_item_status, "Hari Ini")
-                views.setTextColor(R.id.widget_item_status, Color.parseColor("#FDE68A"))
-                views.setInt(R.id.widget_item_status, "setBackgroundResource", R.drawable.widget_badge_today)
+                views.setTextColor(R.id.widget_item_status, Color.parseColor("#92400E"))
+                if (style == WidgetStyle.HIJAU_KRAMAT) {
+                    views.setInt(
+                        R.id.widget_item_status,
+                        "setBackgroundResource",
+                        R.drawable.widget_badge_hariini_terang
+                    )
+                }
+                if (style == WidgetStyle.KERTAS_TERANG) {
+                    views.setTextColor(R.id.widget_item_date, Color.parseColor("#92400E"))
+                }
             }
             else -> {
                 views.setTextViewText(R.id.widget_item_status, "Aktif")
-                views.setTextColor(R.id.widget_item_status, Color.parseColor("#99F6E4"))
-                views.setInt(R.id.widget_item_status, "setBackgroundResource", R.drawable.widget_badge_upcoming)
+                views.setTextColor(R.id.widget_item_status, Color.parseColor("#14532D"))
             }
         }
 
@@ -384,9 +476,6 @@ private class KramatWidgetReminderFactory(
             putExtra(ReminderScheduler.EXTRA_OPEN_BILL_ID, bill.id)
         }
         views.setOnClickFillInIntent(R.id.widget_item_root, fillInIntent)
-        views.setOnClickFillInIntent(R.id.widget_item_chevron, Intent().apply {
-            putExtra(ReminderScheduler.EXTRA_OPEN_BILL_ID, bill.id)
-        })
         return views
     }
 

@@ -17,6 +17,17 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.13.0",
+            date = "2 Jan 2027",
+            title = "Widget layar utama dua gaya bisa dipilih",
+            items = listOf(
+                "Widget kini punya dua gaya yang bisa dipilih di menu Akun, kelompok Tampilan & Data, baris Gaya Widget: Hijau Kramat dan Kertas Terang. Widget yang sudah terpasang langsung berubah, tidak perlu pasang ulang.",
+                "Angka terbesar di widget sekarang jumlah tagihan lewat tempo, lengkap dengan yang paling lama lewat, jumlah hari ini, dan tagihan aktif. Ada tanggal hari ini di kepala widget.",
+                "Daftar widget hanya menampilkan tagihan paling mendesak, yang lewat tempo dulu lalu yang jatuh tempo hari ini. Ketuk nama untuk membuka tagihannya.",
+                "Tulisan Sisa Tagihan Rp 0 yang membingungkan dibuang. Total sisa hanya tampil kalau nominalnya memang ada. Latar widget sekarang solid, tidak tembus wallpaper, dan tombolnya berlabel Pengingat, Jadwal, dan Chat."
+            )
+        ),
+        ChangelogEntry(
             version = "3.12.0",
             date = "2 Jan 2027",
             title = "Jam kirim pesan otomatis bisa diatur sendiri",
