@@ -295,6 +295,11 @@ data class AppPrefs(
     val broadcastAdzanEnabled: Boolean = false,
     val broadcastSahurEnabled: Boolean = false,
     val broadcastJatuhTempoEnabled: Boolean = false,
+    /** Jam kirim harian tiap pesan otomatis, menit sejak tengah malam waktu HP. */
+    val broadcastHaditsTimeMinutes: Int = 5 * 60 + 30,
+    val broadcastAdzanTimeMinutes: Int = 11 * 60 + 45,
+    val broadcastSahurTimeMinutes: Int = 3 * 60 + 30,
+    val broadcastJatuhTempoTimeMinutes: Int = 7 * 60,
     // --- Watermark Report Anggota (disetel Admin, berlaku semua akun di HP ini) ---
     val wmShowLogo: Boolean = true,
     val wmLogoPath: String = "",
@@ -352,6 +357,10 @@ object AppPrefsStore {
     private const val KEY_BROADCAST_ADZAN = "broadcast_adzan_enabled"
     private const val KEY_BROADCAST_SAHUR = "broadcast_sahur_enabled"
     private const val KEY_BROADCAST_JATUH_TEMPO = "broadcast_jatuh_tempo_enabled"
+    private const val KEY_BROADCAST_HADITS_TIME = "broadcast_hadits_time_minutes"
+    private const val KEY_BROADCAST_ADZAN_TIME = "broadcast_adzan_time_minutes"
+    private const val KEY_BROADCAST_SAHUR_TIME = "broadcast_sahur_time_minutes"
+    private const val KEY_BROADCAST_JATUH_TEMPO_TIME = "broadcast_jatuh_tempo_time_minutes"
     private const val KEY_WM_SHOW_LOGO = "wm_show_logo"
     private const val KEY_WM_LOGO_PATH = "wm_logo_path"
     private const val KEY_WM_SHOW_CLOCK = "wm_show_clock"
@@ -414,6 +423,10 @@ object AppPrefsStore {
                 broadcastAdzanEnabled = sp.getBoolean(KEY_BROADCAST_ADZAN, false),
                 broadcastSahurEnabled = sp.getBoolean(KEY_BROADCAST_SAHUR, false),
                 broadcastJatuhTempoEnabled = sp.getBoolean(KEY_BROADCAST_JATUH_TEMPO, false),
+                broadcastHaditsTimeMinutes = sp.getInt(KEY_BROADCAST_HADITS_TIME, 5 * 60 + 30).coerceIn(0, 1439),
+                broadcastAdzanTimeMinutes = sp.getInt(KEY_BROADCAST_ADZAN_TIME, 11 * 60 + 45).coerceIn(0, 1439),
+                broadcastSahurTimeMinutes = sp.getInt(KEY_BROADCAST_SAHUR_TIME, 3 * 60 + 30).coerceIn(0, 1439),
+                broadcastJatuhTempoTimeMinutes = sp.getInt(KEY_BROADCAST_JATUH_TEMPO_TIME, 7 * 60).coerceIn(0, 1439),
                 wmShowLogo = sp.getBoolean(KEY_WM_SHOW_LOGO, true),
                 wmLogoPath = sp.getString(KEY_WM_LOGO_PATH, "").orEmpty(),
                 wmShowClock = sp.getBoolean(KEY_WM_SHOW_CLOCK, true),
@@ -478,6 +491,10 @@ object AppPrefsStore {
             waTemplate = cleanTemplate,
             bgSyncIntervalMinutes = updated.bgSyncIntervalMinutes.coerceIn(15L, 120L),
             adminBroadcastIntervalHours = updated.adminBroadcastIntervalHours.coerceIn(1L, 24L),
+            broadcastHaditsTimeMinutes = updated.broadcastHaditsTimeMinutes.coerceIn(0, 1439),
+            broadcastAdzanTimeMinutes = updated.broadcastAdzanTimeMinutes.coerceIn(0, 1439),
+            broadcastSahurTimeMinutes = updated.broadcastSahurTimeMinutes.coerceIn(0, 1439),
+            broadcastJatuhTempoTimeMinutes = updated.broadcastJatuhTempoTimeMinutes.coerceIn(0, 1439),
             wmScale = updated.wmScale.coerceIn(0.6f, 1.8f),
             printHeaderName = updated.printHeaderName.trim()
                 .ifBlank { DEFAULT_PRINT_HEADER_NAME }
@@ -516,6 +533,10 @@ object AppPrefsStore {
             .putBoolean(KEY_BROADCAST_ADZAN, normalized.broadcastAdzanEnabled)
             .putBoolean(KEY_BROADCAST_SAHUR, normalized.broadcastSahurEnabled)
             .putBoolean(KEY_BROADCAST_JATUH_TEMPO, normalized.broadcastJatuhTempoEnabled)
+            .putInt(KEY_BROADCAST_HADITS_TIME, normalized.broadcastHaditsTimeMinutes)
+            .putInt(KEY_BROADCAST_ADZAN_TIME, normalized.broadcastAdzanTimeMinutes)
+            .putInt(KEY_BROADCAST_SAHUR_TIME, normalized.broadcastSahurTimeMinutes)
+            .putInt(KEY_BROADCAST_JATUH_TEMPO_TIME, normalized.broadcastJatuhTempoTimeMinutes)
             .putBoolean(KEY_WM_SHOW_LOGO, normalized.wmShowLogo)
             .putString(KEY_WM_LOGO_PATH, normalized.wmLogoPath)
             .putBoolean(KEY_WM_SHOW_CLOCK, normalized.wmShowClock)

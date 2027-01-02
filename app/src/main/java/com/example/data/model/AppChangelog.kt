@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.12.0",
+            date = "2 Jan 2027",
+            title = "Jam kirim pesan otomatis bisa diatur sendiri",
+            items = listOf(
+                "Di kartu Pesan Admin, tiap pesan otomatis sekarang punya setelan jam sendiri. Ketuk tombol Dikirim jam untuk mengubahnya.",
+                "Bawaannya: hadits jam 05:30, adzan jam 11:45, sahur jam 03:30 khusus Ramadan, dan cek jatuh tempo jam 07:00. Masing-masing terkirim sekali sehari pada jamnya.",
+                "Pesan otomatis hanya jalan kalau saklar Kirim berkala otomatis hidup. Interval jam sekarang khusus untuk isi pesan manual berkala."
+            )
+        ),
+        ChangelogEntry(
             version = "3.11.1",
             date = "2 Jan 2027",
             title = "Nama kop cetak bisa diganti sendiri",

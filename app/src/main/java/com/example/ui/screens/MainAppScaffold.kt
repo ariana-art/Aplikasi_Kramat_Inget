@@ -473,18 +473,21 @@ fun MainAppScaffold(
         }
     }
 
-    // Keep Admin's recurring broadcast message scheduled across app restarts
+    // Samakan jadwal pesan Admin dan pesan otomatis tiap aplikasi dibuka
     LaunchedEffect(
         appPrefs.adminBroadcastEnabled,
         appPrefs.adminBroadcastIntervalHours,
-        appPrefs.adminBroadcastMessage
+        appPrefs.adminBroadcastMessage,
+        appPrefs.broadcastHaditsEnabled,
+        appPrefs.broadcastAdzanEnabled,
+        appPrefs.broadcastSahurEnabled,
+        appPrefs.broadcastJatuhTempoEnabled,
+        appPrefs.broadcastHaditsTimeMinutes,
+        appPrefs.broadcastAdzanTimeMinutes,
+        appPrefs.broadcastSahurTimeMinutes,
+        appPrefs.broadcastJatuhTempoTimeMinutes
     ) {
-        if (appPrefs.adminBroadcastEnabled && appPrefs.adminBroadcastMessage.isNotBlank()) {
-            com.example.notifications.AdminBroadcastWorker.schedule(
-                context,
-                appPrefs.adminBroadcastIntervalHours
-            )
-        }
+        com.example.notifications.AdminBroadcastWorker.scheduleAll(context)
     }
 
     // Real-time auto-polling of DATA JADWAL every 10s while viewing Home/Pengingat/Histori
