@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
@@ -110,7 +109,9 @@ import com.example.notifications.BackgroundSyncWorker
 import com.example.notifications.PendingUploadSync
 import com.example.data.spreadsheet.RemoteMemberReport
 import com.example.ui.components.Card3D
+import com.example.ui.components.RecapDateFilterBox
 import com.example.ui.components.RecapFilterChips
+import com.example.ui.components.RecapFloatingPill
 import com.example.ui.components.RecapPrintDialog
 import com.example.ui.components.RecapSearchField
 import com.example.ui.components.RecapSegmentedTabs
@@ -481,7 +482,7 @@ fun MemberReportScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = 16.dp, end = 16.dp, top = 14.dp, bottom = 110.dp
+                    start = 16.dp, end = 16.dp, top = 14.dp, bottom = 226.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -531,86 +532,19 @@ fun MemberReportScreen(
                 }
                 }
 
-                // ---- Toolbar: setelan watermark, filter tanggal, cetak PDF ----
+                // Filter tanggal pendek, jumlah report jadi satu keterangan.
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(
-                                onClick = { showWatermarkSettings = true },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1.2f)
-                                    .testTag("report_watermark_settings")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.BrandingWatermark,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text("Watermark")
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    // Preview cetak mulai dari filter layar, atau hari ini.
-                                    printFromDate = filterFromDate
-                                        ?: startOfDayMillis(System.currentTimeMillis())
-                                    showPrintDialog = true
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("report_print_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Print,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text("Cetak")
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(
-                                onClick = { showFilterDialog = true },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("report_filter_date")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.FilterList,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.size(6.dp))
-                                Text(
-                                    if (filterFromDate == null) "Semua tanggal"
-                                    else "Dari ${formatShortDate(filterFromDate!!)}",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Text(
-                                text = if (filterFromDate == null) {
-                                    "${filteredReports.size} report"
-                                } else {
-                                    "${filteredReports.size} / ${reports.size} report"
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    RecapDateFilterBox(
+                        label = if (filterFromDate == null) "Semua tanggal"
+                        else "Dari ${formatShortDate(filterFromDate!!)}",
+                        caption = if (filterFromDate == null) {
+                            "${filteredReports.size} report"
+                        } else {
+                            "${filteredReports.size} / ${reports.size} report"
+                        },
+                        onClick = { showFilterDialog = true },
+                        modifier = Modifier.testTag("report_filter_date")
+                    )
                 }
 
                 if (recapTab != 1 && filteredReports.isEmpty()) {
@@ -722,7 +656,7 @@ fun MemberReportScreen(
             }
         }
 
-        // Tombol bubble: cetak laporan & ambil foto
+        // Tombol mengambang bertumpuk: setelan watermark, cetak, ambil foto
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -731,10 +665,27 @@ fun MemberReportScreen(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            RecapFloatingPill(
+                label = "Setelan Watermark",
+                icon = Icons.Filled.BrandingWatermark,
+                onClick = { showWatermarkSettings = true },
+                modifier = Modifier.testTag("report_watermark_settings")
+            )
+            RecapFloatingPill(
+                label = "Cetak PDF",
+                icon = Icons.Filled.Print,
+                onClick = {
+                    // Preview cetak mulai dari filter layar, atau hari ini.
+                    printFromDate = filterFromDate
+                        ?: startOfDayMillis(System.currentTimeMillis())
+                    showPrintDialog = true
+                },
+                modifier = Modifier.testTag("report_print_button")
+            )
             ExtendedFloatingActionButton(
                 onClick = { launchCamera() },
                 icon = { Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null) },
-                text = { Text("Ambil Foto") },
+                text = { Text("+ Ambil Foto") },
                 shape = RoundedCornerShape(22.dp),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
