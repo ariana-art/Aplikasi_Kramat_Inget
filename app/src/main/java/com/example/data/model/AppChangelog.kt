@@ -17,6 +17,16 @@ object AppChangelog {
 
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "3.13.2",
+            date = "2 Jan 2027",
+            title = "Tombol rekap mengambang bertumpuk",
+            items = listOf(
+                "Di Report Anggota, tombol Setelan Watermark dan Cetak PDF sekarang mengambang bertumpuk di kanan bawah, di atas tombol Ambil Foto. Selalu terlihat walau daftar digeser.",
+                "Filter tanggal jadi kotak pendek, jumlah datanya menyatu di dalam kotak, tidak lagi memanjang selebar layar dengan jumlah terpisah.",
+                "Pola yang sama dipakai di Rekap Transfer: filter pendek berisi jumlah dan total bukti, tombol Cetak PDF mengambang di atas Tambah Bukti."
+            )
+        ),
+        ChangelogEntry(
             version = "3.13.1",
             date = "2 Jan 2027",
             title = "Perbaikan widget Kertas Terang yang kosong",

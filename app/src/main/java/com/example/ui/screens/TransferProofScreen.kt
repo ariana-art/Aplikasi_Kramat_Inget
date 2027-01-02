@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -57,7 +56,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import com.example.ui.components.RecapDateFilterBox
 import com.example.ui.components.RecapFilterChips
+import com.example.ui.components.RecapFloatingPill
 import com.example.ui.components.RecapPrintDialog
 import com.example.ui.components.RecapSearchField
 import com.example.ui.components.RecapSegmentedTabs
@@ -283,7 +284,7 @@ fun TransferProofScreen(
     Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 172.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -325,39 +326,16 @@ fun TransferProofScreen(
         }
         }
 
+        // Filter tanggal pendek, jumlah dan total jadi satu keterangan.
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(
-                    onClick = { showFilterDialog = true },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).testTag("transfer_proof_filter_button")
-                ) {
-                    Icon(Icons.Filled.FilterList, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text(
-                        if (filterDate == null) "Semua tanggal" else formatShortDate(filterDate!!),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                OutlinedButton(
-                    onClick = {
-                        // Preview cetak mulai dari tanggal filter layar, atau hari ini.
-                        printDay = filterDate ?: startOfDayMillis(System.currentTimeMillis())
-                        showPdfDialog = true
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).testTag("transfer_proof_pdf_button")
-                ) {
-                    Icon(Icons.Filled.Print, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text("PDF / Cetak")
-                }
-            }
+            RecapDateFilterBox(
+                label = if (filterDate == null) "Semua tanggal"
+                else formatShortDate(filterDate!!),
+                caption = "${filteredProofs.size} bukti · " +
+                    formatRupiah(filteredProofs.sumOf { it.amount }),
+                onClick = { showFilterDialog = true },
+                modifier = Modifier.testTag("transfer_proof_filter_button")
+            )
         }
 
         if (busy) {
@@ -498,7 +476,25 @@ fun TransferProofScreen(
         item { Spacer(modifier = Modifier.height(8.dp)) }
     }
 
-        // Tombol bubble: tambah bukti transfer
+        // Tombol mengambang bertumpuk: cetak PDF di atas tambah bukti
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 18.dp, bottom = 18.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            RecapFloatingPill(
+                label = "Cetak PDF",
+                icon = Icons.Filled.Print,
+                onClick = {
+                    // Preview cetak mulai dari tanggal filter layar, atau hari ini.
+                    printDay = filterDate ?: startOfDayMillis(System.currentTimeMillis())
+                    showPdfDialog = true
+                },
+                modifier = Modifier.testTag("transfer_proof_pdf_button")
+            )
         ExtendedFloatingActionButton(
             onClick = { showForm = true },
             icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -506,12 +502,9 @@ fun TransferProofScreen(
             shape = RoundedCornerShape(22.dp),
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 18.dp, bottom = 18.dp)
-                .testTag("transfer_proof_add_button")
+            modifier = Modifier.testTag("transfer_proof_add_button")
         )
+        }
     }
 
     selectedProof?.let { proof ->
